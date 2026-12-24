@@ -92,35 +92,35 @@ public extension View {
     }
 }
 
-// MARK: - Backlit Icon Badge
+// MARK: - Custom-Glyph Backlit Icon Badge
 
-/// Squircle icon badge with a calm matte obsidian/ivory interior for 100% crisp glyph legibility
-/// and a delicate outward-fading white (or ice-blue) ambient halo + perimeter rim catchlight
-/// blooming softly from the tile's edges outward — never obscuring the icon strokes.
-public struct BacklitIconBadge: View {
+/// Generic squircle icon badge sharing the exact calm matte obsidian/ivory interior,
+/// luminous perimeter rim catchlight, and outward-fading white/ice-blue edge halo
+/// of `BacklitIconBadge`, parameterized by any custom vector glyph view.
+public struct CustomBacklitIconBadge<Glyph: View>: View {
     @Environment(\.taskatyPalette) private var envPalette
 
-    public let systemName: String
     public let size: CGFloat
     public let isActive: Bool
     public let emitterAlignment: UnitPoint
     public let forceDarkGlass: Bool
     private let overridePalette: TaskatyPalette?
+    private let glyph: Glyph
 
     public init(
-        systemName: String,
         size: CGFloat = 28,
         isActive: Bool = true,
         emitterAlignment: UnitPoint = UnitPoint(x: 0.5, y: 0.28),
         forceDarkGlass: Bool = false,
-        palette: TaskatyPalette? = nil
+        palette: TaskatyPalette? = nil,
+        @ViewBuilder glyph: () -> Glyph
     ) {
-        self.systemName = systemName
         self.size = size
         self.isActive = isActive
         self.emitterAlignment = emitterAlignment
         self.forceDarkGlass = forceDarkGlass
         self.overridePalette = palette
+        self.glyph = glyph()
     }
 
     private var palette: TaskatyPalette {
@@ -134,10 +134,12 @@ public struct BacklitIconBadge: View {
     public var body: some View {
         let cornerRadius = size * 0.27
         let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-        let glyphSize = size * 0.46
+        let glyphColor: Color = palette.isDark
+            ? (isActive ? palette.textPrimary : palette.textSecondary.opacity(0.84))
+            : (isActive ? palette.lightCore : palette.textSecondary)
 
         ZStack {
-            // 1. Calm matte container tile (central 70% stays clean dark obsidian / warm ivory so glyph pops crisply)
+            // 1. Calm matte container tile (central area stays clean dark obsidian / warm ivory)
             shape
                 .fill(
                     LinearGradient(
@@ -153,7 +155,7 @@ public struct BacklitIconBadge: View {
                     )
                 )
 
-            // 2. Whisper-faint edge-only top perimeter sheen (strictly near rim, zero center orb)
+            // 2. Whisper-faint edge-only top perimeter sheen (zero center orb)
             if isActive && palette.isDark {
                 shape
                     .fill(
@@ -169,18 +171,11 @@ public struct BacklitIconBadge: View {
                     )
             }
 
-            // 3. Razor-crisp, unobstructed icon glyph foreground
-            if palette.isDark {
-                Image(systemName: systemName)
-                    .font(.system(size: glyphSize, weight: isActive ? .semibold : .medium))
-                    .foregroundStyle(isActive ? palette.textPrimary : palette.textSecondary.opacity(0.84))
-            } else {
-                Image(systemName: systemName)
-                    .font(.system(size: glyphSize, weight: isActive ? .semibold : .medium))
-                    .foregroundStyle(isActive ? palette.lightCore : palette.textSecondary)
-            }
+            // 3. Razor-crisp, unobstructed custom vector glyph
+            glyph
+                .foregroundStyle(glyphColor)
 
-            // 4. Delicate luminous perimeter rim catchlight along the squircle edge
+            // 4. Delicate luminous perimeter rim catchlight
             shape
                 .strokeBorder(
                     LinearGradient(
@@ -217,8 +212,7 @@ public struct BacklitIconBadge: View {
                 )
         }
         .frame(width: size, height: size)
-        // 5. Soft outward-fading ambient halo blooming seamlessly from the tile's edges outward
-        //    (strictly feathered to 0% well inside its bounds — zero outer box or clipped edge!)
+        // 5. Seamless outward-fading ambient edge halo (zero clipped outer box)
         .shadow(
             color: isActive
                 ? (palette.isDark ? palette.lightBloom.opacity(0.26) : palette.lightBloom.opacity(0.12))
@@ -249,6 +243,50 @@ public struct BacklitIconBadge: View {
             }
         }
         .animation(TaskatyMetrics.easeHover, value: isActive)
+    }
+}
+
+// MARK: - Backlit Icon Badge
+
+/// Squircle icon badge with a calm matte obsidian/ivory interior for 100% crisp glyph legibility
+/// and a delicate outward-fading white (or ice-blue) ambient halo + perimeter rim catchlight
+/// blooming softly from the tile's edges outward — never obscuring the icon strokes.
+public struct BacklitIconBadge: View {
+    public let systemName: String
+    public let size: CGFloat
+    public let isActive: Bool
+    public let emitterAlignment: UnitPoint
+    public let forceDarkGlass: Bool
+    private let overridePalette: TaskatyPalette?
+
+    public init(
+        systemName: String,
+        size: CGFloat = 28,
+        isActive: Bool = true,
+        emitterAlignment: UnitPoint = UnitPoint(x: 0.5, y: 0.28),
+        forceDarkGlass: Bool = false,
+        palette: TaskatyPalette? = nil
+    ) {
+        self.systemName = systemName
+        self.size = size
+        self.isActive = isActive
+        self.emitterAlignment = emitterAlignment
+        self.forceDarkGlass = forceDarkGlass
+        self.overridePalette = palette
+    }
+
+    public var body: some View {
+        let glyphSize = size * 0.46
+        CustomBacklitIconBadge(
+            size: size,
+            isActive: isActive,
+            emitterAlignment: emitterAlignment,
+            forceDarkGlass: forceDarkGlass,
+            palette: overridePalette
+        ) {
+            Image(systemName: systemName)
+                .font(.system(size: glyphSize, weight: isActive ? .semibold : .medium))
+        }
     }
 }
 

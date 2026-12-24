@@ -1,0 +1,3083 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark-white" data-view="c1" data-timers="mixed">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Taskaty — Dynamic Island Perimeter Timer Concepts</title>
+<style>
+  *, *::before, *::after {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+  }
+
+  :root {
+    --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Helvetica Neue", system-ui, sans-serif;
+    --font-mono: ui-monospace, "SF Mono", Menlo, Monaco, monospace;
+
+    /* Studio chrome — Dark default */
+    --studio-bg: #07090D;
+    --studio-surface: rgba(16, 19, 26, 0.86);
+    --studio-surface-2: rgba(255, 255, 255, 0.045);
+    --studio-border: rgba(255, 255, 255, 0.09);
+    --studio-border-strong: rgba(255, 255, 255, 0.16);
+    --studio-ink: #F4F6FA;
+    --studio-ink-2: rgba(244, 246, 250, 0.64);
+    --studio-ink-3: rgba(244, 246, 250, 0.38);
+    --studio-pill-active-bg: rgba(255, 255, 255, 0.13);
+    --studio-pill-active-border: rgba(255, 255, 255, 0.24);
+    --studio-accent: #FFFFFF;
+
+    /* Simulated macOS Desktop Backdrop — Dark · White Light */
+    --desktop-bg:
+      radial-gradient(ellipse 95% 65% at 50% 0%, rgba(44, 58, 86, 0.56) 0%, transparent 72%),
+      radial-gradient(ellipse 70% 60% at 15% 90%, rgba(28, 38, 58, 0.48) 0%, transparent 65%),
+      linear-gradient(180deg, #171E2C 0%, #101520 48%, #0C1018 100%);
+    --menubar-bg: rgba(24, 30, 44, 0.58);
+    --menubar-border: rgba(255, 255, 255, 0.055);
+    --menubar-ink: rgba(255, 255, 255, 0.72);
+
+    /* Floating Dynamic Island Card — Dark Obsidian */
+    --bezel-outer-bg: rgba(12, 13, 16, 0.86);
+    --bezel-outer-stroke: rgba(255, 255, 255, 0.11);
+    --card-bg: #111215;
+    --card-bg-elevated: #181A1F;
+    --card-inner-border: rgba(255, 255, 255, 0.075);
+    --card-shadow:
+      0 28px 64px rgba(0, 0, 0, 0.72),
+      0 8px 20px rgba(0, 0, 0, 0.45),
+      inset 0 1px 0 rgba(255, 255, 255, 0.06);
+
+    /* Card Typography & Controls */
+    --ink-1: #F5F6F8;
+    --ink-2: rgba(245, 246, 248, 0.62);
+    --ink-3: rgba(245, 246, 248, 0.36);
+    --ink-done: rgba(245, 246, 248, 0.36);
+
+    --pill-bg: rgba(255, 255, 255, 0.065);
+    --pill-border: rgba(255, 255, 255, 0.095);
+    --pill-ink: rgba(245, 246, 248, 0.64);
+
+    --check-ring: rgba(255, 255, 255, 0.28);
+    --check-ring-hover: rgba(255, 255, 255, 0.62);
+    --check-fill: #FFFFFF;
+    --check-glyph: #0D0E11;
+    --check-halo: 0 0 14px rgba(255, 255, 255, 0.42), 0 0 0 3px rgba(255, 255, 255, 0.12);
+
+    --prog-bg: rgba(255, 255, 255, 0.032);
+    --prog-border: rgba(255, 255, 255, 0.075);
+    --prog-track: rgba(255, 255, 255, 0.11);
+    --prog-fill: #FFFFFF;
+    --prog-node-bg: #17191E;
+    --prog-node-border: rgba(255, 255, 255, 0.18);
+    --prog-node-active-border: rgba(255, 255, 255, 0.85);
+    --prog-node-active-glow: 0 0 12px rgba(255, 255, 255, 0.32);
+
+    --plus-bg: rgba(255, 255, 255, 0.065);
+    --plus-border: rgba(255, 255, 255, 0.13);
+    --plus-hover-bg: rgba(255, 255, 255, 0.12);
+
+    /* Perimeter Ring Light Tokens — Pure White Light */
+    --ring-track: rgba(255, 255, 255, 0.10);
+    --ring-track-hover: rgba(255, 255, 255, 0.30);
+    --ring-stroke: rgba(255, 255, 255, 0.88);
+    --ring-stroke-hover: #FFFFFF;
+    --ring-bloom: rgba(255, 255, 255, 0.42);
+    --ring-bloom-hover: rgba(255, 255, 255, 1);
+    --ring-neon-outer: rgba(210, 232, 255, 0.34);
+    --ring-neon-hover: rgba(210, 238, 255, 1);
+    --ring-shimmer: #FFFFFF;
+    --ring-tip-fill: #FFFFFF;
+    --ring-tip-halo: rgba(255, 255, 255, 0.56);
+    --ring-hover-ambient: 0 0 52px rgba(218, 238, 255, 0.32), 0 0 18px rgba(255, 255, 255, 0.28);
+
+    /* Reveal Surfaces (Horizon Capsule, Horology Lens, Lip Tray) */
+    --glass-bg: rgba(15, 17, 22, 0.84);
+    --glass-bg-strong: rgba(13, 15, 19, 0.90);
+    --glass-border: rgba(255, 255, 255, 0.16);
+    --glass-highlight: rgba(255, 255, 255, 0.09);
+    --glass-shadow: 0 16px 38px rgba(0, 0, 0, 0.62), 0 0 0 0.5px rgba(255, 255, 255, 0.10);
+    --chip-bg: rgba(255, 255, 255, 0.055);
+    --chip-border: rgba(255, 255, 255, 0.10);
+    --chip-active-bg: rgba(255, 255, 255, 0.15);
+    --chip-active-border: rgba(255, 255, 255, 0.34);
+    --bar-bg: rgba(255, 255, 255, 0.10);
+    --bar-fill: #FFFFFF;
+    --bar-glow: 0 0 10px rgba(255, 255, 255, 0.45);
+    --accent-dot: #FFFFFF;
+    --accent-24h: #BAE6FD;
+    --accent-custom: #DDD6FE;
+
+    --ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
+    --ease-snap: cubic-bezier(0.16, 1, 0.3, 1);
+  }
+
+  /* =========================================================
+     THEME 2: DARK · ICE BLUE LIGHT
+     ========================================================= */
+  [data-theme="dark-ice"] {
+    --studio-bg: #05090F;
+    --studio-accent: #7DD3FC;
+    --desktop-bg:
+      radial-gradient(ellipse 95% 65% at 50% 0%, rgba(28, 72, 114, 0.44) 0%, transparent 72%),
+      radial-gradient(ellipse 68% 58% at 85% 92%, rgba(20, 56, 86, 0.36) 0%, transparent 65%),
+      linear-gradient(180deg, #101A28 0%, #0B121D 52%, #080D15 100%);
+    --menubar-bg: rgba(16, 26, 40, 0.62);
+
+    --bezel-outer-bg: rgba(9, 13, 19, 0.88);
+    --bezel-outer-stroke: rgba(125, 211, 252, 0.14);
+    --card-bg: #0E1217;
+    --card-bg-elevated: #141A22;
+    --card-inner-border: rgba(186, 230, 253, 0.085);
+
+    --check-fill: #E0F2FE;
+    --check-glyph: #081018;
+    --check-halo: 0 0 15px rgba(125, 211, 252, 0.56), 0 0 0 3px rgba(125, 211, 252, 0.16);
+    --prog-fill: #BAE6FD;
+    --prog-node-active-border: #7DD3FC;
+    --prog-node-active-glow: 0 0 14px rgba(56, 189, 248, 0.52);
+
+    /* Ice Blue Neon Perimeter Ring */
+    --ring-track: rgba(125, 211, 252, 0.13);
+    --ring-track-hover: rgba(125, 211, 252, 0.34);
+    --ring-stroke: #7DD3FC;
+    --ring-stroke-hover: #F0F9FF;
+    --ring-bloom: rgba(56, 189, 248, 0.68);
+    --ring-bloom-hover: rgba(186, 230, 253, 1);
+    --ring-neon-outer: rgba(56, 189, 248, 0.68);
+    --ring-neon-hover: rgba(56, 189, 248, 1);
+    --ring-shimmer: #FFFFFF;
+    --ring-tip-fill: #F0F9FF;
+    --ring-tip-halo: rgba(56, 189, 248, 0.92);
+    --ring-hover-ambient: 0 0 42px rgba(56, 189, 248, 0.36), 0 0 16px rgba(125, 211, 252, 0.30);
+
+    --glass-bg: rgba(10, 17, 26, 0.86);
+    --glass-bg-strong: rgba(9, 14, 22, 0.92);
+    --glass-border: rgba(125, 211, 252, 0.24);
+    --chip-active-bg: rgba(56, 189, 248, 0.18);
+    --chip-active-border: rgba(125, 211, 252, 0.48);
+    --bar-fill: linear-gradient(90deg, #38BDF8, #BAE6FD);
+    --bar-glow: 0 0 12px rgba(56, 189, 248, 0.65);
+    --accent-dot: #7DD3FC;
+    --accent-24h: #7DD3FC;
+    --accent-custom: #A5F3FC;
+  }
+
+  /* =========================================================
+     THEME 3: LIGHT · WARM IVORY
+     ========================================================= */
+  [data-theme="light-ivory"] {
+    --studio-bg: #EAE5DC;
+    --studio-surface: rgba(252, 250, 246, 0.88);
+    --studio-surface-2: rgba(28, 25, 21, 0.045);
+    --studio-border: rgba(28, 25, 21, 0.10);
+    --studio-border-strong: rgba(28, 25, 21, 0.18);
+    --studio-ink: #1B1917;
+    --studio-ink-2: rgba(27, 25, 23, 0.64);
+    --studio-ink-3: rgba(27, 25, 23, 0.42);
+    --studio-pill-active-bg: #1B1917;
+    --studio-pill-active-border: #1B1917;
+    --studio-accent: #1B1917;
+
+    /* Warm Alabaster Studio Backdrop matching island_light_expanded.png */
+    --desktop-bg:
+      radial-gradient(ellipse 90% 65% at 50% 0%, rgba(255, 253, 248, 0.92) 0%, transparent 72%),
+      radial-gradient(ellipse 65% 65% at 12% 85%, rgba(216, 219, 224, 0.55) 0%, transparent 65%),
+      radial-gradient(ellipse 65% 65% at 88% 85%, rgba(226, 218, 204, 0.65) 0%, transparent 65%),
+      linear-gradient(180deg, #E7E6E4 0%, #EFECE6 45%, #E3DDD3 100%);
+    --menubar-bg: rgba(246, 245, 242, 0.72);
+    --menubar-border: rgba(27, 25, 23, 0.06);
+    --menubar-ink: rgba(27, 25, 23, 0.72);
+
+    /* Floating Card — Warm Ivory */
+    --bezel-outer-bg: rgba(245, 242, 236, 0.92);
+    --bezel-outer-stroke: rgba(27, 25, 23, 0.10);
+    --card-bg: #FAF9F5;
+    --card-bg-elevated: #FFFFFF;
+    --card-inner-border: rgba(27, 25, 23, 0.075);
+    --card-shadow:
+      0 26px 56px rgba(45, 38, 28, 0.15),
+      0 6px 18px rgba(45, 38, 28, 0.08),
+      inset 0 1px 0 rgba(255, 255, 255, 0.92);
+
+    --ink-1: #181715;
+    --ink-2: rgba(24, 23, 21, 0.62);
+    --ink-3: rgba(24, 23, 21, 0.42);
+    --ink-done: rgba(24, 23, 21, 0.42);
+
+    --pill-bg: rgba(24, 23, 21, 0.055);
+    --pill-border: rgba(24, 23, 21, 0.09);
+    --pill-ink: rgba(24, 23, 21, 0.64);
+
+    --check-ring: rgba(24, 23, 21, 0.25);
+    --check-ring-hover: rgba(24, 23, 21, 0.56);
+    --check-fill: #181715;
+    --check-glyph: #FAF9F5;
+    --check-halo: 0 2px 8px rgba(24, 23, 21, 0.20);
+
+    --prog-bg: rgba(24, 23, 21, 0.028);
+    --prog-border: rgba(24, 23, 21, 0.075);
+    --prog-track: rgba(24, 23, 21, 0.10);
+    --prog-fill: #181715;
+    --prog-node-bg: #F2EFE8;
+    --prog-node-border: rgba(24, 23, 21, 0.18);
+    --prog-node-active-border: #181715;
+    --prog-node-active-glow: 0 0 0 3px rgba(24, 23, 21, 0.08);
+
+    --plus-bg: rgba(24, 23, 21, 0.045);
+    --plus-border: rgba(24, 23, 21, 0.12);
+    --plus-hover-bg: rgba(24, 23, 21, 0.09);
+
+    /* Crisp Obsidian Ink Ring with Luminous Hover Sheen on Ivory */
+    --ring-track: rgba(24, 23, 21, 0.11);
+    --ring-track-hover: rgba(11, 95, 255, 0.24);
+    --ring-stroke: #181715;
+    --ring-stroke-hover: #0A66FF;
+    --ring-bloom: rgba(24, 23, 21, 0.14);
+    --ring-bloom-hover: rgba(56, 148, 255, 0.96);
+    --ring-neon-outer: rgba(24, 23, 21, 0.10);
+    --ring-neon-hover: rgba(14, 116, 255, 0.78);
+    --ring-shimmer: #FFFFFF;
+    --ring-tip-fill: #181715;
+    --ring-tip-halo: rgba(14, 116, 255, 0.75);
+    --ring-hover-ambient: 0 0 36px rgba(14, 116, 255, 0.22), 0 0 12px rgba(56, 148, 255, 0.18);
+
+    --glass-bg: rgba(252, 251, 248, 0.90);
+    --glass-bg-strong: rgba(252, 250, 246, 0.94);
+    --glass-border: rgba(24, 23, 21, 0.14);
+    --glass-highlight: rgba(255, 255, 255, 0.85);
+    --glass-shadow: 0 16px 36px rgba(45, 38, 28, 0.16), 0 0 0 0.5px rgba(24, 23, 21, 0.08);
+    --chip-bg: rgba(24, 23, 21, 0.045);
+    --chip-border: rgba(24, 23, 21, 0.10);
+    --chip-active-bg: #181715;
+    --chip-active-border: #181715;
+    --bar-bg: rgba(24, 23, 21, 0.10);
+    --bar-fill: #181715;
+    --bar-glow: none;
+    --accent-dot: #181715;
+    --accent-24h: #0284C7;
+    --accent-custom: #6D28D9;
+  }
+
+  html.is-theme-switching *,
+  html.is-theme-switching *::before,
+  html.is-theme-switching *::after {
+    transition: none !important;
+  }
+
+  html, body {
+    min-height: 100%;
+    font-family: var(--font-sans);
+    background: var(--studio-bg);
+    color: var(--studio-ink);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  /* =========================================================
+     STUDIO HEADER & INTERACTIVE CONTROL BAR
+     ========================================================= */
+  .studio-shell {
+    max-width: 1400px;
+    margin: 0 auto;
+    padding: 14px 20px 30px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .studio-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+    padding: 7px 11px;
+    border-radius: 14px;
+    background: var(--studio-surface);
+    border: 1px solid var(--studio-border);
+  }
+
+  .brand-lockup {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .brand-mark {
+    width: 24px;
+    height: 24px;
+    border-radius: 7px;
+    background: var(--studio-surface-2);
+    border: 1px solid var(--studio-border-strong);
+    display: grid;
+    place-items: center;
+    color: var(--studio-ink);
+  }
+
+  .brand-title {
+    font-size: 12.5px;
+    font-weight: 660;
+    letter-spacing: -0.02em;
+    color: var(--studio-ink);
+  }
+
+  .brand-sub {
+    font-size: 10.5px;
+    color: var(--studio-ink-3);
+    font-weight: 500;
+  }
+
+  .seg-group {
+    display: inline-flex;
+    align-items: center;
+    padding: 2.5px;
+    border-radius: 9px;
+    background: var(--studio-surface-2);
+    border: 1px solid var(--studio-border);
+    gap: 2px;
+  }
+
+  .seg-btn {
+    appearance: none;
+    border: 1px solid transparent;
+    background: transparent;
+    color: var(--studio-ink-2);
+    font-family: inherit;
+    font-size: 11px;
+    font-weight: 560;
+    letter-spacing: -0.01em;
+    padding: 5px 8px;
+    border-radius: 6.5px;
+    cursor: pointer;
+    transition: background-color 0.16s ease, color 0.16s ease, border-color 0.16s ease;
+    white-space: nowrap;
+  }
+
+  .seg-btn:hover {
+    color: var(--studio-ink);
+  }
+
+  .seg-btn.is-active {
+    background: var(--studio-pill-active-bg);
+    border-color: var(--studio-pill-active-border);
+    color: var(--studio-ink);
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.14);
+  }
+
+  [data-theme="light-ivory"] .seg-btn.is-active {
+    color: #FAF9F5;
+  }
+
+  .studio-right-controls {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  /* Sub-bar: Progress Scrubber + Hover Hint */
+  .studio-subbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    flex-wrap: wrap;
+    padding: 9px 14px;
+    border-radius: 14px;
+    background: var(--studio-surface);
+    border: 1px solid var(--studio-border);
+  }
+
+  .scrubber-wrap {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex: 1 1 360px;
+    min-width: 280px;
+  }
+
+  .scrubber-label {
+    font-size: 11.5px;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    text-transform: uppercase;
+    color: var(--studio-ink-3);
+    white-space: nowrap;
+  }
+
+  .scrubber-range {
+    -webkit-appearance: none;
+    appearance: none;
+    flex: 1;
+    height: 4px;
+    border-radius: 99px;
+    background: var(--studio-border-strong);
+    outline: none;
+    cursor: pointer;
+  }
+
+  .scrubber-range::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 15px;
+    height: 15px;
+    border-radius: 50%;
+    background: var(--studio-accent);
+    box-shadow: 0 0 0 3px var(--studio-surface), 0 2px 8px rgba(0, 0, 0, 0.35);
+    cursor: grab;
+    transition: transform 0.15s ease;
+  }
+
+  .scrubber-range::-webkit-slider-thumb:active {
+    transform: scale(1.16);
+    cursor: grabbing;
+  }
+
+  .scrubber-readout {
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    color: var(--studio-ink);
+    padding: 4px 8px;
+    border-radius: 7px;
+    background: var(--studio-surface-2);
+    border: 1px solid var(--studio-border);
+    white-space: nowrap;
+  }
+
+  .preset-group {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+  }
+
+  .preset-btn {
+    appearance: none;
+    background: var(--studio-surface-2);
+    border: 1px solid var(--studio-border);
+    color: var(--studio-ink-2);
+    font-family: inherit;
+    font-size: 11px;
+    font-weight: 550;
+    padding: 4px 8px;
+    border-radius: 7px;
+    cursor: pointer;
+    transition: all 0.18s ease;
+  }
+
+  .preset-btn:hover {
+    color: var(--studio-ink);
+    border-color: var(--studio-border-strong);
+  }
+
+  .hover-hint-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 5px 12px;
+    border-radius: 99px;
+    background: var(--studio-surface-2);
+    border: 1px solid var(--studio-border);
+    font-size: 12px;
+    font-weight: 520;
+    color: var(--studio-ink-2);
+  }
+
+  .hint-beacon {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--ring-stroke);
+    box-shadow: 0 0 10px var(--ring-bloom);
+    animation: beaconPulse 2.4s ease-in-out infinite;
+    flex-shrink: 0;
+  }
+
+  [data-theme="light-ivory"] .hint-beacon {
+    background: #0B5FFF;
+    box-shadow: 0 0 8px rgba(11, 95, 255, 0.55);
+  }
+
+  @keyframes beaconPulse {
+    0%, 100% { opacity: 0.55; transform: scale(0.92); }
+    50% { opacity: 1; transform: scale(1.25); }
+  }
+
+  /* =========================================================
+     STAGE GRID — SINGLE FOCUS OR COMPARE ALL 3
+     ========================================================= */
+  .stage-grid {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 18px;
+  }
+
+  [data-view="compare"] .stage-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    align-items: start;
+  }
+
+  @media (max-width: 1160px) {
+    [data-view="compare"] .stage-grid {
+      grid-template-columns: 1fr;
+    }
+  }
+
+  .concept-panel {
+    display: none;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  [data-view="c1"] .concept-panel[data-concept="c1"],
+  [data-view="c2"] .concept-panel[data-concept="c2"],
+  [data-view="c3"] .concept-panel[data-concept="c3"],
+  [data-view="compare"] .concept-panel {
+    display: flex;
+  }
+
+  /* =========================================================
+     SIMULATED MACBOOK PRO M5 PRO DISPLAY CANVAS
+     ========================================================= */
+  .mac-stage {
+    position: relative;
+    border-radius: 22px;
+    overflow: hidden;
+    background: var(--desktop-bg);
+    border: 1px solid var(--studio-border-strong);
+    box-shadow: 0 26px 64px rgba(0, 0, 0, 0.36);
+    min-height: 556px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+  }
+
+  [data-view="compare"] .mac-stage {
+    min-height: 572px;
+  }
+
+  /* Simulated translucent macOS menu bar */
+  .mac-menubar {
+    width: 100%;
+    height: 48px;
+    padding: 0 22px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    background: var(--menubar-bg);
+    border-bottom: 1px solid var(--menubar-border);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+    position: relative;
+    z-index: 5;
+    user-select: none;
+  }
+
+  .menubar-left, .menubar-right {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    font-size: 12.5px;
+    font-weight: 560;
+    color: var(--menubar-ink);
+    letter-spacing: -0.01em;
+  }
+
+  .menubar-app {
+    font-weight: 700;
+  }
+
+  [data-view="compare"] .menubar-extra {
+    display: none;
+  }
+
+  /* MacBook Pro M5 Pro Dynamic Island Camera Pill (59x40px exact) */
+  .camera-pill {
+    position: absolute;
+    left: 50%;
+    top: 4px;
+    transform: translateX(-50%);
+    width: 59px;
+    height: 40px;
+    border-radius: 20px;
+    background: #000000;
+    box-shadow:
+      0 2px 10px rgba(0, 0, 0, 0.38),
+      inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 10;
+  }
+
+  .camera-lens {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: radial-gradient(circle at 38% 35%, rgba(70, 110, 175, 0.55) 0%, rgba(16, 22, 34, 0.92) 48%, #040507 100%);
+    box-shadow: inset 0 0 2px rgba(255, 255, 255, 0.14);
+    transform: translateX(9px);
+  }
+
+  /* Floating Island Stage Well */
+  .island-well {
+    position: relative;
+    width: 100%;
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 18px 20px 38px;
+  }
+
+  /* =========================================================
+     DYNAMIC ISLAND FLOATING CARD + CONTINUOUS PERIMETER RING
+     ========================================================= */
+  .island-assembly {
+    position: relative;
+    width: 392px;
+    max-width: 100%;
+    transition: transform 0.52s var(--ease-spring);
+  }
+
+  [data-view="compare"] .island-assembly {
+    width: 364px;
+  }
+
+  /* Concept 01 pushes card gracefully down only when Skyline Pill detaches */
+  .concept-c1.is-revealed .island-assembly {
+    transform: translateY(48px);
+  }
+
+  .concept-c1.is-revealed.has-mixed .island-assembly {
+    transform: translateY(82px);
+  }
+
+  /* Outer floating bezel wrapper */
+  .island-shell {
+    position: relative;
+    width: 100%;
+    border-radius: 26px;
+    padding: 9px;
+    background: var(--bezel-outer-bg);
+    box-shadow: var(--card-shadow);
+    transition: box-shadow 0.28s var(--ease-spring);
+  }
+
+  .island-shell.is-ring-hovered {
+    box-shadow: var(--card-shadow), var(--ring-hover-ambient);
+  }
+
+  /* Continuous SVG Perimeter Ring Layer */
+  .perimeter-svg {
+    position: absolute;
+    inset: -16px;
+    width: calc(100% + 32px);
+    height: calc(100% + 32px);
+    pointer-events: none;
+    overflow: visible;
+    z-index: 20;
+  }
+
+  .ring-outer-frame {
+    fill: none;
+    stroke: var(--bezel-outer-stroke);
+    stroke-width: 1;
+  }
+
+  .ring-track {
+    fill: none;
+    stroke: var(--ring-track);
+    stroke-width: 2.2;
+  }
+
+  .ring-bloom-wide {
+    fill: none;
+    stroke: var(--ring-neon-outer);
+    stroke-width: 6.5;
+    stroke-linecap: round;
+    opacity: 0.20;
+    transition: opacity 0.28s var(--ease-spring), stroke-width 0.28s var(--ease-spring);
+  }
+
+  .ring-bloom-tight {
+    fill: none;
+    stroke: var(--ring-bloom);
+    stroke-width: 4.2;
+    stroke-linecap: round;
+    opacity: 0.46;
+    transition: opacity 0.25s var(--ease-spring), stroke-width 0.25s var(--ease-spring);
+  }
+
+  .ring-arc {
+    fill: none;
+    stroke: var(--ring-stroke);
+    stroke-width: 2.4;
+    stroke-linecap: round;
+    transition: stroke-width 0.24s var(--ease-spring);
+  }
+
+  .ring-shimmer {
+    fill: none;
+    stroke: var(--ring-shimmer);
+    stroke-width: 4.2;
+    stroke-linecap: round;
+    opacity: 0;
+    transition: opacity 0.22s ease;
+  }
+
+  .ring-tip-halo {
+    fill: var(--ring-tip-halo);
+    opacity: 0.38;
+    transition: opacity 0.25s ease;
+  }
+
+  .ring-tip-core {
+    fill: var(--ring-tip-fill);
+  }
+
+  /* Interactive generous invisible hit-stroke along the perimeter ring */
+  .ring-hit-target {
+    fill: none;
+    stroke: rgba(255, 255, 255, 0.001);
+    stroke-width: 26;
+    pointer-events: stroke;
+    cursor: pointer;
+  }
+
+  /* =========================================================
+     LUMINOUS NEON / SHINY HOVER STATE ON PERIMETER RING
+     ========================================================= */
+  .island-shell.is-ring-hovered .ring-track,
+  .island-shell.is-ring-active .ring-track {
+    stroke: var(--ring-track-hover);
+  }
+
+  .island-shell.is-ring-hovered .ring-bloom-wide {
+    stroke: var(--ring-neon-hover);
+    opacity: 1;
+    stroke-width: 17;
+  }
+
+  .island-shell.is-ring-hovered .ring-bloom-tight {
+    stroke: var(--ring-bloom-hover);
+    opacity: 1;
+    stroke-width: 9.5;
+  }
+
+  .island-shell.is-ring-hovered .ring-arc {
+    stroke: var(--ring-stroke-hover);
+    stroke-width: 4.3;
+  }
+
+  .island-shell.is-ring-hovered .ring-shimmer {
+    opacity: 1;
+  }
+
+  .island-shell.is-ring-hovered .ring-tip-halo {
+    opacity: 1;
+  }
+
+  .island-shell.is-ring-hovered .ring-tip-core {
+    fill: #FFFFFF;
+  }
+
+  /* Subtle active ring state when revealed */
+  .island-shell.is-ring-active .ring-bloom-wide {
+    opacity: 0.56;
+    stroke-width: 9;
+  }
+
+  .island-shell.is-ring-active .ring-bloom-tight {
+    opacity: 0.86;
+    stroke-width: 5.4;
+  }
+
+  .island-shell.is-ring-active .ring-arc {
+    stroke-width: 3.1;
+  }
+
+  /* =========================================================
+     FLOATING CARD INTERIOR (100% FAITHFUL TO TASKATY)
+     ========================================================= */
+  .island-card {
+    position: relative;
+    border-radius: 19px;
+    background: var(--card-bg);
+    border: 1px solid var(--card-inner-border);
+    overflow: hidden;
+  }
+
+  .card-tasks-layer {
+    padding: 20px 20px 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    transition: transform 0.45s var(--ease-spring), filter 0.45s var(--ease-spring), opacity 0.38s ease;
+  }
+
+  /* Card Header Row */
+  .card-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+
+  .card-title {
+    font-size: 18px;
+    font-weight: 700;
+    letter-spacing: -0.024em;
+    color: var(--ink-1);
+    line-height: 1.15;
+  }
+
+  .card-header-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .count-pill {
+    font-size: 12px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    color: var(--pill-ink);
+    background: var(--pill-bg);
+    border: 1px solid var(--pill-border);
+    padding: 3px 10px;
+    border-radius: 99px;
+  }
+
+  .expand-btn {
+    width: 28px;
+    height: 28px;
+    border-radius: 8px;
+    background: var(--pill-bg);
+    border: 1px solid var(--pill-border);
+    color: var(--pill-ink);
+    display: grid;
+    place-items: center;
+    cursor: pointer;
+    transition: all 0.18s ease;
+  }
+
+  .expand-btn:hover {
+    color: var(--ink-1);
+    border-color: var(--studio-border-strong);
+    transform: translateY(-0.5px);
+  }
+
+  /* Task List */
+  .task-list {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .task-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 6px 6px;
+    margin: 0 -6px;
+    border-radius: 11px;
+    cursor: pointer;
+    user-select: none;
+    transition: background 0.16s ease;
+  }
+
+  .task-row:hover {
+    background: rgba(128, 128, 128, 0.065);
+  }
+
+  .check-circle {
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    border: 1.6px solid var(--check-ring);
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+    transition: all 0.22s var(--ease-spring);
+  }
+
+  .task-row:hover .check-circle {
+    border-color: var(--check-ring-hover);
+  }
+
+  .task-row.is-done .check-circle {
+    background: var(--check-fill);
+    border-color: var(--check-fill);
+    box-shadow: var(--check-halo);
+  }
+
+  .check-circle svg {
+    width: 11px;
+    height: 11px;
+    stroke: var(--check-glyph);
+    stroke-width: 2.5;
+    fill: none;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    opacity: 0;
+    transform: scale(0.6);
+    transition: all 0.2s var(--ease-spring);
+  }
+
+  .task-row.is-done .check-circle svg {
+    opacity: 1;
+    transform: scale(1);
+  }
+
+  .task-text {
+    font-size: 14.5px;
+    font-weight: 560;
+    letter-spacing: -0.014em;
+    color: var(--ink-1);
+    flex: 1;
+    line-height: 1.3;
+    transition: color 0.2s ease;
+  }
+
+  .task-row.is-done .task-text {
+    color: var(--ink-done);
+  }
+
+  .task-badge {
+    font-size: 11px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    color: var(--pill-ink);
+    background: var(--pill-bg);
+    border: 1px solid var(--pill-border);
+    padding: 2px 8px;
+    border-radius: 99px;
+    transition: opacity 0.22s ease;
+  }
+
+  [data-timers="day-only"] .task-badge.is-mixed-only {
+    display: none;
+  }
+
+  /* Nested Progression Card ("Launch Taskaty v1.0") */
+  .prog-card {
+    background: var(--prog-bg);
+    border: 1px solid var(--prog-border);
+    border-radius: 14px;
+    padding: 13px 14px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 11px;
+  }
+
+  .prog-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .prog-title {
+    font-size: 14px;
+    font-weight: 660;
+    letter-spacing: -0.015em;
+    color: var(--ink-1);
+  }
+
+  .prog-count {
+    font-size: 12.5px;
+    font-weight: 580;
+    font-variant-numeric: tabular-nums;
+    color: var(--ink-2);
+  }
+
+  .prog-stepper {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+  }
+
+  .prog-node {
+    appearance: none;
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    border: 1.6px solid var(--prog-node-border);
+    background: var(--prog-node-bg);
+    display: grid;
+    place-items: center;
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: all 0.22s var(--ease-spring);
+  }
+
+  .prog-node:hover {
+    transform: scale(1.08);
+    border-color: var(--check-ring-hover);
+  }
+
+  .prog-node.is-done {
+    background: var(--check-fill);
+    border-color: var(--check-fill);
+    box-shadow: var(--check-halo);
+  }
+
+  .prog-node.is-done svg {
+    display: block;
+    width: 12px;
+    height: 12px;
+    stroke: var(--check-glyph);
+    stroke-width: 2.4;
+    fill: none;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
+  .prog-node:not(.is-done) svg {
+    display: none;
+  }
+
+  .prog-node .node-dot {
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    background: var(--ink-3);
+    transition: all 0.2s ease;
+  }
+
+  .prog-node.is-done .node-dot {
+    display: none;
+  }
+
+  .prog-node.is-current {
+    border-color: var(--prog-node-active-border);
+    box-shadow: var(--prog-node-active-glow);
+  }
+
+  .prog-node.is-current .node-dot {
+    background: var(--ink-1);
+    width: 5.5px;
+    height: 5.5px;
+  }
+
+  .prog-link {
+    flex: 1;
+    height: 3.5px;
+    border-radius: 99px;
+    background: var(--prog-track);
+    overflow: hidden;
+    position: relative;
+  }
+
+  .prog-link-fill {
+    height: 100%;
+    border-radius: 99px;
+    background: var(--prog-fill);
+    width: 0%;
+    transition: width 0.35s var(--ease-spring);
+  }
+
+  .prog-next {
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--ink-3);
+    letter-spacing: -0.01em;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .prog-next strong {
+    color: var(--ink-2);
+    font-weight: 560;
+  }
+
+  /* Bottom Empty Calm Footer + Circular Plus Button */
+  .card-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    min-height: 36px;
+    margin-top: 2px;
+    gap: 10px;
+  }
+
+  .calm-space {
+    flex: 1;
+    min-height: 28px;
+    display: flex;
+    align-items: center;
+  }
+
+  .quick-add-input {
+    display: none;
+    width: 100%;
+    background: var(--pill-bg);
+    border: 1px solid var(--studio-border-strong);
+    border-radius: 10px;
+    padding: 7px 11px;
+    font-family: inherit;
+    font-size: 13px;
+    color: var(--ink-1);
+    outline: none;
+  }
+
+  .quick-add-input.is-open {
+    display: block;
+  }
+
+  .plus-btn {
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    background: var(--plus-bg);
+    border: 1px solid var(--plus-border);
+    color: var(--ink-1);
+    display: grid;
+    place-items: center;
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: all 0.2s var(--ease-spring);
+  }
+
+  .plus-btn:hover {
+    background: var(--plus-hover-bg);
+    transform: scale(1.06);
+  }
+
+  /* =========================================================
+     CONCEPT 01 — HORIZON CAPSULE DETACH ("SKYLINE PILL")
+     ========================================================= */
+  .horizon-capsule-wrap {
+    position: absolute;
+    top: 8px;
+    left: 50%;
+    transform: translateX(-50%) translateY(16px) scale(0.84);
+    width: 374px;
+    max-width: calc(100% - 28px);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    opacity: 0;
+    pointer-events: none;
+    z-index: 25;
+    transition:
+      opacity 0.34s var(--ease-spring),
+      transform 0.52s var(--ease-spring);
+  }
+
+  [data-view="compare"] .horizon-capsule-wrap {
+    width: 346px;
+  }
+
+  .concept-c1.is-revealed .horizon-capsule-wrap {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0) scale(1);
+    pointer-events: auto;
+  }
+
+  .horizon-pill {
+    position: relative;
+    width: 100%;
+    height: 38px;
+    padding: 0 14px;
+    border-radius: 99px;
+    background: var(--glass-bg);
+    border: 1px solid var(--glass-border);
+    box-shadow: var(--glass-shadow), inset 0 1px 0 var(--glass-highlight);
+    backdrop-filter: blur(24px);
+    -webkit-backdrop-filter: blur(24px);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    overflow: hidden;
+  }
+
+  .horizon-pill-bar {
+    position: absolute;
+    left: 14px;
+    right: 14px;
+    bottom: 0;
+    height: 2px;
+    border-radius: 99px;
+    background: var(--bar-bg);
+    overflow: hidden;
+  }
+
+  .horizon-pill-bar-fill {
+    height: 100%;
+    background: var(--bar-fill);
+    box-shadow: var(--bar-glow);
+    border-radius: 99px;
+    transition: width 0.35s var(--ease-spring);
+  }
+
+  .horizon-left {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+  }
+
+  .horizon-dot {
+    width: 6.5px;
+    height: 6.5px;
+    border-radius: 50%;
+    background: var(--accent-dot);
+    box-shadow: 0 0 8px var(--ring-bloom);
+    flex-shrink: 0;
+  }
+
+  .horizon-primary {
+    font-size: 13.5px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.02em;
+    color: var(--ink-1);
+    white-space: nowrap;
+  }
+
+  .horizon-sec {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-weight: 500;
+    color: var(--ink-3);
+    margin-left: 1px;
+  }
+
+  .horizon-divider {
+    width: 1px;
+    height: 14px;
+    background: var(--studio-border-strong);
+    flex-shrink: 0;
+  }
+
+  .horizon-ratio {
+    font-size: 12px;
+    font-weight: 580;
+    font-variant-numeric: tabular-nums;
+    color: var(--ink-2);
+    white-space: nowrap;
+  }
+
+  .horizon-close {
+    appearance: none;
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    border: none;
+    background: var(--pill-bg);
+    color: var(--ink-2);
+    display: grid;
+    place-items: center;
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: all 0.16s ease;
+  }
+
+  .horizon-close:hover {
+    color: var(--ink-1);
+    background: var(--chip-active-bg);
+  }
+
+  /* Compact timer switcher chips under the Skyline Pill (Mixed Timers mode) */
+  .horizon-chips {
+    display: none;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    flex-wrap: nowrap;
+    width: 100%;
+  }
+
+  .concept-c1.has-mixed .horizon-chips {
+    display: flex;
+  }
+
+  .h-chip {
+    appearance: none;
+    font-family: inherit;
+    font-size: 11px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.01em;
+    color: var(--ink-2);
+    background: var(--glass-bg);
+    border: 1px solid var(--chip-border);
+    padding: 4px 9px;
+    border-radius: 99px;
+    cursor: pointer;
+    white-space: nowrap;
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+    transition: all 0.2s var(--ease-spring);
+  }
+
+  .h-chip:hover {
+    color: var(--ink-1);
+    border-color: var(--studio-border-strong);
+  }
+
+  .h-chip.is-active {
+    background: var(--chip-active-bg);
+    border-color: var(--chip-active-border);
+    color: var(--ink-1);
+  }
+
+  [data-theme="light-ivory"] .h-chip.is-active {
+    color: #FAF9F5;
+  }
+
+  /* Optical light tether bridging detached pill to the 12 o'clock perimeter arc */
+  .horizon-tether {
+    width: 2px;
+    height: 14px;
+    border-radius: 99px;
+    background: linear-gradient(180deg, var(--ring-stroke) 0%, transparent 100%);
+    opacity: 0.55;
+    margin-top: -2px;
+  }
+
+  /* =========================================================
+     CONCEPT 02 — OPTICAL HOROLOGY LENS ("IN-CARD GLASS MORPH")
+     ========================================================= */
+  .concept-c2.is-revealed .card-tasks-layer {
+    transform: scale(0.96);
+    filter: blur(8.5px);
+    opacity: 0.16;
+    pointer-events: none;
+  }
+
+  .horology-lens {
+    position: absolute;
+    inset: 0;
+    z-index: 12;
+    padding: 20px 20px 18px;
+    background: var(--glass-bg-strong);
+    backdrop-filter: blur(22px);
+    -webkit-backdrop-filter: blur(22px);
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 12px;
+    opacity: 0;
+    transform: scale(1.035);
+    pointer-events: none;
+    transition:
+      opacity 0.36s var(--ease-spring),
+      transform 0.44s var(--ease-spring);
+  }
+
+  .concept-c2.is-revealed .horology-lens {
+    opacity: 1;
+    transform: scale(1);
+    pointer-events: auto;
+  }
+
+  .lens-eyebrow {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 11px;
+    font-weight: 650;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--ink-3);
+  }
+
+  .lens-reset-tag {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    letter-spacing: -0.01em;
+    text-transform: none;
+    font-weight: 560;
+    color: var(--ink-2);
+  }
+
+  .lens-hero {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    padding: 4px 0 2px;
+  }
+
+  .lens-clock {
+    font-size: 40px;
+    font-weight: 720;
+    letter-spacing: -0.04em;
+    font-variant-numeric: tabular-nums;
+    line-height: 1;
+    color: var(--ink-1);
+    display: flex;
+    align-items: baseline;
+    gap: 2px;
+  }
+
+  .lens-clock-sec {
+    font-size: 26px;
+    font-weight: 500;
+    color: var(--ink-3);
+  }
+
+  .lens-sub {
+    font-size: 12.5px;
+    font-weight: 540;
+    color: var(--ink-2);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .lens-sub strong {
+    color: var(--ink-1);
+    font-weight: 640;
+  }
+
+  /* 24-hour segmented horology bar */
+  .horology-segments {
+    display: grid;
+    grid-template-columns: repeat(24, 1fr);
+    gap: 3px;
+    height: 10px;
+    margin-top: 2px;
+  }
+
+  .h-seg {
+    border-radius: 3px;
+    background: var(--bar-bg);
+    overflow: hidden;
+    position: relative;
+  }
+
+  .h-seg-fill {
+    position: absolute;
+    inset: 0;
+    background: var(--bar-fill);
+    transform-origin: left center;
+    border-radius: 3px;
+  }
+
+  .horology-scale {
+    display: flex;
+    justify-content: space-between;
+    font-size: 10px;
+    font-weight: 560;
+    font-variant-numeric: tabular-nums;
+    color: var(--ink-3);
+    margin-top: 4px;
+  }
+
+  /* Individual Task Timers inside Horology Lens */
+  .lens-timers-block {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .lens-timer-row {
+    background: var(--prog-bg);
+    border: 1px solid var(--prog-border);
+    border-radius: 11px;
+    padding: 9px 11px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .lens-timer-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+
+  .lens-timer-name {
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--ink-1);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .timer-kind-tag {
+    font-size: 10px;
+    font-weight: 650;
+    padding: 1px 6px;
+    border-radius: 99px;
+    background: var(--pill-bg);
+    border: 1px solid var(--pill-border);
+    color: var(--ink-2);
+    flex-shrink: 0;
+  }
+
+  .lens-timer-left {
+    font-size: 12px;
+    font-weight: 650;
+    font-variant-numeric: tabular-nums;
+    color: var(--ink-1);
+    white-space: nowrap;
+  }
+
+  .mini-bar {
+    height: 3.5px;
+    border-radius: 99px;
+    background: var(--bar-bg);
+    overflow: hidden;
+  }
+
+  .mini-bar-fill {
+    height: 100%;
+    border-radius: 99px;
+    background: var(--bar-fill);
+    box-shadow: var(--bar-glow);
+  }
+
+  /* Day-only serene summary grid inside Horology Lens */
+  .lens-dayonly-grid {
+    display: none;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+  }
+
+  [data-timers="day-only"] .lens-timers-block {
+    display: none;
+  }
+
+  [data-timers="day-only"] .lens-dayonly-grid {
+    display: grid;
+  }
+
+  .lens-stat-card {
+    background: var(--prog-bg);
+    border: 1px solid var(--prog-border);
+    border-radius: 11px;
+    padding: 10px 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+  }
+
+  .lens-stat-k {
+    font-size: 10px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--ink-3);
+  }
+
+  .lens-stat-v {
+    font-size: 14px;
+    font-weight: 680;
+    font-variant-numeric: tabular-nums;
+    color: var(--ink-1);
+  }
+
+  .lens-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .lens-cycle-note {
+    font-size: 11.5px;
+    color: var(--ink-3);
+    font-weight: 520;
+  }
+
+  .back-tasks-btn {
+    appearance: none;
+    font-family: inherit;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--ink-1);
+    background: var(--pill-bg);
+    border: 1px solid var(--pill-border);
+    padding: 6px 12px;
+    border-radius: 99px;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    transition: all 0.2s var(--ease-spring);
+  }
+
+  .back-tasks-btn:hover {
+    background: var(--chip-active-bg);
+    border-color: var(--chip-active-border);
+  }
+
+  [data-theme="light-ivory"] .back-tasks-btn:hover {
+    color: #FAF9F5;
+  }
+
+  /* =========================================================
+     CONCEPT 03 — PERIMETER LIP EXPANSION ("ARCHITECTURAL DRAWER")
+     ========================================================= */
+  .lip-drawer {
+    overflow: hidden;
+    height: 0px;
+    opacity: 0;
+    border-top: 1px solid transparent;
+    background: linear-gradient(180deg, rgba(255, 255, 255, 0.025) 0%, rgba(255, 255, 255, 0.008) 100%);
+    transition: height 0.38s var(--ease-spring), opacity 0.28s ease, border-color 0.28s ease;
+  }
+
+  [data-theme="light-ivory"] .lip-drawer {
+    background: linear-gradient(180deg, rgba(24, 23, 21, 0.03) 0%, rgba(24, 23, 21, 0.01) 100%);
+  }
+
+  .concept-c3.is-revealed .lip-drawer {
+    opacity: 1;
+    border-top-color: var(--card-inner-border);
+  }
+
+  .lip-drawer-inner {
+    padding: 13px 18px 15px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .lip-telemetry {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 12px;
+  }
+
+  .lip-col {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .lip-col.is-right {
+    align-items: flex-end;
+    text-align: right;
+  }
+
+  .lip-k {
+    font-size: 10px;
+    font-weight: 650;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--ink-3);
+  }
+
+  .lip-v-main {
+    font-size: 19px;
+    font-weight: 720;
+    letter-spacing: -0.03em;
+    font-variant-numeric: tabular-nums;
+    color: var(--ink-1);
+    line-height: 1.1;
+  }
+
+  .lip-v-sec {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--ink-3);
+    margin-left: 2px;
+  }
+
+  .lip-v-sub {
+    font-size: 13px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    color: var(--ink-2);
+    line-height: 1.25;
+  }
+
+  /* Scrollable timer chips in Mixed Timers mode */
+  .lip-chips-scroll {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    overflow-x: auto;
+    padding: 0 12px 2px 0;
+    scrollbar-width: none;
+    -webkit-mask-image: linear-gradient(90deg, #000 0%, #000 90%, transparent 100%);
+    mask-image: linear-gradient(90deg, #000 0%, #000 90%, transparent 100%);
+  }
+
+  .lip-chips-scroll::-webkit-scrollbar {
+    display: none;
+  }
+
+  [data-timers="day-only"] .lip-chips-scroll {
+    display: none;
+  }
+
+  .lip-chip {
+    appearance: none;
+    flex: 0 0 auto;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 9px;
+    border-radius: 9px;
+    background: var(--chip-bg);
+    border: 1px solid var(--chip-border);
+    color: var(--ink-2);
+    font-family: inherit;
+    font-size: 11px;
+    font-weight: 560;
+    font-variant-numeric: tabular-nums;
+    cursor: pointer;
+    transition: background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease;
+  }
+
+  .lip-chip:hover {
+    color: var(--ink-1);
+    border-color: var(--studio-border-strong);
+  }
+
+  .lip-chip.is-active {
+    background: var(--chip-active-bg);
+    border-color: var(--chip-active-border);
+    color: var(--ink-1);
+  }
+
+  [data-theme="light-ivory"] .lip-chip.is-active {
+    color: #FAF9F5;
+  }
+
+  .lip-chip-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--accent-dot);
+    flex-shrink: 0;
+  }
+
+  .lip-chip-dot.is-24h {
+    background: var(--accent-24h);
+  }
+
+  .lip-chip-dot.is-custom {
+    background: var(--accent-custom);
+  }
+
+  .lip-chip-time {
+    font-weight: 700;
+    color: var(--ink-1);
+  }
+
+  [data-theme="light-ivory"] .lip-chip.is-active .lip-chip-time {
+    color: #FAF9F5;
+  }
+
+  /* Day-only sleek rail in Concept 03 */
+  .lip-day-rail {
+    display: none;
+    flex-direction: column;
+    gap: 5px;
+  }
+
+  [data-timers="day-only"] .lip-day-rail {
+    display: flex;
+  }
+
+  .lip-rail-track {
+    height: 4px;
+    border-radius: 99px;
+    background: var(--bar-bg);
+    overflow: hidden;
+  }
+
+  .lip-rail-fill {
+    height: 100%;
+    border-radius: 99px;
+    background: var(--bar-fill);
+    box-shadow: var(--bar-glow);
+  }
+
+  .lip-rail-labels {
+    display: flex;
+    justify-content: space-between;
+    font-size: 10.5px;
+    font-weight: 540;
+    color: var(--ink-3);
+  }
+
+  /* =========================================================
+     CONCEPT METADATA FOOTER CARD
+     ========================================================= */
+  .concept-meta {
+    padding: 13px 16px;
+    border-radius: 15px;
+    background: var(--studio-surface);
+    border: 1px solid var(--studio-border);
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 14px;
+  }
+
+  .meta-left {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .meta-kicker {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    color: var(--studio-ink-3);
+  }
+
+  .meta-title {
+    font-size: 14.5px;
+    font-weight: 660;
+    letter-spacing: -0.018em;
+    color: var(--studio-ink);
+  }
+
+  .meta-desc {
+    font-size: 12.5px;
+    line-height: 1.48;
+    color: var(--studio-ink-2);
+    max-width: 70ch;
+  }
+
+  .meta-trigger-btn {
+    appearance: none;
+    flex-shrink: 0;
+    font-family: inherit;
+    font-size: 11.5px;
+    font-weight: 600;
+    color: var(--studio-ink);
+    background: var(--studio-surface-2);
+    border: 1px solid var(--studio-border-strong);
+    padding: 7px 12px;
+    border-radius: 9px;
+    cursor: pointer;
+    transition: all 0.2s var(--ease-spring);
+    white-space: nowrap;
+  }
+
+  .meta-trigger-btn:hover {
+    background: var(--studio-pill-active-bg);
+  }
+
+  [data-theme="light-ivory"] .meta-trigger-btn:hover {
+    background: #1B1917;
+    color: #FAF9F5;
+  }
+
+  /* Subtle floating toast for Expand button */
+  .studio-toast {
+    position: fixed;
+    bottom: 20px;
+    left: 50%;
+    transform: translateX(-50%) translateY(16px);
+    padding: 8px 14px;
+    border-radius: 99px;
+    background: var(--glass-bg-strong);
+    border: 1px solid var(--glass-border);
+    box-shadow: var(--glass-shadow);
+    color: var(--ink-1);
+    font-size: 12px;
+    font-weight: 560;
+    opacity: 0;
+    pointer-events: none;
+    z-index: 100;
+    transition: all 0.26s var(--ease-spring);
+  }
+
+  .studio-toast.is-shown {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0);
+  }
+</style>
+</head>
+<body>
+  <div class="studio-shell">
+    <!-- TOP STUDIO CONTROL BAR -->
+    <header class="studio-header">
+      <div class="brand-lockup">
+        <div class="brand-mark" aria-hidden="true">
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
+            <rect x="2" y="2" width="12" height="12" rx="4" stroke="currentColor" stroke-width="1.5" opacity="0.32"/>
+            <path d="M8 2H10C12.2091 2 14 3.79086 14 6V10C14 12.2091 12.2091 14 10 14H5.2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+            <circle cx="5.2" cy="14" r="1.4" fill="currentColor"/>
+          </svg>
+        </div>
+        <div>
+          <div class="brand-title">Taskaty · Dynamic Island Timer Studio</div>
+          <div class="brand-sub">3 Luminous Perimeter Ring Reveal Concepts</div>
+        </div>
+      </div>
+
+      <!-- Concept Selector -->
+      <nav class="seg-group" aria-label="Concept selector">
+        <button class="seg-btn is-active" data-set-view="c1">01 · Horizon Capsule</button>
+        <button class="seg-btn" data-set-view="c2">02 · Horology Lens</button>
+        <button class="seg-btn" data-set-view="c3">03 · Perimeter Lip</button>
+        <button class="seg-btn" data-set-view="compare">Compare All 3</button>
+      </nav>
+
+      <!-- Theme & Active Timers Controls -->
+      <div class="studio-right-controls">
+        <div class="seg-group" aria-label="Theme selector">
+          <button class="seg-btn is-active" data-set-theme="dark-white">Dark · White</button>
+          <button class="seg-btn" data-set-theme="dark-ice">Dark · Ice Blue</button>
+          <button class="seg-btn" data-set-theme="light-ivory">Light · Ivory</button>
+        </div>
+
+        <div class="seg-group" aria-label="Timers mode">
+          <button class="seg-btn" data-set-timers="day-only">This Day Only</button>
+          <button class="seg-btn is-active" data-set-timers="mixed">Mixed Timers</button>
+        </div>
+      </div>
+    </header>
+
+    <!-- INTERACTIVE DAY PROGRESS SCRUBBER & CLEAR HOVER HINT -->
+    <section class="studio-subbar" aria-label="Day progress controls">
+      <div class="scrubber-wrap">
+        <span class="scrubber-label">Day Progress</span>
+        <input id="dayScrubber" class="scrubber-range" type="range" min="0" max="100" step="0.2" value="53.2" aria-label="Day progress percentage" />
+        <span id="scrubberReadout" class="scrubber-readout">53% · 11h 14m left</span>
+        <div class="preset-group">
+          <button class="preset-btn" data-preset="22">Morning</button>
+          <button class="preset-btn" data-preset="53.2">Midday</button>
+          <button class="preset-btn" data-preset="84">Evening</button>
+        </div>
+      </div>
+
+      <div class="hover-hint-pill">
+        <span class="hint-beacon" aria-hidden="true"></span>
+        <span>Hover the glowing border ring around the card, then click it to reveal timers</span>
+      </div>
+    </section>
+
+    <!-- 3 PROTOTYPE STAGES -->
+    <main class="stage-grid" id="stageGrid">
+      <!-- CONCEPT 01: HORIZON CAPSULE DETACH ("SKYLINE PILL") -->
+      <article class="concept-panel concept-c1 has-mixed" data-concept="c1">
+        <div class="mac-stage" data-stage="c1">
+          <div class="mac-menubar">
+            <div class="menubar-left">
+              <span aria-hidden="true"></span>
+              <span class="menubar-app">Taskaty</span>
+              <span class="menubar-extra">File</span>
+              <span class="menubar-extra">Tasks</span>
+            </div>
+            <div class="camera-pill" title="MacBook Pro M5 Pro Camera Pill (59×40px)">
+              <div class="camera-lens"></div>
+            </div>
+            <div class="menubar-right">
+              <span class="menubar-extra">100%</span>
+              <span class="js-menubar-clock">12:46 PM</span>
+            </div>
+          </div>
+
+          <div class="island-well" data-well="c1">
+            <!-- Detached Horizon Capsule ("Skyline Pill") -->
+            <div class="horizon-capsule-wrap" id="horizonWrap">
+              <div class="horizon-pill">
+                <div class="horizon-left">
+                  <span class="horizon-dot" id="c1Dot"></span>
+                  <span class="horizon-primary" id="c1Primary">11h 14m<span class="horizon-sec">:28</span> left</span>
+                  <span class="horizon-divider"></span>
+                  <span class="horizon-ratio" id="c1Ratio">12.8h / 24h</span>
+                </div>
+                <button class="horizon-close" data-close-c1 title="Absorb back into perimeter ring" aria-label="Close timer capsule">
+                  <svg width="10" height="10" viewBox="0 0 10 10" fill="none">
+                    <path d="M2.5 2.5L7.5 7.5M7.5 2.5L2.5 7.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+                  </svg>
+                </button>
+                <div class="horizon-pill-bar">
+                  <div class="horizon-pill-bar-fill" id="c1BarFill" style="width: 53.2%"></div>
+                </div>
+              </div>
+
+              <div class="horizon-chips" role="tablist" aria-label="Active timers">
+                <button class="h-chip is-active" data-c1-tab="day">This Day (12:00 AM)</button>
+                <button class="h-chip" data-c1-tab="t24">24h Tasks (1)</button>
+                <button class="h-chip" data-c1-tab="custom">Custom (6h)</button>
+              </div>
+              <div class="horizon-tether" aria-hidden="true"></div>
+            </div>
+
+            <!-- Floating Dynamic Island Card -->
+            <div class="island-assembly">
+              <div class="island-shell" data-shell="c1">
+                <svg class="perimeter-svg" data-ring-svg="c1" aria-label="Interactive day progress perimeter ring"></svg>
+                <div class="island-card" data-card="c1">
+                  <div class="card-tasks-layer" data-tasks-root="c1"></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="concept-meta">
+          <div class="meta-left">
+            <span class="meta-kicker">Concept 01 · Skyline Pill</span>
+            <h2 class="meta-title">Horizon Capsule Detach</h2>
+            <p class="meta-desc">Clicking the brightened ring detaches a razor-thin smoked-glass pill right out of the top perimeter arc—bridging the space between the camera pill and card with zero displacement of your task list.</p>
+          </div>
+          <button class="meta-trigger-btn" data-toggle-reveal="c1">Reveal Timer</button>
+        </div>
+      </article>
+
+      <!-- CONCEPT 02: OPTICAL HOROLOGY LENS ("IN-CARD GLASS MORPH") -->
+      <article class="concept-panel concept-c2" data-concept="c2">
+        <div class="mac-stage" data-stage="c2">
+          <div class="mac-menubar">
+            <div class="menubar-left">
+              <span aria-hidden="true"></span>
+              <span class="menubar-app">Taskaty</span>
+              <span class="menubar-extra">File</span>
+              <span class="menubar-extra">Tasks</span>
+            </div>
+            <div class="camera-pill" title="MacBook Pro M5 Pro Camera Pill (59×40px)">
+              <div class="camera-lens"></div>
+            </div>
+            <div class="menubar-right">
+              <span class="menubar-extra">100%</span>
+              <span class="js-menubar-clock">12:46 PM</span>
+            </div>
+          </div>
+
+          <div class="island-well" data-well="c2">
+            <div class="island-assembly">
+              <div class="island-shell" data-shell="c2">
+                <svg class="perimeter-svg" data-ring-svg="c2" aria-label="Interactive day progress perimeter ring"></svg>
+                <div class="island-card" data-card="c2">
+                  <div class="card-tasks-layer" data-tasks-root="c2"></div>
+
+                  <!-- Frosted Optical Horology Lens -->
+                  <div class="horology-lens" id="horologyLens" aria-hidden="true">
+                    <div class="lens-eyebrow">
+                      <span>Time Remaining</span>
+                      <span class="lens-reset-tag">
+                        <span class="horizon-dot" style="width:5.5px;height:5.5px;"></span>
+                        Resets 12:00 AM
+                      </span>
+                    </div>
+
+                    <div class="lens-hero">
+                      <div class="lens-clock" id="c2Clock">11:14<span class="lens-clock-sec">:28</span></div>
+                      <div class="lens-sub" id="c2Sub"><strong>11h 14m</strong> remaining out of 24h · 12.8h elapsed</div>
+                      <div class="horology-segments" id="c2Segments"></div>
+                      <div class="horology-scale">
+                        <span>12 AM</span>
+                        <span>6 AM</span>
+                        <span>12 PM</span>
+                        <span>6 PM</span>
+                        <span>12 AM</span>
+                      </div>
+                    </div>
+
+                    <!-- Mixed Timers rows -->
+                    <div class="lens-timers-block" id="c2TimersBlock">
+                      <div class="lens-timer-row">
+                        <div class="lens-timer-top">
+                          <span class="lens-timer-name">
+                            <span class="lip-chip-dot is-24h"></span>
+                            Prepare keynote deck
+                            <span class="timer-kind-tag">24h</span>
+                          </span>
+                          <span class="lens-timer-left" id="c2T24Left">23h 29m left</span>
+                        </div>
+                        <div class="mini-bar"><div class="mini-bar-fill" id="c2T24Bar" style="width: 3%"></div></div>
+                      </div>
+
+                      <div class="lens-timer-row">
+                        <div class="lens-timer-top">
+                          <span class="lens-timer-name">
+                            <span class="lip-chip-dot is-custom"></span>
+                            Deep work sprint
+                            <span class="timer-kind-tag">6h</span>
+                          </span>
+                          <span class="lens-timer-left" id="c2CustomLeft">4h 12m left</span>
+                        </div>
+                        <div class="mini-bar"><div class="mini-bar-fill" id="c2CustomBar" style="width: 30%"></div></div>
+                      </div>
+                    </div>
+
+                    <!-- Day-Only serene telemetry grid -->
+                    <div class="lens-dayonly-grid">
+                      <div class="lens-stat-card">
+                        <span class="lens-stat-k">Elapsed</span>
+                        <span class="lens-stat-v" id="c2StatElapsed">12h 46m</span>
+                      </div>
+                      <div class="lens-stat-card">
+                        <span class="lens-stat-k">Remaining</span>
+                        <span class="lens-stat-v" id="c2StatLeft">11h 14m</span>
+                      </div>
+                      <div class="lens-stat-card">
+                        <span class="lens-stat-k">Day Cycle</span>
+                        <span class="lens-stat-v" id="c2StatPct">53%</span>
+                      </div>
+                    </div>
+
+                    <div class="lens-footer">
+                      <span class="lens-cycle-note">Click ring or button to return</span>
+                      <button class="back-tasks-btn" data-close-c2>
+                        <svg width="11" height="11" viewBox="0 0 12 12" fill="none">
+                          <path d="M7.5 2.5L4 6L7.5 9.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>
+                        </svg>
+                        Back to tasks
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="concept-meta">
+          <div class="meta-left">
+            <span class="meta-kicker">Concept 02 · In-Card Glass Morph</span>
+            <h2 class="meta-title">Optical Horology Lens</h2>
+            <p class="meta-desc">Clicking the glowing ring softly recesses your task list behind a frosted obsidian/ivory horology lens inside the exact same card footprint—revealing live ticking time left, a 24h segmented dial, and active task timers.</p>
+          </div>
+          <button class="meta-trigger-btn" data-toggle-reveal="c2">Reveal Timer</button>
+        </div>
+      </article>
+
+      <!-- CONCEPT 03: PERIMETER LIP EXPANSION ("ARCHITECTURAL DRAWER") -->
+      <article class="concept-panel concept-c3" data-concept="c3">
+        <div class="mac-stage" data-stage="c3">
+          <div class="mac-menubar">
+            <div class="menubar-left">
+              <span aria-hidden="true"></span>
+              <span class="menubar-app">Taskaty</span>
+              <span class="menubar-extra">File</span>
+              <span class="menubar-extra">Tasks</span>
+            </div>
+            <div class="camera-pill" title="MacBook Pro M5 Pro Camera Pill (59×40px)">
+              <div class="camera-lens"></div>
+            </div>
+            <div class="menubar-right">
+              <span class="menubar-extra">100%</span>
+              <span class="js-menubar-clock">12:46 PM</span>
+            </div>
+          </div>
+
+          <div class="island-well" data-well="c3">
+            <div class="island-assembly">
+              <div class="island-shell" data-shell="c3">
+                <svg class="perimeter-svg" data-ring-svg="c3" aria-label="Interactive day progress perimeter ring"></svg>
+                <div class="island-card" data-card="c3">
+                  <div class="card-tasks-layer" data-tasks-root="c3"></div>
+
+                  <!-- Precision Architectural Bottom Drawer -->
+                  <div class="lip-drawer" id="lipDrawer">
+                    <div class="lip-drawer-inner" id="lipDrawerInner">
+                      <div class="lip-telemetry">
+                        <div class="lip-col">
+                          <span class="lip-k" id="c3LeftLabel">Time Left Today</span>
+                          <span class="lip-v-main" id="c3LeftVal">11h 14m<span class="lip-v-sec">:28</span></span>
+                        </div>
+                        <div class="lip-col is-right">
+                          <span class="lip-k" id="c3RightLabel">Elapsed of 24h</span>
+                          <span class="lip-v-sub" id="c3RightVal">12h 46m / 24h</span>
+                        </div>
+                      </div>
+
+                      <!-- Mixed Timers horizontal chips -->
+                      <div class="lip-chips-scroll" id="c3Chips">
+                        <button class="lip-chip is-active" data-c3-chip="day">
+                          <span class="lip-chip-dot"></span>
+                          <span>This Day</span>
+                          <span class="lip-chip-time" id="c3ChipDay">11h 14m</span>
+                        </button>
+                        <button class="lip-chip" data-c3-chip="t24">
+                          <span class="lip-chip-dot is-24h"></span>
+                          <span>Prepare keynote</span>
+                          <span class="lip-chip-time" id="c3Chip24">23h 29m</span>
+                        </button>
+                        <button class="lip-chip" data-c3-chip="custom">
+                          <span class="lip-chip-dot is-custom"></span>
+                          <span>Deep work sprint</span>
+                          <span class="lip-chip-time" id="c3ChipCustom">4h 12m</span>
+                        </button>
+                      </div>
+
+                      <!-- Day-Only sleek horizontal progress rail -->
+                      <div class="lip-day-rail">
+                        <div class="lip-rail-track">
+                          <div class="lip-rail-fill" id="c3RailFill" style="width: 53.2%"></div>
+                        </div>
+                        <div class="lip-rail-labels">
+                          <span>12:00 AM</span>
+                          <span id="c3RailCenter">53% elapsed · resets midnight</span>
+                          <span>12:00 AM</span>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="concept-meta">
+          <div class="meta-left">
+            <span class="meta-kicker">Concept 03 · Architectural Drawer</span>
+            <h2 class="meta-title">Perimeter Lip Expansion</h2>
+            <p class="meta-desc">Clicking the luminous ring (or its glowing leading bead) smoothly extends the bottom edge downward while keeping the continuous glowing perimeter ring seamlessly wrapped around the expanded silhouette.</p>
+          </div>
+          <button class="meta-trigger-btn" data-toggle-reveal="c3">Reveal Timer</button>
+        </div>
+      </article>
+    </main>
+  </div>
+
+  <div class="studio-toast" id="studioToast" role="status" aria-live="polite"></div>
+
+<script>
+(() => {
+  'use strict';
+
+  /* =========================================================
+     SHARED STATE
+     ========================================================= */
+  const state = {
+    view: 'c1',
+    theme: 'dark-white',
+    timersMode: 'mixed', // 'day-only' | 'mixed'
+    dayProgress: 53.2,   // 0..100
+    tickOffsetSec: 0,    // live ticking seconds
+    revealed: { c1: false, c2: false, c3: false },
+    hovered:  { c1: false, c2: false, c3: false },
+    c1Tab: 'day',        // 'day' | 't24' | 'custom'
+    c3Chip: 'day',       // 'day' | 't24' | 'custom'
+    quickAddOpen: { c1: false, c2: false, c3: false },
+    tasks: [
+      { id: 1, text: 'Finalize Q2 architecture review', done: false, badge: null },
+      { id: 2, text: 'Ship Dynamic Island spring polish', done: true, badge: null },
+      { id: 3, text: 'Prepare keynote prototype deck', done: false, badge: '24h', mixedOnly: true }
+    ],
+    prog: {
+      title: 'Launch Taskaty v1.0',
+      steps: [
+        'Define spatial architecture',
+        'Build perimeter ring renderer',
+        'Wire Dynamic Island & menu bar',
+        'Polish animations & release'
+      ],
+      completed: 2 // 0..4
+    }
+  };
+
+  /* Fixed base durations for mixed task timers (ticking live!) */
+  const TASK_TIMERS = {
+    t24: {
+      label: 'Prepare keynote',
+      totalSec: 24 * 3600,
+      baseRemainingSec: 23 * 3600 + 29 * 60 + 44
+    },
+    custom: {
+      label: 'Deep work sprint',
+      totalSec: 6 * 3600,
+      baseRemainingSec: 4 * 3600 + 12 * 60 + 18
+    }
+  };
+
+  const CONCEPTS = ['c1', 'c2', 'c3'];
+
+  /* =========================================================
+     TIME MATH & FORMATTERS
+     ========================================================= */
+  function getDayTiming() {
+    const totalSec = 24 * 3600;
+    const baseElapsed = Math.round((state.dayProgress / 100) * totalSec);
+    const elapsedSec = Math.min(totalSec - 1, Math.max(0, (baseElapsed + state.tickOffsetSec) % totalSec));
+    const remainingSec = Math.max(0, totalSec - elapsedSec);
+    return { totalSec, elapsedSec, remainingSec, pct: (elapsedSec / totalSec) * 100 };
+  }
+
+  function getTaskTimer(key) {
+    const cfg = TASK_TIMERS[key];
+    const remainingSec = Math.max(0, cfg.baseRemainingSec - state.tickOffsetSec);
+    const elapsedSec = cfg.totalSec - remainingSec;
+    const pct = (elapsedSec / cfg.totalSec) * 100;
+    return { ...cfg, remainingSec, elapsedSec, pct };
+  }
+
+  function splitHMS(sec) {
+    const s = Math.max(0, Math.floor(sec));
+    const h = Math.floor(s / 3600);
+    const m = Math.floor((s % 3600) / 60);
+    const ss = s % 60;
+    return {
+      h, m, s: ss,
+      hh: String(h).padStart(2, '0'),
+      mm: String(m).padStart(2, '0'),
+      ss: String(ss).padStart(2, '0')
+    };
+  }
+
+  function fmtHM(sec) {
+    const { h, m } = splitHMS(sec);
+    if (h === 0) return `${m}m`;
+    return `${h}h ${String(m).padStart(2, '0')}m`;
+  }
+
+  function fmtHoursDec(sec) {
+    return (sec / 3600).toFixed(1) + 'h';
+  }
+
+  function fmtMenubarClock(elapsedSec) {
+    const { h, m } = splitHMS(elapsedSec);
+    const ampm = h >= 12 ? 'PM' : 'AM';
+    const h12 = h % 12 === 0 ? 12 : h % 12;
+    return `${h12}:${String(m).padStart(2, '0')} ${ampm}`;
+  }
+
+  /* =========================================================
+     RENDER SHARED TASK CARD INTERIOR (100% FAITHFUL TO TASKATY)
+     ========================================================= */
+  function renderTasksInto(conceptId) {
+    const root = document.querySelector(`[data-tasks-root="${conceptId}"]`);
+    if (!root) return;
+
+    const doneCount = state.tasks.filter(t => t.done).length + (state.prog.completed === state.prog.steps.length ? 1 : 0);
+    const totalCount = state.tasks.length + 1;
+
+    const taskRowsHtml = state.tasks.map(t => `
+      <div class="task-row ${t.done ? 'is-done' : ''}" data-task-id="${t.id}" data-concept-target="${conceptId}">
+        <span class="check-circle" aria-hidden="true">
+          <svg viewBox="0 0 12 12"><path d="M2.4 6.3L4.9 8.8L9.6 3.5"/></svg>
+        </span>
+        <span class="task-text">${escapeHtml(t.text)}</span>
+        ${t.badge ? `<span class="task-badge ${t.mixedOnly ? 'is-mixed-only' : ''}">${t.badge}</span>` : ''}
+      </div>
+    `).join('');
+
+    const progNodesHtml = state.prog.steps.map((step, idx) => {
+      const isDone = idx < state.prog.completed;
+      const isCurrent = idx === state.prog.completed;
+      const node = `
+        <button class="prog-node ${isDone ? 'is-done' : ''} ${isCurrent ? 'is-current' : ''}"
+                data-prog-step="${idx}" title="${escapeHtml(step)}" aria-label="Step ${idx + 1}: ${escapeHtml(step)}">
+          <svg viewBox="0 0 12 12"><path d="M2.4 6.3L4.9 8.8L9.6 3.5"/></svg>
+          <span class="node-dot"></span>
+        </button>
+      `;
+      if (idx === state.prog.steps.length - 1) return node;
+      let fillPct = 0;
+      if (idx + 1 < state.prog.completed) fillPct = 100;
+      else if (idx + 1 === state.prog.completed) fillPct = 48;
+      return node + `<div class="prog-link"><div class="prog-link-fill" style="width:${fillPct}%"></div></div>`;
+    }).join('');
+
+    const nextStepText = state.prog.completed < state.prog.steps.length
+      ? `Next: <strong>${escapeHtml(state.prog.steps[state.prog.completed])}</strong>`
+      : `<strong>All milestones complete</strong>`;
+
+    const isAddOpen = state.quickAddOpen[conceptId];
+
+    root.innerHTML = `
+      <div class="card-header">
+        <h3 class="card-title">Tasks for Today</h3>
+        <div class="card-header-actions">
+          <span class="count-pill">${doneCount}/${totalCount}</span>
+          <button class="expand-btn" data-expand-window title="Open Taskaty Window" aria-label="Open Taskaty Window">
+            <svg width="13" height="13" viewBox="0 0 14 14" fill="none">
+              <rect x="2" y="2" width="10" height="10" rx="2.4" stroke="currentColor" stroke-width="1.35"/>
+              <path d="M5.2 8.8L8.8 5.2M8.8 5.2H6.1M8.8 5.2V7.9" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      <div class="task-list">${taskRowsHtml}</div>
+
+      <div class="prog-card">
+        <div class="prog-header">
+          <span class="prog-title">${escapeHtml(state.prog.title)}</span>
+          <span class="prog-count">${state.prog.completed}/${state.prog.steps.length}</span>
+        </div>
+        <div class="prog-stepper">${progNodesHtml}</div>
+        <div class="prog-next">${nextStepText}</div>
+      </div>
+
+      <div class="card-footer">
+        <div class="calm-space">
+          <input class="quick-add-input ${isAddOpen ? 'is-open' : ''}" data-quick-input="${conceptId}" type="text" placeholder="Add a task for today…" maxlength="46" />
+        </div>
+        <button class="plus-btn" data-plus-btn="${conceptId}" title="Quick add task" aria-label="Add task">
+          <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
+            <path d="M7 2.5V11.5M2.5 7H11.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
+          </svg>
+        </button>
+      </div>
+    `;
+
+    if (isAddOpen) {
+      const inp = root.querySelector(`[data-quick-input="${conceptId}"]`);
+      if (inp) setTimeout(() => inp.focus(), 10);
+    }
+  }
+
+  function renderAllTaskCards() {
+    CONCEPTS.forEach(renderTasksInto);
+    requestAnimationFrame(() => CONCEPTS.forEach(updatePerimeterRing));
+  }
+
+  function escapeHtml(str) {
+    return str.replace(/[&<>"']/g, c => ({
+      '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+    }[c]));
+  }
+
+  /* =========================================================
+     PERIMETER SVG RING ENGINE (12 O'CLOCK CLOCKWISE, ZERO DISTORTION)
+     ========================================================= */
+  const ringHandles = {};
+
+  function buildClockworkRoundedRectPath(x, y, w, h, r) {
+    const rr = Math.min(r, w / 2, h / 2);
+    const cx = x + w / 2;
+    return [
+      `M ${cx.toFixed(2)} ${y.toFixed(2)}`,
+      `L ${(x + w - rr).toFixed(2)} ${y.toFixed(2)}`,
+      `A ${rr} ${rr} 0 0 1 ${(x + w).toFixed(2)} ${(y + rr).toFixed(2)}`,
+      `L ${(x + w).toFixed(2)} ${(y + h - rr).toFixed(2)}`,
+      `A ${rr} ${rr} 0 0 1 ${(x + w - rr).toFixed(2)} ${(y + h).toFixed(2)}`,
+      `L ${(x + rr).toFixed(2)} ${(y + h).toFixed(2)}`,
+      `A ${rr} ${rr} 0 0 1 ${x.toFixed(2)} ${(y + h - rr).toFixed(2)}`,
+      `L ${x.toFixed(2)} ${(y + rr).toFixed(2)}`,
+      `A ${rr} ${rr} 0 0 1 ${(x + rr).toFixed(2)} ${y.toFixed(2)}`,
+      `Z`
+    ].join(' ');
+  }
+
+  function initPerimeterSvg(conceptId) {
+    const svg = document.querySelector(`[data-ring-svg="${conceptId}"]`);
+    if (!svg) return;
+
+    const filterTight = `bloomTight-${conceptId}`;
+    const filterWide  = `bloomWide-${conceptId}`;
+    const filterTip   = `tipGlow-${conceptId}`;
+
+    svg.innerHTML = `
+      <defs>
+        <filter id="${filterTight}" x="-35%" y="-35%" width="170%" height="170%">
+          <feGaussianBlur stdDeviation="3.8" result="blur"/>
+          <feMerge>
+            <feMergeNode in="blur"/>
+            <feMergeNode in="SourceGraphic"/>
+          </feMerge>
+        </filter>
+        <filter id="${filterWide}" x="-50%" y="-50%" width="200%" height="200%">
+          <feGaussianBlur stdDeviation="11.5"/>
+        </filter>
+        <filter id="${filterTip}" x="-200%" y="-200%" width="500%" height="500%">
+          <feGaussianBlur stdDeviation="5.5"/>
+        </filter>
+      </defs>
+      <path class="ring-outer-frame" />
+      <path class="ring-track" />
+      <path class="ring-bloom-wide" filter="url(#${filterWide})" />
+      <path class="ring-bloom-tight" filter="url(#${filterTight})" />
+      <path class="ring-arc" />
+      <path class="ring-shimmer" filter="url(#${filterTight})" />
+      <circle class="ring-tip-halo" r="6" filter="url(#${filterTip})" />
+      <circle class="ring-tip-core" r="2.7" />
+      <path class="ring-hit-target" tabindex="0" role="button" aria-label="Reveal day and task timers" />
+    `;
+
+    const hit = svg.querySelector('.ring-hit-target');
+    const shell = document.querySelector(`[data-shell="${conceptId}"]`);
+
+    hit.addEventListener('mouseenter', () => {
+      state.hovered[conceptId] = true;
+      shell.classList.add('is-ring-hovered');
+      updatePerimeterRing(conceptId);
+    });
+
+    hit.addEventListener('mouseleave', () => {
+      state.hovered[conceptId] = false;
+      shell.classList.remove('is-ring-hovered');
+      updatePerimeterRing(conceptId);
+    });
+
+    hit.addEventListener('click', (e) => {
+      e.stopPropagation();
+      toggleReveal(conceptId);
+    });
+
+    hit.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        toggleReveal(conceptId);
+      }
+    });
+
+    ringHandles[conceptId] = {
+      svg,
+      shell,
+      outerFrame: svg.querySelector('.ring-outer-frame'),
+      track: svg.querySelector('.ring-track'),
+      bloomWide: svg.querySelector('.ring-bloom-wide'),
+      bloomTight: svg.querySelector('.ring-bloom-tight'),
+      arc: svg.querySelector('.ring-arc'),
+      shimmer: svg.querySelector('.ring-shimmer'),
+      tipHalo: svg.querySelector('.ring-tip-halo'),
+      tipCore: svg.querySelector('.ring-tip-core'),
+      hit,
+      totalLen: 0,
+      arcLen: 0
+    };
+  }
+
+  function updatePerimeterRing(conceptId) {
+    const h = ringHandles[conceptId];
+    if (!h) return;
+
+    const rect = h.shell.getBoundingClientRect();
+    if (rect.width < 10 || rect.height < 10) return;
+
+    const pad = 16;
+    const svgW = rect.width + pad * 2;
+    const svgH = rect.height + pad * 2;
+    h.svg.setAttribute('viewBox', `0 0 ${svgW.toFixed(1)} ${svgH.toFixed(1)}`);
+
+    const ringInset = 1.6;
+    const dRing = buildClockworkRoundedRectPath(
+      pad + ringInset,
+      pad + ringInset,
+      rect.width - ringInset * 2,
+      rect.height - ringInset * 2,
+      24.5
+    );
+    const dOuter = buildClockworkRoundedRectPath(
+      pad - 2.5,
+      pad - 2.5,
+      rect.width + 5,
+      rect.height + 5,
+      28.5
+    );
+
+    h.outerFrame.setAttribute('d', dOuter);
+    h.track.setAttribute('d', dRing);
+    h.bloomWide.setAttribute('d', dRing);
+    h.bloomTight.setAttribute('d', dRing);
+    h.arc.setAttribute('d', dRing);
+    h.shimmer.setAttribute('d', dRing);
+    h.hit.setAttribute('d', dRing);
+
+    const totalLen = h.arc.getTotalLength();
+    const frac = Math.max(0.004, Math.min(0.999, getDayTiming().pct / 100));
+    const arcLen = totalLen * frac;
+
+    h.totalLen = totalLen;
+    h.arcLen = arcLen;
+
+    const dash = `${arcLen.toFixed(2)} ${(totalLen + 10).toFixed(2)}`;
+    h.bloomWide.setAttribute('stroke-dasharray', dash);
+    h.bloomTight.setAttribute('stroke-dasharray', dash);
+    h.arc.setAttribute('stroke-dasharray', dash);
+
+    // Position glowing specular leading bead at exact tip
+    const tipPt = h.arc.getPointAtLength(arcLen);
+    const isHover = state.hovered[conceptId];
+    const tipCoreR = isHover ? (conceptId === 'c3' ? 5.2 : 4.3) : 2.6;
+    const tipHaloR = isHover ? (conceptId === 'c3' ? 14.5 : 12) : 5.5;
+
+    h.tipCore.setAttribute('cx', tipPt.x.toFixed(2));
+    h.tipCore.setAttribute('cy', tipPt.y.toFixed(2));
+    h.tipCore.setAttribute('r', tipCoreR);
+
+    h.tipHalo.setAttribute('cx', tipPt.x.toFixed(2));
+    h.tipHalo.setAttribute('cy', tipPt.y.toFixed(2));
+    h.tipHalo.setAttribute('r', tipHaloR);
+  }
+
+  /* Travelling specular light shimmer loop while hovering any perimeter ring */
+  let shimmerPhase = 0;
+  function animateShimmer() {
+    shimmerPhase = (shimmerPhase + 0.011) % 1;
+    for (const id of CONCEPTS) {
+      const h = ringHandles[id];
+      if (!h || !state.hovered[id] || h.arcLen <= 20) continue;
+      const segLen = Math.min(68, h.arcLen * 0.24);
+      const travel = shimmerPhase * (h.arcLen + segLen) - segLen;
+      const visStart = Math.max(0, travel);
+      const visEnd = Math.min(h.arcLen, travel + segLen);
+      const visLen = Math.max(0, visEnd - visStart);
+      if (visLen > 1) {
+        h.shimmer.setAttribute('stroke-dasharray', `${visLen.toFixed(2)} ${(h.totalLen + 20).toFixed(2)}`);
+        h.shimmer.setAttribute('stroke-dashoffset', (-visStart).toFixed(2));
+      } else {
+        h.shimmer.setAttribute('stroke-dasharray', `0 ${h.totalLen.toFixed(2)}`);
+      }
+    }
+    requestAnimationFrame(animateShimmer);
+  }
+
+  /* =========================================================
+     CONCEPT 03: SPRING-ANIMATED PERIMETER LIP EXPANSION
+     (Continuously re-wraps SVG ring on every animation frame!)
+     ========================================================= */
+  let c3AnimRaf = null;
+  let c3CurrentHeight = 0;
+
+  function getC3TargetHeight() {
+    if (!state.revealed.c3) return 0;
+    const inner = document.getElementById('lipDrawerInner');
+    return inner ? inner.scrollHeight : 106;
+  }
+
+  function animateC3Drawer() {
+    const drawer = document.getElementById('lipDrawer');
+    if (!drawer) return;
+    if (c3AnimRaf) cancelAnimationFrame(c3AnimRaf);
+
+    const targetH = getC3TargetHeight();
+    const targetOp = state.revealed.c3 ? 1 : 0;
+    c3CurrentHeight = targetH;
+    drawer.style.height = `${targetH}px`;
+    drawer.style.opacity = String(targetOp);
+
+    // Track CSS spring height at display refresh rate so SVG perimeter stays seamlessly wrapped
+    const startTime = performance.now();
+    const trackMs = 430;
+    function track(now) {
+      updatePerimeterRing('c3');
+      if (now - startTime < trackMs) {
+        c3AnimRaf = requestAnimationFrame(track);
+      } else {
+        updatePerimeterRing('c3');
+        c3AnimRaf = null;
+      }
+    }
+    updatePerimeterRing('c3');
+    c3AnimRaf = requestAnimationFrame(track);
+  }
+
+  /* =========================================================
+     REVEAL / COLLAPSE CONTROLLER FOR ALL 3 CONCEPTS
+     ========================================================= */
+  function setReveal(conceptId, isOpen) {
+    state.revealed[conceptId] = isOpen;
+    const panel = document.querySelector(`.concept-panel[data-concept="${conceptId}"]`);
+    const shell = document.querySelector(`[data-shell="${conceptId}"]`);
+    const btn = document.querySelector(`[data-toggle-reveal="${conceptId}"]`);
+
+    if (panel) panel.classList.toggle('is-revealed', isOpen);
+    if (shell) shell.classList.toggle('is-ring-active', isOpen);
+    if (btn) btn.textContent = isOpen ? 'Hide Timer' : 'Reveal Timer';
+
+    if (conceptId === 'c2') {
+      const lens = document.getElementById('horologyLens');
+      if (lens) lens.setAttribute('aria-hidden', String(!isOpen));
+    }
+    if (conceptId === 'c3') {
+      animateC3Drawer();
+    } else {
+      updatePerimeterRing(conceptId);
+    }
+  }
+
+  function toggleReveal(conceptId) {
+    setReveal(conceptId, !state.revealed[conceptId]);
+  }
+
+  /* =========================================================
+     UPDATE ALL LIVE TIMER READOUTS ACROSS ALL 3 CONCEPTS
+     ========================================================= */
+  function initHorologySegments() {
+    const wrap = document.getElementById('c2Segments');
+    if (!wrap) return;
+    wrap.innerHTML = Array.from({ length: 24 }, (_, i) =>
+      `<div class="h-seg" data-seg="${i}"><div class="h-seg-fill" style="transform:scaleX(0)"></div></div>`
+    ).join('');
+  }
+
+  function updateAllReadouts() {
+    const day = getDayTiming();
+    const t24 = getTaskTimer('t24');
+    const custom = getTaskTimer('custom');
+    const dayHMS = splitHMS(day.remainingSec);
+
+    // Top studio scrubber & simulated menubar clocks
+    const scrubberReadout = document.getElementById('scrubberReadout');
+    if (scrubberReadout) {
+      scrubberReadout.textContent = `${Math.round(day.pct)}% · ${fmtHM(day.remainingSec)} left`;
+    }
+    const clockStr = fmtMenubarClock(day.elapsedSec);
+    document.querySelectorAll('.js-menubar-clock').forEach(el => { el.textContent = clockStr; });
+
+    // ---------- CONCEPT 01: HORIZON CAPSULE ----------
+    const c1Primary = document.getElementById('c1Primary');
+    const c1Ratio = document.getElementById('c1Ratio');
+    const c1Bar = document.getElementById('c1BarFill');
+    const c1Dot = document.getElementById('c1Dot');
+
+    const activeC1Tab = state.timersMode === 'day-only' ? 'day' : state.c1Tab;
+    if (activeC1Tab === 'day') {
+      c1Primary.innerHTML = `${fmtHM(day.remainingSec)}<span class="horizon-sec">:${dayHMS.ss}</span> left`;
+      c1Ratio.textContent = `${fmtHoursDec(day.elapsedSec)} / 24h`;
+      c1Bar.style.width = `${day.pct.toFixed(1)}%`;
+      c1Dot.style.background = 'var(--accent-dot)';
+    } else if (activeC1Tab === 't24') {
+      const hms = splitHMS(t24.remainingSec);
+      c1Primary.innerHTML = `${fmtHM(t24.remainingSec)}<span class="horizon-sec">:${hms.ss}</span> left`;
+      c1Ratio.textContent = `${fmtHoursDec(t24.elapsedSec)} / 24h`;
+      c1Bar.style.width = `${Math.max(3, t24.pct).toFixed(1)}%`;
+      c1Dot.style.background = 'var(--accent-24h)';
+    } else {
+      const hms = splitHMS(custom.remainingSec);
+      c1Primary.innerHTML = `${fmtHM(custom.remainingSec)}<span class="horizon-sec">:${hms.ss}</span> left`;
+      c1Ratio.textContent = `${fmtHoursDec(custom.elapsedSec)} / 6h`;
+      c1Bar.style.width = `${Math.max(4, custom.pct).toFixed(1)}%`;
+      c1Dot.style.background = 'var(--accent-custom)';
+    }
+
+    // ---------- CONCEPT 02: OPTICAL HOROLOGY LENS ----------
+    const c2Clock = document.getElementById('c2Clock');
+    if (c2Clock) {
+      c2Clock.innerHTML = `${dayHMS.hh}:${dayHMS.mm}<span class="lens-clock-sec">:${dayHMS.ss}</span>`;
+    }
+    const c2Sub = document.getElementById('c2Sub');
+    if (c2Sub) {
+      c2Sub.innerHTML = `<strong>${fmtHM(day.remainingSec)}</strong> remaining out of 24h · ${fmtHoursDec(day.elapsedSec)} elapsed`;
+    }
+
+    // 24-hour segmented horology bar
+    const elapsedHours = day.elapsedSec / 3600;
+    document.querySelectorAll('#c2Segments .h-seg-fill').forEach((seg, idx) => {
+      const fill = Math.max(0, Math.min(1, elapsedHours - idx));
+      seg.style.transform = `scaleX(${fill.toFixed(3)})`;
+    });
+
+    document.getElementById('c2T24Left').textContent = `${fmtHM(t24.remainingSec)} left`;
+    document.getElementById('c2T24Bar').style.width = `${Math.max(3, t24.pct).toFixed(1)}%`;
+    document.getElementById('c2CustomLeft').textContent = `${fmtHM(custom.remainingSec)} left`;
+    document.getElementById('c2CustomBar').style.width = `${Math.max(5, custom.pct).toFixed(1)}%`;
+
+    document.getElementById('c2StatElapsed').textContent = fmtHM(day.elapsedSec);
+    document.getElementById('c2StatLeft').textContent = fmtHM(day.remainingSec);
+    document.getElementById('c2StatPct').textContent = `${Math.round(day.pct)}%`;
+
+    // ---------- CONCEPT 03: PERIMETER LIP EXPANSION ----------
+    const activeC3Chip = state.timersMode === 'day-only' ? 'day' : state.c3Chip;
+    const c3LeftLabel = document.getElementById('c3LeftLabel');
+    const c3LeftVal = document.getElementById('c3LeftVal');
+    const c3RightLabel = document.getElementById('c3RightLabel');
+    const c3RightVal = document.getElementById('c3RightVal');
+
+    if (activeC3Chip === 'day') {
+      c3LeftLabel.textContent = 'Time Left Today';
+      c3LeftVal.innerHTML = `${fmtHM(day.remainingSec)}<span class="lip-v-sec">:${dayHMS.ss}</span>`;
+      c3RightLabel.textContent = 'Elapsed of 24h';
+      c3RightVal.textContent = `${fmtHM(day.elapsedSec)} / 24h`;
+    } else if (activeC3Chip === 't24') {
+      const hms = splitHMS(t24.remainingSec);
+      c3LeftLabel.textContent = 'Prepare keynote · 24h';
+      c3LeftVal.innerHTML = `${fmtHM(t24.remainingSec)}<span class="lip-v-sec">:${hms.ss}</span>`;
+      c3RightLabel.textContent = 'Elapsed of 24h';
+      c3RightVal.textContent = `${fmtHM(t24.elapsedSec)} / 24h`;
+    } else {
+      const hms = splitHMS(custom.remainingSec);
+      c3LeftLabel.textContent = 'Deep work sprint · 6h';
+      c3LeftVal.innerHTML = `${fmtHM(custom.remainingSec)}<span class="lip-v-sec">:${hms.ss}</span>`;
+      c3RightLabel.textContent = 'Elapsed of 6h';
+      c3RightVal.textContent = `${fmtHM(custom.elapsedSec)} / 6h`;
+    }
+
+    document.getElementById('c3ChipDay').textContent = fmtHM(day.remainingSec);
+    document.getElementById('c3Chip24').textContent = fmtHM(t24.remainingSec);
+    document.getElementById('c3ChipCustom').textContent = fmtHM(custom.remainingSec);
+    document.getElementById('c3RailFill').style.width = `${day.pct.toFixed(1)}%`;
+    document.getElementById('c3RailCenter').textContent = `${Math.round(day.pct)}% elapsed · resets 12:00 AM`;
+
+    // Sync perimeter arcs
+    CONCEPTS.forEach(updatePerimeterRing);
+  }
+
+  /* =========================================================
+     STUDIO CONTROLS & EVENT BINDING
+     ========================================================= */
+  let toastTimer = null;
+  function showToast(msg) {
+    const el = document.getElementById('studioToast');
+    if (!el) return;
+    el.textContent = msg;
+    el.classList.add('is-shown');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.classList.remove('is-shown'), 1800);
+  }
+
+  function bindStudioControls() {
+    // View switcher
+    document.querySelectorAll('[data-set-view]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const v = btn.dataset.setView;
+        state.view = v;
+        document.documentElement.setAttribute('data-view', v);
+        document.querySelectorAll('[data-set-view]').forEach(b => b.classList.toggle('is-active', b === btn));
+        // Flush layout synchronously so newly visible concepts immediately report real dimensions
+        void document.body.offsetHeight;
+        CONCEPTS.forEach(updatePerimeterRing);
+        if (state.revealed.c3 && (v === 'c3' || v === 'compare')) {
+          const drawer = document.getElementById('lipDrawer');
+          const target = getC3TargetHeight();
+          c3CurrentHeight = target;
+          drawer.style.height = `${target}px`;
+          drawer.style.opacity = '1';
+          void drawer.offsetHeight;
+          updatePerimeterRing('c3');
+        }
+      });
+    });
+
+    // Theme switcher
+    document.querySelectorAll('[data-set-theme]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const t = btn.dataset.setTheme;
+        state.theme = t;
+        document.documentElement.classList.add('is-theme-switching');
+        document.documentElement.setAttribute('data-theme', t);
+        document.querySelectorAll('[data-set-theme]').forEach(b => b.classList.toggle('is-active', b === btn));
+        void document.documentElement.offsetHeight;
+        CONCEPTS.forEach(updatePerimeterRing);
+        requestAnimationFrame(() => {
+          document.documentElement.classList.remove('is-theme-switching');
+        });
+      });
+    });
+
+    // Active Timers mode switcher
+    document.querySelectorAll('[data-set-timers]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const m = btn.dataset.setTimers;
+        state.timersMode = m;
+        document.documentElement.setAttribute('data-timers', m);
+        document.querySelectorAll('[data-set-timers]').forEach(b => b.classList.toggle('is-active', b === btn));
+
+        const c1Panel = document.querySelector('.concept-c1');
+        if (c1Panel) c1Panel.classList.toggle('has-mixed', m === 'mixed');
+
+        updateAllReadouts();
+        if (state.revealed.c3) {
+          requestAnimationFrame(animateC3Drawer);
+        }
+      });
+    });
+
+    // Day Progress Scrubber
+    const scrubber = document.getElementById('dayScrubber');
+    scrubber.addEventListener('input', () => {
+      state.dayProgress = parseFloat(scrubber.value);
+      state.tickOffsetSec = 0;
+      updateAllReadouts();
+    });
+
+    document.querySelectorAll('[data-preset]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.dayProgress = parseFloat(btn.dataset.preset);
+        state.tickOffsetSec = 0;
+        scrubber.value = state.dayProgress;
+        updateAllReadouts();
+      });
+    });
+
+    // Meta card quick Reveal/Hide toggle buttons
+    document.querySelectorAll('[data-toggle-reveal]').forEach(btn => {
+      btn.addEventListener('click', () => toggleReveal(btn.dataset.toggleReveal));
+    });
+
+    // Concept 01 tabs & close
+    document.querySelectorAll('[data-c1-tab]').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        state.c1Tab = btn.dataset.c1Tab;
+        document.querySelectorAll('[data-c1-tab]').forEach(b => b.classList.toggle('is-active', b === btn));
+        updateAllReadouts();
+      });
+    });
+
+    document.querySelector('[data-close-c1]').addEventListener('click', (e) => {
+      e.stopPropagation();
+      setReveal('c1', false);
+    });
+
+    // Concept 02 close button
+    document.querySelector('[data-close-c2]').addEventListener('click', (e) => {
+      e.stopPropagation();
+      setReveal('c2', false);
+    });
+
+    // Concept 03 timer chips
+    document.querySelectorAll('[data-c3-chip]').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        state.c3Chip = btn.dataset.c3Chip;
+        document.querySelectorAll('[data-c3-chip]').forEach(b => b.classList.toggle('is-active', b === btn));
+        updateAllReadouts();
+      });
+    });
+
+    // Clicking outside the card on the desktop wallpaper gently absorbs Concept 01 pill
+    document.querySelectorAll('.island-well').forEach(well => {
+      well.addEventListener('click', (e) => {
+        if (e.target === well && well.dataset.well === 'c1' && state.revealed.c1) {
+          setReveal('c1', false);
+        }
+      });
+    });
+
+    // Event delegation for live task interactions inside all 3 cards
+    document.getElementById('stageGrid').addEventListener('click', (e) => {
+      const taskRow = e.target.closest('.task-row');
+      if (taskRow) {
+        const id = Number(taskRow.dataset.taskId);
+        const task = state.tasks.find(t => t.id === id);
+        if (task) {
+          task.done = !task.done;
+          renderAllTaskCards();
+        }
+        return;
+      }
+
+      const progNode = e.target.closest('.prog-node');
+      if (progNode) {
+        const idx = Number(progNode.dataset.progStep);
+        state.prog.completed = (idx + 1 === state.prog.completed) ? idx : idx + 1;
+        renderAllTaskCards();
+        return;
+      }
+
+      const expandBtn = e.target.closest('[data-expand-window]');
+      if (expandBtn) {
+        showToast('Opens Taskaty main window');
+        return;
+      }
+
+      const plusBtn = e.target.closest('[data-plus-btn]');
+      if (plusBtn) {
+        const cid = plusBtn.dataset.plusBtn;
+        state.quickAddOpen[cid] = !state.quickAddOpen[cid];
+        renderTasksInto(cid);
+        updatePerimeterRing(cid);
+        return;
+      }
+    });
+
+    document.getElementById('stageGrid').addEventListener('keydown', (e) => {
+      const inp = e.target.closest('[data-quick-input]');
+      if (!inp) return;
+      const cid = inp.dataset.quickInput;
+      if (e.key === 'Escape') {
+        state.quickAddOpen[cid] = false;
+        renderTasksInto(cid);
+        updatePerimeterRing(cid);
+      } else if (e.key === 'Enter') {
+        const val = inp.value.trim();
+        if (val) {
+          state.tasks.push({ id: Date.now(), text: val, done: false, badge: null });
+          state.quickAddOpen[cid] = false;
+          renderAllTaskCards();
+          if (state.revealed.c3) requestAnimationFrame(animateC3Drawer);
+        }
+      }
+    });
+
+    window.addEventListener('resize', () => {
+      CONCEPTS.forEach(updatePerimeterRing);
+      if (state.revealed.c3) {
+        const drawer = document.getElementById('lipDrawer');
+        const target = getC3TargetHeight();
+        c3CurrentHeight = target;
+        drawer.style.height = `${target}px`;
+        updatePerimeterRing('c3');
+      }
+    });
+  }
+
+  /* =========================================================
+     EXPOSE CLEAN DEMO / VERIFICATION HOOK
+     ========================================================= */
+  window.__taskatyProto = {
+    setView(v) {
+      const btn = document.querySelector(`[data-set-view="${v}"]`);
+      if (btn) btn.click();
+    },
+    setTheme(t) {
+      const btn = document.querySelector(`[data-set-theme="${t}"]`);
+      if (btn) btn.click();
+    },
+    setTimers(m) {
+      const btn = document.querySelector(`[data-set-timers="${m}"]`);
+      if (btn) btn.click();
+    },
+    setHover(cid, on) {
+      state.hovered[cid] = Boolean(on);
+      const shell = document.querySelector(`[data-shell="${cid}"]`);
+      if (shell) shell.classList.toggle('is-ring-hovered', Boolean(on));
+      updatePerimeterRing(cid);
+    },
+    setReveal(cid, on) {
+      setReveal(cid, Boolean(on));
+    },
+    setProgress(p) {
+      state.dayProgress = p;
+      state.tickOffsetSec = 0;
+      document.getElementById('dayScrubber').value = p;
+      updateAllReadouts();
+    }
+  };
+
+  /* =========================================================
+     BOOT
+     ========================================================= */
+  initHorologySegments();
+  CONCEPTS.forEach(initPerimeterSvg);
+  renderAllTaskCards();
+  bindStudioControls();
+  updateAllReadouts();
+
+  // Live 1-second horology tick
+  setInterval(() => {
+    state.tickOffsetSec += 1;
+    updateAllReadouts();
+  }, 1000);
+
+  // Start shimmer animation loop
+  requestAnimationFrame(animateShimmer);
+
+  // Keep SVG perimeter rings mathematically locked to shell size at all times
+  if (typeof ResizeObserver !== 'undefined') {
+    const ro = new ResizeObserver((entries) => {
+      for (const entry of entries) {
+        const cid = entry.target.dataset.shell;
+        if (cid) updatePerimeterRing(cid);
+      }
+    });
+    CONCEPTS.forEach(cid => {
+      const el = document.querySelector(`[data-shell="${cid}"]`);
+      if (el) ro.observe(el);
+    });
+  }
+
+  // Ensure initial SVG measurement after fonts & layout settle
+  setTimeout(() => CONCEPTS.forEach(updatePerimeterRing), 60);
+})();
+</script>
+</body>
+</html>

@@ -23,6 +23,12 @@ public final class TaskStore {
     /// Learned task title history retained across midnight resets for local predictive input.
     public private(set) var titleHistory: [TaskTitleHistoryEntry]
 
+    /// Permanently committed daily task completion records (retained up to 400 days).
+    public private(set) var dailyRecords: [String: DailyCompletionRecord]
+
+    /// Permanently committed recurring title occurrence records (retained up to 400 days).
+    public private(set) var recurringRecords: [String: RecurringTitleRecord]
+
     /// Pending alert when a `.thisDay` task is created within the pre-midnight window.
     public var activePreMidnightPrompt: PreMidnightPrompt?
 
@@ -102,6 +108,8 @@ public final class TaskStore {
         )
         self.settings = loaded.settings
         self.titleHistory = loaded.titleHistory
+        self.dailyRecords = loaded.dailyRecords
+        self.recurringRecords = loaded.recurringRecords
         self.dayProgress = DayProgressCalculator.dayProgress(for: now, calendar: calendar)
         self.lastSweepDate = now
 
@@ -485,6 +493,20 @@ public final class TaskStore {
         let archivedChanged = prunedArchived != archivedTasks
 
         if !expired.isEmpty {
+            // Commit honest daily & recurring records permanently BEFORE 7-day archive pruning.
+            DashboardMetricsCalculator.commitTasks(
+                expired,
+                into: &dailyRecords,
+                recurringRecords: &recurringRecords,
+                calendar: calendar
+            )
+            DashboardMetricsCalculator.pruneRecords(
+                dailyRecords: &dailyRecords,
+                recurringRecords: &recurringRecords,
+                referenceDate: currentNow,
+                calendar: calendar
+            )
+
             tasks = remaining
             reindexSortOrder()
             archivedTasks = prunedArchived
@@ -627,6 +649,24 @@ public final class TaskStore {
         saveState()
     }
 
+    // MARK: - Dashboard Analytics
+
+    /// Computes a live, honest `DashboardSnapshot` for the requested timeframe, merging
+    /// persisted history with current active tasks so toggling any task updates metrics instantly.
+    public func dashboardSnapshot(
+        for timeframe: DashboardTimeframe,
+        now: Date? = nil
+    ) -> DashboardSnapshot {
+        DashboardMetricsCalculator.compute(
+            timeframe: timeframe,
+            activeTasks: tasks,
+            dailyRecords: dailyRecords,
+            recurringRecords: recurringRecords,
+            now: now ?? nowProvider(),
+            calendar: calendar
+        )
+    }
+
     // MARK: - Predictive Task Input
 
     /// Returns the best inline ghost-text prediction learned from past tasks, or `nil` on cold start.
@@ -688,6 +728,86 @@ public final class TaskStore {
         }
         // Clear any pre-midnight prompt that demo seeding might trigger late at night
         activePreMidnightPrompt = nil
+        seedDemoDashboardHistory(referenceDate: now)
+    }
+
+    /// Populates realistic multi-month historical records strictly during explicit demo seeding
+    /// (never called on normal fresh launches).
+    private func seedDemoDashboardHistory(referenceDate: Date) {
+        guard dailyRecords.isEmpty else { return }
+        let todayStart = calendar.startOfDay(for: referenceDate)
+
+        let recurringCatalog: [(key: String, title: String, probability: Int)] = [
+            ("review pull requests", "Review pull requests", 82),
+            ("morning deep work", "Morning deep work", 76),
+            ("ship daily update", "Ship daily update", 68),
+            ("plan tomorrow's focus", "Plan tomorrow's focus", 60)
+        ]
+
+        // Populate 220 past days with deterministic, believable variation
+        for daysAgo in 1...220 {
+            guard let dayDate = calendar.date(byAdding: .day, value: -daysAgo, to: todayStart) else { continue }
+            let key = DashboardMetricsCalculator.dateKey(for: dayDate, calendar: calendar)
+            let weekday = calendar.component(.weekday, from: dayDate)
+            let isWeekend = (weekday == 1 || weekday == 7)
+            let hash = (daysAgo * 37 + weekday * 13) % 100
+
+            // Occasional rest days (keep last 11 days active for a convincing current streak)
+            if daysAgo > 11 && ((isWeekend && hash < 52) || hash < 16) {
+                continue
+            }
+
+            let total = isWeekend ? (2 + (hash % 3)) : (4 + (hash % 4))
+            let completed: Int
+            if daysAgo <= 7 {
+                completed = min(total, max(total - (hash % 2), 1))
+            } else if hash > 72 {
+                completed = total
+            } else if hash > 38 {
+                completed = max(1, total - 1)
+            } else {
+                completed = max(1, total / 2)
+            }
+
+            let rescues = (completed > 1 && (daysAgo % 4 == 0)) ? 1 : 0
+            let thisDay = max(0, completed - rescues)
+            let progressions = (completed >= 2 && (daysAgo % 3 == 0)) ? 1 : 0
+            let steps = progressions * 3 + (daysAgo % 2)
+
+            dailyRecords[key] = DailyCompletionRecord(
+                dateKey: key,
+                completedCount: completed,
+                totalCount: total,
+                thisDayCompleted: thisDay,
+                twentyFourHourRescues: rescues,
+                progressionsFinished: progressions,
+                progressionStepsChecked: steps
+            )
+
+            for item in recurringCatalog {
+                let rHash = (daysAgo * 29 + item.title.count * 17) % 100
+                if daysAgo <= 14 || rHash < item.probability {
+                    var rec = recurringRecords[item.key] ?? RecurringTitleRecord(
+                        normalizedKey: item.key,
+                        title: item.title
+                    )
+                    rec.plannedDateKeys.append(key)
+                    if rHash < item.probability {
+                        rec.completedDateKeys.append(key)
+                    }
+                    recurringRecords[item.key] = rec
+                }
+            }
+        }
+
+        for key in recurringRecords.keys {
+            if var entry = recurringRecords[key] {
+                entry.plannedDateKeys = Array(Set(entry.plannedDateKeys)).sorted()
+                entry.completedDateKeys = Array(Set(entry.completedDateKeys)).sorted()
+                recurringRecords[key] = entry
+            }
+        }
+        saveState(now: referenceDate)
     }
 
     // MARK: - Private Helpers
@@ -713,6 +833,8 @@ public final class TaskStore {
             archivedTasks: archivedTasks,
             settings: settings,
             titleHistory: titleHistory,
+            dailyRecords: dailyRecords,
+            recurringRecords: recurringRecords,
             lastSavedAt: now ?? nowProvider()
         )
         try? persistence.save(snapshot)

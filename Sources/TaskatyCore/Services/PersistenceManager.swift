@@ -9,6 +9,8 @@ public struct PersistedState: Codable, Equatable, Sendable {
     public var archivedTasks: [TaskItem]
     public var settings: AppSettings
     public var titleHistory: [TaskTitleHistoryEntry]
+    public var dailyRecords: [String: DailyCompletionRecord]
+    public var recurringRecords: [String: RecurringTitleRecord]
     public var lastSavedAt: Date
 
     public init(
@@ -17,6 +19,8 @@ public struct PersistedState: Codable, Equatable, Sendable {
         archivedTasks: [TaskItem] = [],
         settings: AppSettings = AppSettings(),
         titleHistory: [TaskTitleHistoryEntry] = [],
+        dailyRecords: [String: DailyCompletionRecord] = [:],
+        recurringRecords: [String: RecurringTitleRecord] = [:],
         lastSavedAt: Date = Date()
     ) {
         self.schemaVersion = schemaVersion
@@ -24,6 +28,8 @@ public struct PersistedState: Codable, Equatable, Sendable {
         self.archivedTasks = archivedTasks
         self.settings = settings
         self.titleHistory = titleHistory
+        self.dailyRecords = dailyRecords
+        self.recurringRecords = recurringRecords
         self.lastSavedAt = lastSavedAt
     }
 
@@ -33,6 +39,8 @@ public struct PersistedState: Codable, Equatable, Sendable {
         case archivedTasks
         case settings
         case titleHistory
+        case dailyRecords
+        case recurringRecords
         case lastSavedAt
     }
 
@@ -44,6 +52,8 @@ public struct PersistedState: Codable, Equatable, Sendable {
         self.archivedTasks = try container.decodeIfPresent([TaskItem].self, forKey: .archivedTasks) ?? []
         self.settings = try container.decodeIfPresent(AppSettings.self, forKey: .settings) ?? AppSettings()
         self.titleHistory = try container.decodeIfPresent([TaskTitleHistoryEntry].self, forKey: .titleHistory) ?? []
+        self.dailyRecords = try container.decodeIfPresent([String: DailyCompletionRecord].self, forKey: .dailyRecords) ?? [:]
+        self.recurringRecords = try container.decodeIfPresent([String: RecurringTitleRecord].self, forKey: .recurringRecords) ?? [:]
         self.lastSavedAt = try container.decodeIfPresent(Date.self, forKey: .lastSavedAt) ?? Date()
     }
 }

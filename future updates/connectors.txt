@@ -1,0 +1,14 @@
+Taskaty — Planned Future Connectors
+====================================
+
+Status: Roadmap only — none of these connectors are wired into the app yet.
+
+Planned Connectors:
+- Notion  — Sync tasks, daily pages, and multi-step project databases with Notion.
+- Gemini  — Natural-language task capture, breakdown, and daily planning via Google Gemini.
+- Claude  — Conversational task creation, milestone structuring, and review assistance via Anthropic Claude.
+- Siri    — Hands-free voice task entry and Today status queries via Siri / App Intents on macOS.
+
+Note:
+Taskaty's Connections view remains intentionally clean and minimal until each
+connector is built with explicit opt-in authentication and local-first privacy.

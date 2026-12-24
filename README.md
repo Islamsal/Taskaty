@@ -15,6 +15,7 @@ A minimalist, pure-Swift check-circle task manager for macOS with Dynamic Island
 - **Flexible Task Periods** — Set tasks to **This Day** (resets at local `12:00 AM`), **24 Hours** (rolls cleanly across midnight), or **Custom Hours** (`1–168h`), with pre-midnight handling for unfinished daily tasks.
 - **Multi-Step Progressions** — Break larger outcomes into ordered check-circle milestones with live completion fraction tracking.
 - **Local Predictive Input** — Learns privately on-device from tasks you create across days (never guesses on cold start) and displays pixel-aligned ghost-text completions accepted with `Tab` or `→` in both the main window and Dynamic Island quick-add.
+- **Honest Analytics Dashboard** — Native SwiftUI `Dashboard` view (with a bespoke **Horizon Bars** menu icon) featuring an animated **Completion Ratio** circle graph (`This Week` / `This Month` / `This Year`), pure tabular records (`Total Completed`, `Progressions`, `24h Rescues`), auto-detected recurring task consistency, and a 52-week monochrome GitHub-style consistency heatmap — zero manual tags, zero guesswork, zero green.
 - **Appearance & Lighting** — **Dark** (Obsidian) and **Light** (Warm Ivory) themes with **Pure White** or **Ice Blue** accent illumination, plus collapsible sidebar positioning (right or left).
 - **Custom App Icon & Dock Themes** — 5 built-in icon geometries (`Perimeter Halo`, `Eclipse Disc`, `Progression Monolith`, `Horizon Island`, `Horology Aperture`) × 6 themes applied live to the macOS Dock.
 - **Profile & Local Persistence** — Editable display name, lossless profile avatar with non-destructive crop/zoom framing, optional launch at login, and 100% local JSON persistence.
@@ -61,19 +62,29 @@ This packages `dist/Taskaty.app` alongside an `/Applications` drop-link into `di
 ```text
 Taskaty/
 ├── Package.swift
+├── Prototypes/             # Self-contained offline HTML/CSS/JS design prototypes
+│   ├── dashboard-icons.html
+│   ├── dashboard-prototype.html
+│   ├── dynamic-island-timer.html
+│   ├── dynamic-island-timer-v2.html
+│   ├── icon-studio.html
+│   └── tasks-page-themes.html
 ├── Resources/
 │   ├── AppIcon.icns
 │   └── Info.plist
 ├── Sources/
 │   ├── Taskaty/
 │   │   ├── App/            # AppDelegate, Dock icon manager, window & menu bar controllers
-│   │   ├── DesignSystem/   # Palette, perimeter ring, lighting, check circle, icon renderer
-│   │   └── Views/          # Main window, Dynamic Island panel, Settings, Connections
+│   │   ├── DesignSystem/   # Palette, perimeter ring, lighting, check circle, icons
+│   │   └── Views/          # Main window, Dashboard, Dynamic Island, Settings, Connections
 │   └── TaskatyCore/
-│       ├── Models/         # TaskItem, TaskPeriod, ProgressionStep, AppSettings
-│       └── Services/       # TaskStore, PersistenceManager, DayProgressCalculator, AvatarStorageManager
+│       ├── Models/         # TaskItem, TaskPeriod, ProgressionStep, AppSettings, DashboardModels
+│       └── Services/       # TaskStore, PersistenceManager, DayProgressCalculator, DashboardMetricsCalculator
 ├── Tests/
-│   └── TaskatyCoreTests/   # Core model, persistence, avatar, day-progress, and icon tests
+│   └── TaskatyCoreTests/   # Core model, persistence, avatar, day-progress, prediction, and dashboard tests
+├── future updates/         # Roadmap notes & architecture research (not yet wired into the app)
+│   ├── connectors.txt
+│   └── friends-and-performance-sharing.md
 └── scripts/
     ├── build_app.sh
     ├── create_dmg.sh

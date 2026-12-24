@@ -1,0 +1,3058 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="obsidian">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Taskaty — Honest Minimalist Dashboard Prototype</title>
+<style>
+  *, *::before, *::after {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+  }
+
+  :root {
+    --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Helvetica Neue", system-ui, sans-serif;
+    --font-mono: ui-monospace, "SF Mono", Menlo, monospace;
+
+    /* =======================================================
+       THEME 1: DARK · WHITE LIGHT (Obsidian Native)
+       ======================================================= */
+    --studio-bg: #050507;
+    --studio-bg-accent: radial-gradient(ellipse 80% 50% at 50% 0%, rgba(255, 255, 255, 0.045), transparent 68%);
+
+    --win-bg: #0E0E10;
+    --win-canvas-bg: #0E0E10;
+    --win-sidebar-bg: #111114;
+    --win-border: rgba(255, 255, 255, 0.085);
+    --win-divider: rgba(255, 255, 255, 0.072);
+    --win-shadow: 0 40px 96px rgba(0, 0, 0, 0.78), 0 0 0 1px rgba(255, 255, 255, 0.08);
+
+    --card-bg: #141417;
+    --card-bg-subtle: #111114;
+    --card-bg-hover: #18181C;
+    --card-border: rgba(255, 255, 255, 0.078);
+    --card-border-hover: rgba(255, 255, 255, 0.14);
+    --card-inner-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+
+    --ink-primary: #F5F6F8;
+    --ink-secondary: rgba(245, 246, 248, 0.62);
+    --ink-muted: rgba(245, 246, 248, 0.38);
+    --ink-faint: rgba(245, 246, 248, 0.24);
+
+    --light-rgb: 255, 255, 255;
+    --light-hex: #FFFFFF;
+    --light-soft: rgba(255, 255, 255, 0.72);
+
+    /* Circle Graph Tokens */
+    --ring-outer: rgba(255, 255, 255, 0.065);
+    --ring-track: rgba(255, 255, 255, 0.085);
+    --ring-track-hover: rgba(255, 255, 255, 0.17);
+    --ring-stroke: #FFFFFF;
+    --ring-glow: rgba(255, 255, 255, 0.58);
+    --ring-tip-bg: #FFFFFF;
+
+    /* Heatmap 5-Step Monochrome Scale (ZERO GREEN!) */
+    --hm-0: rgba(255, 255, 255, 0.042);
+    --hm-0-border: rgba(255, 255, 255, 0.055);
+    --hm-1: rgba(255, 255, 255, 0.18);
+    --hm-2: rgba(255, 255, 255, 0.40);
+    --hm-3: rgba(255, 255, 255, 0.68);
+    --hm-4: #FFFFFF;
+    --hm-4-glow: 0 0 8px rgba(255, 255, 255, 0.42);
+    --hm-dim-opacity: 0.34;
+
+    /* Pills & Controls */
+    --pill-bg: rgba(255, 255, 255, 0.045);
+    --pill-border: rgba(255, 255, 255, 0.085);
+    --pill-active-bg: rgba(255, 255, 255, 0.13);
+    --pill-active-border: rgba(255, 255, 255, 0.18);
+    --pill-active-ink: #FFFFFF;
+
+    /* Pearl & Filament Sidebar Cove Light */
+    --nav-icon-bg: linear-gradient(180deg, rgba(255, 255, 255, 0.09), rgba(255, 255, 255, 0.025));
+    --nav-icon-border: rgba(255, 255, 255, 0.11);
+    --nav-icon-active-bg: radial-gradient(circle at 50% 24%, rgba(255, 255, 255, 0.30), rgba(255, 255, 255, 0.065) 74%);
+    --nav-icon-active-border: rgba(255, 255, 255, 0.30);
+    --nav-pool-hover: radial-gradient(ellipse 80% 120% at 24% 50%, rgba(255, 255, 255, 0.085), rgba(255, 255, 255, 0.015) 56%, transparent 84%);
+    --nav-pool-active: linear-gradient(90deg, rgba(255, 255, 255, 0.015) 0%, rgba(255, 255, 255, 0.06) 48%, rgba(255, 255, 255, 0.165) 100%);
+    --nav-emitter-color: #FFFFFF;
+    --nav-emitter-glow: 0 0 10px rgba(255, 255, 255, 0.92), 0 0 22px rgba(255, 255, 255, 0.48);
+
+    /* Tooltip & Drawer */
+    --tooltip-bg: rgba(19, 20, 24, 0.96);
+    --tooltip-border: rgba(255, 255, 255, 0.14);
+    --tooltip-shadow: 0 14px 34px rgba(0, 0, 0, 0.64), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+    --drawer-bg: rgba(16, 17, 20, 0.97);
+    --drawer-backdrop: rgba(4, 4, 6, 0.62);
+
+    /* Studio Bar */
+    --studio-bar-bg: rgba(18, 18, 22, 0.86);
+    --studio-bar-border: rgba(255, 255, 255, 0.09);
+  }
+
+  /* =======================================================
+     THEME 2: DARK · ICE BLUE (#93C5FD)
+     ======================================================= */
+  [data-theme="ice"] {
+    --studio-bg: #04060B;
+    --studio-bg-accent: radial-gradient(ellipse 80% 52% at 50% 0%, rgba(147, 197, 253, 0.085), transparent 68%);
+
+    --win-bg: #080B12;
+    --win-canvas-bg: #080B12;
+    --win-sidebar-bg: #0B0F18;
+    --win-border: rgba(147, 197, 253, 0.13);
+    --win-divider: rgba(147, 197, 253, 0.095);
+    --win-shadow: 0 40px 96px rgba(0, 4, 14, 0.82), 0 0 0 1px rgba(147, 197, 253, 0.13);
+
+    --card-bg: #0E131E;
+    --card-bg-subtle: #0B1019;
+    --card-bg-hover: #131927;
+    --card-border: rgba(147, 197, 253, 0.13);
+    --card-border-hover: rgba(147, 197, 253, 0.24);
+    --card-inner-shadow: inset 0 1px 0 rgba(191, 219, 254, 0.09);
+
+    --ink-primary: #F1F6FD;
+    --ink-secondary: rgba(219, 234, 254, 0.66);
+    --ink-muted: rgba(191, 219, 254, 0.42);
+    --ink-faint: rgba(191, 219, 254, 0.26);
+
+    --light-rgb: 147, 197, 253;
+    --light-hex: #93C5FD;
+    --light-soft: rgba(191, 219, 254, 0.78);
+
+    --ring-outer: rgba(147, 197, 253, 0.09);
+    --ring-track: rgba(147, 197, 253, 0.11);
+    --ring-track-hover: rgba(147, 197, 253, 0.22);
+    --ring-stroke: #93C5FD;
+    --ring-glow: rgba(147, 197, 253, 0.68);
+    --ring-tip-bg: #DBEAFE;
+
+    --hm-0: rgba(147, 197, 253, 0.05);
+    --hm-0-border: rgba(147, 197, 253, 0.08);
+    --hm-1: rgba(147, 197, 253, 0.20);
+    --hm-2: rgba(147, 197, 253, 0.42);
+    --hm-3: rgba(147, 197, 253, 0.70);
+    --hm-4: #BFDBFE;
+    --hm-4-glow: 0 0 9px rgba(147, 197, 253, 0.56);
+
+    --pill-bg: rgba(147, 197, 253, 0.055);
+    --pill-border: rgba(147, 197, 253, 0.13);
+    --pill-active-bg: rgba(147, 197, 253, 0.16);
+    --pill-active-border: rgba(147, 197, 253, 0.28);
+    --pill-active-ink: #EFF6FF;
+
+    --nav-icon-bg: linear-gradient(180deg, rgba(147, 197, 253, 0.12), rgba(147, 197, 253, 0.025));
+    --nav-icon-border: rgba(147, 197, 253, 0.16);
+    --nav-icon-active-bg: radial-gradient(circle at 50% 24%, rgba(147, 197, 253, 0.34), rgba(147, 197, 253, 0.08) 74%);
+    --nav-icon-active-border: rgba(147, 197, 253, 0.42);
+    --nav-pool-hover: radial-gradient(ellipse 80% 120% at 24% 50%, rgba(147, 197, 253, 0.11), rgba(147, 197, 253, 0.02) 56%, transparent 84%);
+    --nav-pool-active: linear-gradient(90deg, rgba(147, 197, 253, 0.02) 0%, rgba(147, 197, 253, 0.08) 48%, rgba(147, 197, 253, 0.20) 100%);
+    --nav-emitter-color: #93C5FD;
+    --nav-emitter-glow: 0 0 11px rgba(147, 197, 253, 0.95), 0 0 24px rgba(147, 197, 253, 0.52);
+
+    --tooltip-bg: rgba(13, 19, 31, 0.97);
+    --tooltip-border: rgba(147, 197, 253, 0.22);
+    --drawer-bg: rgba(11, 16, 26, 0.97);
+    --studio-bar-bg: rgba(12, 17, 27, 0.88);
+    --studio-bar-border: rgba(147, 197, 253, 0.14);
+  }
+
+  /* =======================================================
+     THEME 3: LIGHT · WARM IVORY (Editorial Charcoal & Paper)
+     ======================================================= */
+  [data-theme="ivory"] {
+    --studio-bg: #E8E3DA;
+    --studio-bg-accent: radial-gradient(ellipse 85% 50% at 50% 0%, rgba(255, 251, 242, 0.9), transparent 72%);
+
+    --win-bg: #F7F5F0;
+    --win-canvas-bg: #F7F5F0;
+    --win-sidebar-bg: #EFEBE2;
+    --win-border: rgba(27, 26, 23, 0.10);
+    --win-divider: rgba(27, 26, 23, 0.085);
+    --win-shadow: 0 36px 84px rgba(42, 35, 24, 0.17), 0 0 0 1px rgba(27, 26, 23, 0.09);
+
+    --card-bg: #FCFBF7;
+    --card-bg-subtle: #F4F0E8;
+    --card-bg-hover: #FFFFFF;
+    --card-border: rgba(27, 26, 23, 0.095);
+    --card-border-hover: rgba(27, 26, 23, 0.18);
+    --card-inner-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.92), 0 6px 22px rgba(44, 37, 25, 0.045);
+
+    --ink-primary: #1B1A17;
+    --ink-secondary: rgba(27, 26, 23, 0.64);
+    --ink-muted: rgba(27, 26, 23, 0.44);
+    --ink-faint: rgba(27, 26, 23, 0.26);
+
+    --light-rgb: 27, 26, 23;
+    --light-hex: #1B1A17;
+    --light-soft: rgba(27, 26, 23, 0.72);
+
+    --ring-outer: rgba(27, 26, 23, 0.065);
+    --ring-track: rgba(27, 26, 23, 0.095);
+    --ring-track-hover: rgba(27, 26, 23, 0.18);
+    --ring-stroke: #1B1A17;
+    --ring-glow: rgba(27, 26, 23, 0.18);
+    --ring-tip-bg: #1B1A17;
+
+    --hm-0: rgba(27, 26, 23, 0.055);
+    --hm-0-border: rgba(27, 26, 23, 0.075);
+    --hm-1: rgba(27, 26, 23, 0.20);
+    --hm-2: rgba(27, 26, 23, 0.44);
+    --hm-3: rgba(27, 26, 23, 0.72);
+    --hm-4: #1B1A17;
+    --hm-4-glow: 0 1px 4px rgba(27, 26, 23, 0.24);
+    --hm-dim-opacity: 0.30;
+
+    --pill-bg: rgba(27, 26, 23, 0.048);
+    --pill-border: rgba(27, 26, 23, 0.10);
+    --pill-active-bg: #FFFFFF;
+    --pill-active-border: rgba(27, 26, 23, 0.14);
+    --pill-active-ink: #1B1A17;
+
+    --nav-icon-bg: linear-gradient(180deg, rgba(255, 255, 255, 0.9), rgba(27, 26, 23, 0.035));
+    --nav-icon-border: rgba(27, 26, 23, 0.11);
+    --nav-icon-active-bg: radial-gradient(circle at 50% 24%, rgba(255, 255, 255, 1), rgba(27, 26, 23, 0.07) 84%);
+    --nav-icon-active-border: rgba(27, 26, 23, 0.24);
+    --nav-pool-hover: radial-gradient(ellipse 80% 120% at 24% 50%, rgba(255, 255, 255, 0.76), rgba(27, 26, 23, 0.03) 58%, transparent 86%);
+    --nav-pool-active: linear-gradient(90deg, rgba(27, 26, 23, 0.01) 0%, rgba(255, 255, 255, 0.58) 50%, rgba(27, 26, 23, 0.085) 100%);
+    --nav-emitter-color: #1B1A17;
+    --nav-emitter-glow: 0 0 8px rgba(27, 26, 23, 0.35);
+
+    --tooltip-bg: rgba(252, 251, 247, 0.98);
+    --tooltip-border: rgba(27, 26, 23, 0.14);
+    --tooltip-shadow: 0 14px 32px rgba(42, 35, 24, 0.18), 0 0 0 0.5px rgba(27, 26, 23, 0.08);
+    --drawer-bg: rgba(248, 246, 240, 0.98);
+    --drawer-backdrop: rgba(27, 26, 23, 0.28);
+    --studio-bar-bg: rgba(248, 245, 238, 0.90);
+    --studio-bar-border: rgba(27, 26, 23, 0.11);
+  }
+
+  html, body {
+    height: 100%;
+    font-family: var(--font-sans);
+    background-color: var(--studio-bg);
+    background-image: var(--studio-bg-accent);
+    color: var(--ink-primary);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    transition: background-color 0.38s ease, color 0.3s ease;
+  }
+
+  body {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 18px 22px 26px;
+    gap: 14px;
+    min-height: 100vh;
+  }
+
+  /* =======================================================
+     TOP INTERACTIVE STUDIO BAR
+     ======================================================= */
+  .studio-bar {
+    width: 100%;
+    max-width: 1124px;
+    background: var(--studio-bar-bg);
+    border: 1px solid var(--studio-bar-border);
+    border-radius: 13px;
+    padding: 6px 9px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    flex-wrap: nowrap;
+    backdrop-filter: blur(18px);
+    -webkit-backdrop-filter: blur(18px);
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.22);
+    z-index: 20;
+    transition: background-color 0.35s ease, border-color 0.35s ease;
+  }
+
+  [data-theme="ivory"] .studio-bar {
+    box-shadow: 0 8px 24px rgba(42, 35, 24, 0.08);
+  }
+
+  .studio-group {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    flex-wrap: nowrap;
+  }
+
+  .studio-label {
+    font-size: 9px;
+    font-weight: 650;
+    letter-spacing: 0.07em;
+    text-transform: uppercase;
+    color: var(--ink-muted);
+    padding-left: 1px;
+  }
+
+  .seg-control {
+    display: inline-flex;
+    align-items: center;
+    gap: 1.5px;
+    padding: 2px;
+    border-radius: 8.5px;
+    background: var(--pill-bg);
+    border: 1px solid var(--pill-border);
+  }
+
+  .seg-btn {
+    appearance: none;
+    border: 1px solid transparent;
+    background: transparent;
+    color: var(--ink-secondary);
+    font-family: inherit;
+    font-size: 10.5px;
+    font-weight: 520;
+    padding: 4px 7px;
+    border-radius: 6px;
+    cursor: pointer;
+    transition: all 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+    white-space: nowrap;
+  }
+
+  .seg-btn:hover {
+    color: var(--ink-primary);
+  }
+
+  .seg-btn.active {
+    background: var(--pill-active-bg);
+    border-color: var(--pill-active-border);
+    color: var(--pill-active-ink);
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.14);
+  }
+
+  [data-theme="ivory"] .seg-btn.active {
+    box-shadow: 0 1px 4px rgba(27, 26, 23, 0.10);
+  }
+
+  .studio-action-btn {
+    appearance: none;
+    border: 1px solid var(--pill-border);
+    background: var(--pill-bg);
+    color: var(--ink-primary);
+    font-family: inherit;
+    font-size: 10.5px;
+    font-weight: 540;
+    padding: 4.5px 8.5px;
+    border-radius: 8px;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    transition: all 0.2s ease;
+    white-space: nowrap;
+  }
+
+  .studio-action-btn:hover {
+    background: var(--pill-active-bg);
+    border-color: var(--card-border-hover);
+  }
+
+  .studio-action-btn.emphasis {
+    background: rgba(var(--light-rgb), 0.11);
+    border-color: rgba(var(--light-rgb), 0.22);
+  }
+
+  [data-theme="ivory"] .studio-action-btn.emphasis {
+    background: #1B1A17;
+    border-color: #1B1A17;
+    color: #FCFBF7;
+  }
+
+  [data-theme="ivory"] .studio-action-btn.emphasis:hover {
+    background: #2F2D28;
+  }
+
+  .studio-divider {
+    width: 1px;
+    height: 18px;
+    background: var(--win-divider);
+  }
+
+  /* =======================================================
+     SIMULATED MACOS TASKATY WINDOW
+     ======================================================= */
+  .macos-window {
+    width: 100%;
+    max-width: 1124px;
+    height: 742px;
+    background: var(--win-bg);
+    border-radius: 18px;
+    box-shadow: var(--win-shadow);
+    display: grid;
+    grid-template-columns: 1fr 236px;
+    overflow: hidden;
+    position: relative;
+    transition: background-color 0.38s ease, box-shadow 0.38s ease;
+  }
+
+  /* =======================================================
+     MAIN CANVAS (LEFT)
+     ======================================================= */
+  .main-stage {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    background: var(--win-canvas-bg);
+    min-width: 0;
+    overflow: hidden;
+    transition: background-color 0.38s ease;
+  }
+
+  .stage-ambient {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    z-index: 0;
+    overflow: hidden;
+  }
+
+  .stage-ambient::before {
+    content: "";
+    position: absolute;
+    top: -140px;
+    left: 26%;
+    width: 480px;
+    height: 260px;
+    background: radial-gradient(ellipse 65% 58% at 50% 45%, rgba(var(--light-rgb), 0.055), transparent 72%);
+    transition: background 0.4s ease;
+  }
+
+  [data-theme="ivory"] .stage-ambient::before {
+    background: linear-gradient(180deg, rgba(235, 200, 134, 0.14) 0%, transparent 100%);
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 140px;
+  }
+
+  /* Window Topbar */
+  .main-topbar {
+    position: relative;
+    z-index: 4;
+    height: 58px;
+    padding: 0 26px 0 20px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    border-bottom: 1px solid var(--win-divider);
+    flex-shrink: 0;
+  }
+
+  .topbar-left {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+  }
+
+  .traffic-lights {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    margin-right: 4px;
+  }
+
+  .tl-dot {
+    width: 11px;
+    height: 11px;
+    border-radius: 50%;
+    background: rgba(var(--light-rgb), 0.12);
+    border: 0.5px solid rgba(var(--light-rgb), 0.08);
+    transition: background-color 0.2s ease;
+  }
+
+  .macos-window:hover .tl-dot.close { background: rgba(255, 95, 86, 0.72); }
+  .macos-window:hover .tl-dot.min { background: rgba(255, 189, 46, 0.72); }
+  .macos-window:hover .tl-dot.zoom { background: rgba(148, 154, 166, 0.56); }
+
+  .page-title-wrap {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+  }
+
+  .page-title {
+    font-size: 18px;
+    font-weight: 640;
+    letter-spacing: -0.025em;
+    color: var(--ink-primary);
+  }
+
+  .page-subtitle {
+    font-size: 12.5px;
+    font-weight: 440;
+    color: var(--ink-muted);
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Period Selector (This Week / This Month / This Year) */
+  .period-tabs {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    padding: 3px;
+    border-radius: 10px;
+    background: var(--pill-bg);
+    border: 1px solid var(--pill-border);
+  }
+
+  .period-tab {
+    appearance: none;
+    border: 1px solid transparent;
+    background: transparent;
+    color: var(--ink-secondary);
+    font-family: inherit;
+    font-size: 11.8px;
+    font-weight: 520;
+    padding: 4.5px 11px;
+    border-radius: 7.5px;
+    cursor: pointer;
+    transition: all 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .period-tab:hover {
+    color: var(--ink-primary);
+  }
+
+  .period-tab.active {
+    background: var(--pill-active-bg);
+    border-color: var(--pill-active-border);
+    color: var(--pill-active-ink);
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.16);
+  }
+
+  [data-theme="ivory"] .period-tab.active {
+    box-shadow: 0 1px 4px rgba(27, 26, 23, 0.10);
+  }
+
+  /* =======================================================
+     DASHBOARD CONTENT VIEW
+     ======================================================= */
+  .stage-body {
+    position: relative;
+    z-index: 2;
+    flex: 1;
+    overflow-y: auto;
+    overflow-x: hidden;
+    padding: 20px 26px 24px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+
+  .stage-body::-webkit-scrollbar {
+    width: 6px;
+  }
+
+  .stage-body::-webkit-scrollbar-thumb {
+    background: rgba(var(--light-rgb), 0.12);
+    border-radius: 999px;
+  }
+
+  .view-panel {
+    display: none;
+    flex-direction: column;
+    gap: 14px;
+    flex: 1;
+  }
+
+  .view-panel.active {
+    display: flex;
+  }
+
+  /* Shared Architectural Card */
+  .dash-card {
+    background: var(--card-bg);
+    border: 1px solid var(--card-border);
+    border-radius: 18px;
+    box-shadow: var(--card-inner-shadow);
+    position: relative;
+    transition: background-color 0.3s ease, border-color 0.25s ease;
+  }
+
+  .dash-card::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: 24px;
+    right: 24px;
+    height: 1px;
+    background: linear-gradient(90deg, transparent, rgba(var(--light-rgb), 0.14), transparent);
+    pointer-events: none;
+  }
+
+  [data-theme="ivory"] .dash-card::before {
+    background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.9), transparent);
+  }
+
+  .card-kicker-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+
+  .card-kicker {
+    font-size: 10.5px;
+    font-weight: 630;
+    letter-spacing: 0.09em;
+    text-transform: uppercase;
+    color: var(--ink-muted);
+  }
+
+  .card-meta-badge {
+    font-size: 11px;
+    color: var(--ink-muted);
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* =======================================================
+     ROW 1: HERO CIRCLE GRAPH + HONEST RECORDS STACK
+     ======================================================= */
+  .top-grid {
+    display: grid;
+    grid-template-columns: 1.08fr 1fr;
+    gap: 14px;
+    align-items: stretch;
+  }
+
+  /* Hero Circle Graph Card */
+  .hero-ring-card {
+    padding: 18px 22px 18px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    gap: 12px;
+    min-height: 368px;
+  }
+
+  .ring-stage {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 4px 0 2px;
+    flex: 1;
+  }
+
+  .ring-svg-wrap {
+    position: relative;
+    width: 224px;
+    height: 224px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .ring-svg {
+    width: 224px;
+    height: 224px;
+    overflow: visible;
+    transform: rotate(-90deg);
+  }
+
+  .ring-outer-frame {
+    fill: none;
+    stroke: var(--ring-outer);
+    stroke-width: 1;
+  }
+
+  .ring-track-arc {
+    fill: none;
+    stroke: var(--ring-track);
+    stroke-width: 13;
+    cursor: pointer;
+    transition: stroke 0.2s ease, stroke-width 0.2s ease;
+  }
+
+  .ring-track-arc.is-hovered {
+    stroke: var(--ring-track-hover);
+    stroke-width: 14.5;
+  }
+
+  .ring-progress-glow {
+    fill: none;
+    stroke: var(--ring-stroke);
+    stroke-width: 17;
+    stroke-linecap: round;
+    opacity: 0.16;
+    filter: blur(7px);
+    pointer-events: none;
+  }
+
+  [data-theme="ivory"] .ring-progress-glow {
+    opacity: 0.08;
+    filter: blur(5px);
+  }
+
+  .ring-progress-arc {
+    fill: none;
+    stroke: var(--ring-stroke);
+    stroke-width: 13;
+    stroke-linecap: round;
+    cursor: pointer;
+    transition: stroke-width 0.2s ease, filter 0.2s ease;
+  }
+
+  .ring-progress-arc.is-hovered {
+    stroke-width: 15;
+    filter: drop-shadow(0 0 10px var(--ring-glow));
+  }
+
+  .ring-leading-tip {
+    fill: var(--ring-tip-bg);
+    filter: drop-shadow(0 0 8px var(--ring-glow));
+    pointer-events: none;
+    transition: opacity 0.2s ease;
+  }
+
+  /* Centerpiece Tabular Readout */
+  .ring-center {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    pointer-events: none;
+    text-align: center;
+    gap: 3px;
+  }
+
+  .ring-pct {
+    font-size: 42px;
+    font-weight: 660;
+    letter-spacing: -0.04em;
+    line-height: 1;
+    color: var(--ink-primary);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .ring-fraction {
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--ink-secondary);
+    font-variant-numeric: tabular-nums;
+    margin-top: 2px;
+  }
+
+  .ring-caption {
+    font-size: 10.5px;
+    color: var(--ink-muted);
+    letter-spacing: 0.02em;
+    margin-top: 2px;
+  }
+
+  /* Interactive Legend Under Hero Ring */
+  .ring-footer {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .ring-legend {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+
+  .legend-pill {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 8px 11px;
+    border-radius: 11px;
+    background: var(--card-bg-subtle);
+    border: 1px solid var(--card-border);
+    cursor: pointer;
+    transition: all 0.2s ease;
+  }
+
+  .legend-pill:hover,
+  .legend-pill.is-hovered {
+    background: var(--card-bg-hover);
+    border-color: var(--card-border-hover);
+  }
+
+  .legend-left {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 12px;
+    color: var(--ink-secondary);
+  }
+
+  .legend-swatch {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    flex-shrink: 0;
+  }
+
+  .legend-swatch.done {
+    background: var(--ring-stroke);
+    box-shadow: 0 0 8px var(--ring-glow);
+  }
+
+  .legend-swatch.remaining {
+    background: var(--ring-track);
+    border: 1px solid rgba(var(--light-rgb), 0.24);
+  }
+
+  .legend-val {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--ink-primary);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .ring-mode-footnote {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 11px;
+    color: var(--ink-muted);
+    padding: 0 2px;
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* =======================================================
+     RIGHT STACK: NUMERIC RECORDS + RECURRING HABITS
+     ======================================================= */
+  .right-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    min-width: 0;
+  }
+
+  /* Clean 3-Record Numeric Strip (No Chart Junk!) */
+  .records-strip {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px;
+  }
+
+  .record-tile {
+    padding: 15px 14px 14px;
+    border-radius: 16px;
+    background: var(--card-bg);
+    border: 1px solid var(--card-border);
+    box-shadow: var(--card-inner-shadow);
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    position: relative;
+    transition: border-color 0.2s ease, transform 0.2s ease;
+  }
+
+  .record-tile:hover {
+    border-color: var(--card-border-hover);
+  }
+
+  .record-label {
+    font-size: 10.5px;
+    font-weight: 580;
+    letter-spacing: 0.04em;
+    color: var(--ink-muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .record-number {
+    font-size: 26px;
+    font-weight: 650;
+    letter-spacing: -0.035em;
+    line-height: 1.05;
+    color: var(--ink-primary);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .record-sub {
+    font-size: 10.8px;
+    color: var(--ink-secondary);
+    line-height: 1.3;
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Learned Recurring Habits Consistency Card */
+  .habits-card {
+    padding: 16px 18px 16px;
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  .habits-header-sub {
+    font-size: 11px;
+    color: var(--ink-muted);
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+  }
+
+  .habits-list {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    flex: 1;
+    justify-content: center;
+  }
+
+  .habit-row {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    padding: 6px 8px;
+    margin: 0 -8px;
+    border-radius: 10px;
+    transition: background-color 0.18s ease;
+  }
+
+  .habit-row:hover {
+    background: rgba(var(--light-rgb), 0.035);
+  }
+
+  .habit-top {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 10px;
+  }
+
+  .habit-title {
+    font-size: 12.8px;
+    font-weight: 500;
+    color: var(--ink-primary);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .habit-ratio {
+    font-size: 11.8px;
+    font-weight: 540;
+    color: var(--ink-secondary);
+    font-variant-numeric: tabular-nums;
+    flex-shrink: 0;
+  }
+
+  .habit-ratio strong {
+    color: var(--ink-primary);
+    font-weight: 620;
+  }
+
+  .habit-bar-track {
+    width: 100%;
+    height: 3px;
+    border-radius: 999px;
+    background: var(--ring-track);
+    overflow: hidden;
+  }
+
+  .habit-bar-fill {
+    height: 100%;
+    border-radius: 999px;
+    background: var(--ring-stroke);
+    box-shadow: 0 0 8px var(--ring-glow);
+    width: 0%;
+    transition: width 0.72s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .habit-empty-note {
+    font-size: 11.5px;
+    line-height: 1.48;
+    color: var(--ink-muted);
+    padding: 8px 10px;
+    border-radius: 10px;
+    border: 1px dashed var(--card-border);
+    background: var(--card-bg-subtle);
+  }
+
+  /* =======================================================
+     ROW 2: MONOCHROME GITHUB-STYLE HEATMAP & STREAK RECORD
+     ======================================================= */
+  .heatmap-card {
+    padding: 17px 20px 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+
+  .heatmap-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    flex-wrap: wrap;
+  }
+
+  .heatmap-title-group {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+  }
+
+  .heatmap-window-note {
+    font-size: 11.5px;
+    color: var(--ink-muted);
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Inline Crisp Streak Records */
+  .streak-records {
+    display: flex;
+    align-items: center;
+    gap: 18px;
+  }
+
+  .streak-item {
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+  }
+
+  .streak-label {
+    font-size: 11px;
+    color: var(--ink-muted);
+  }
+
+  .streak-val {
+    font-size: 13.5px;
+    font-weight: 640;
+    color: var(--ink-primary);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .streak-sep {
+    width: 1px;
+    height: 12px;
+    background: var(--win-divider);
+  }
+
+  /* Heatmap Grid Container */
+  .heatmap-matrix-wrap {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    width: 100%;
+    overflow: hidden;
+  }
+
+  .heatmap-months-row {
+    display: grid;
+    padding-left: 28px;
+    font-size: 10px;
+    color: var(--ink-muted);
+    letter-spacing: 0.02em;
+    height: 14px;
+    align-items: center;
+  }
+
+  .heatmap-body {
+    display: flex;
+    align-items: stretch;
+    gap: 8px;
+  }
+
+  .heatmap-weekdays {
+    display: grid;
+    grid-template-rows: repeat(7, 1fr);
+    gap: 3px;
+    width: 20px;
+    font-size: 9.5px;
+    color: var(--ink-faint);
+    align-items: center;
+    text-align: right;
+    padding-right: 2px;
+    user-select: none;
+  }
+
+  .heatmap-grid {
+    display: grid;
+    grid-auto-flow: column;
+    grid-template-rows: repeat(7, 1fr);
+    gap: 3px;
+    flex: 1;
+  }
+
+  .hm-cell {
+    aspect-ratio: 1 / 1;
+    width: 100%;
+    max-width: 13px;
+    border-radius: 2.8px;
+    background: var(--hm-0);
+    border: 1px solid var(--hm-0-border);
+    cursor: pointer;
+    transition: transform 0.14s ease, opacity 0.25s ease, box-shadow 0.16s ease, border-color 0.16s ease;
+    position: relative;
+  }
+
+  .hm-cell.lvl-1 {
+    background: var(--hm-1);
+    border-color: transparent;
+  }
+  .hm-cell.lvl-2 {
+    background: var(--hm-2);
+    border-color: transparent;
+  }
+  .hm-cell.lvl-3 {
+    background: var(--hm-3);
+    border-color: transparent;
+  }
+  .hm-cell.lvl-4 {
+    background: var(--hm-4);
+    border-color: transparent;
+    box-shadow: var(--hm-4-glow);
+  }
+
+  .hm-cell.is-outside-period {
+    opacity: var(--hm-dim-opacity);
+  }
+
+  .hm-cell.is-today {
+    outline: 1.5px solid rgba(var(--light-rgb), 0.72);
+    outline-offset: 1px;
+  }
+
+  .hm-cell:hover {
+    transform: scale(1.26);
+    z-index: 4;
+    opacity: 1 !important;
+    border-color: rgba(var(--light-rgb), 0.65);
+  }
+
+  .heatmap-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding-top: 2px;
+  }
+
+  .heatmap-honesty-note {
+    font-size: 11px;
+    color: var(--ink-muted);
+  }
+
+  .heatmap-scale {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 10px;
+    color: var(--ink-muted);
+  }
+
+  .scale-box {
+    width: 10px;
+    height: 10px;
+    border-radius: 2.5px;
+  }
+  .scale-box.s0 { background: var(--hm-0); border: 1px solid var(--hm-0-border); }
+  .scale-box.s1 { background: var(--hm-1); }
+  .scale-box.s2 { background: var(--hm-2); }
+  .scale-box.s3 { background: var(--hm-3); }
+  .scale-box.s4 { background: var(--hm-4); box-shadow: var(--hm-4-glow); }
+
+  /* =======================================================
+     SECONDARY PREVIEW VIEWS (Tasks / Connections / Profile)
+     so clicking right-sidebar items feels genuinely alive
+     ======================================================= */
+  .preview-shell {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    padding: 28px 20px;
+    text-align: center;
+    gap: 16px;
+  }
+
+  .preview-card {
+    width: 100%;
+    max-width: 540px;
+    padding: 24px 26px;
+    text-align: left;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+
+  .preview-task-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 9px 0;
+    border-bottom: 1px solid var(--win-divider);
+    font-size: 13.5px;
+  }
+
+  .preview-task-row:last-child {
+    border-bottom: none;
+  }
+
+  .preview-task-left {
+    display: flex;
+    align-items: center;
+    gap: 11px;
+  }
+
+  .preview-check {
+    width: 17px;
+    height: 17px;
+    border-radius: 50%;
+    border: 1.4px solid rgba(var(--light-rgb), 0.34);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+
+  .preview-check.done {
+    background: var(--ring-stroke);
+    border-color: var(--ring-stroke);
+    color: var(--win-bg);
+    box-shadow: 0 0 10px var(--ring-glow);
+  }
+
+  .preview-task-done-text {
+    color: var(--ink-muted);
+    text-decoration: line-through;
+  }
+
+  .preview-return-btn {
+    appearance: none;
+    align-self: flex-start;
+    border: 1px solid var(--pill-active-border);
+    background: var(--pill-active-bg);
+    color: var(--pill-active-ink);
+    font-family: inherit;
+    font-size: 12px;
+    font-weight: 560;
+    padding: 7px 14px;
+    border-radius: 9px;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    transition: all 0.2s ease;
+  }
+
+  .preview-return-btn:hover {
+    transform: translateY(-1px);
+  }
+
+  /* =======================================================
+     RIGHT FRAMELESS SIDEBAR (TASKATY NATIVE COVE LIGHT)
+     ======================================================= */
+  .sidebar {
+    background: var(--win-sidebar-bg);
+    border-left: 1px solid var(--win-divider);
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    user-select: none;
+    transition: background-color 0.38s ease, border-color 0.38s ease;
+  }
+
+  .sidebar-top {
+    display: flex;
+    flex-direction: column;
+  }
+
+  .brand-header {
+    height: 58px;
+    padding: 0 18px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    border-bottom: 1px solid var(--win-divider);
+  }
+
+  .brand-icon {
+    width: 27px;
+    height: 27px;
+    border-radius: 7.5px;
+    background: linear-gradient(180deg, rgba(var(--light-rgb), 0.14), rgba(var(--light-rgb), 0.03));
+    border: 1px solid rgba(var(--light-rgb), 0.16);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  }
+
+  [data-theme="ivory"] .brand-icon {
+    background: #1B1A17;
+    border-color: #1B1A17;
+    color: #FCFBF7;
+  }
+
+  .brand-name {
+    font-size: 14.5px;
+    font-weight: 650;
+    letter-spacing: -0.02em;
+    color: var(--ink-primary);
+  }
+
+  .sidebar-section-label {
+    font-size: 10px;
+    font-weight: 650;
+    letter-spacing: 0.10em;
+    text-transform: uppercase;
+    color: var(--ink-faint);
+    padding: 18px 18px 9px;
+  }
+
+  .nav-list {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+  }
+
+  .nav-item {
+    appearance: none;
+    border: none;
+    background: transparent;
+    width: 100%;
+    height: 44px;
+    padding: 0 18px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    cursor: pointer;
+    position: relative;
+    color: var(--ink-secondary);
+    font-family: inherit;
+    font-size: 13.5px;
+    font-weight: 500;
+    transition: color 0.2s ease;
+    text-align: left;
+  }
+
+  .nav-item::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: var(--nav-pool-hover);
+    opacity: 0;
+    transition: opacity 0.24s ease;
+    pointer-events: none;
+  }
+
+  .nav-item:hover {
+    color: var(--ink-primary);
+  }
+
+  .nav-item:hover::before {
+    opacity: 1;
+  }
+
+  .nav-item.active {
+    color: var(--ink-primary);
+    font-weight: 580;
+  }
+
+  .nav-item.active::before {
+    background: var(--nav-pool-active);
+    opacity: 1;
+  }
+
+  /* Pearl & Filament Right-Edge Emitter */
+  .nav-item.active::after {
+    content: "";
+    position: absolute;
+    top: 5px;
+    bottom: 5px;
+    right: 0;
+    width: 2.5px;
+    border-radius: 999px 0 0 999px;
+    background: var(--nav-emitter-color);
+    box-shadow: var(--nav-emitter-glow);
+  }
+
+  .nav-item-top-hairline,
+  .nav-item-bottom-hairline {
+    position: absolute;
+    left: 0;
+    right: 0;
+    height: 1px;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.24s ease;
+  }
+
+  .nav-item-top-hairline {
+    top: 0;
+    background: linear-gradient(90deg, transparent 8%, rgba(var(--light-rgb), 0.16) 55%, rgba(var(--light-rgb), 0.34) 100%);
+  }
+
+  .nav-item-bottom-hairline {
+    bottom: 0;
+    background: linear-gradient(90deg, transparent 14%, rgba(var(--light-rgb), 0.12) 60%, rgba(var(--light-rgb), 0.26) 100%);
+  }
+
+  .nav-item.active .nav-item-top-hairline,
+  .nav-item.active .nav-item-bottom-hairline {
+    opacity: 1;
+  }
+
+  .nav-left {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    align-items: center;
+    gap: 11px;
+  }
+
+  .nav-icon-badge {
+    width: 26px;
+    height: 26px;
+    border-radius: 7.5px;
+    background: var(--nav-icon-bg);
+    border: 1px solid var(--nav-icon-border);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--ink-secondary);
+    transition: all 0.22s ease;
+  }
+
+  .nav-item.active .nav-icon-badge {
+    background: var(--nav-icon-active-bg);
+    border-color: var(--nav-icon-active-border);
+    color: var(--ink-primary);
+    box-shadow: 0 0 12px rgba(var(--light-rgb), 0.16);
+  }
+
+  .nav-shortcut {
+    position: relative;
+    z-index: 1;
+    font-size: 10.5px;
+    font-family: var(--font-mono);
+    color: var(--ink-muted);
+    padding: 2px 6px;
+    border-radius: 5px;
+    background: rgba(var(--light-rgb), 0.05);
+    border: 1px solid rgba(var(--light-rgb), 0.08);
+  }
+
+  .nav-chevron {
+    position: relative;
+    z-index: 1;
+    color: var(--ink-faint);
+    font-size: 13px;
+  }
+
+  /* Bottom Profile Row */
+  .sidebar-bottom {
+    border-top: 1px solid var(--win-divider);
+    padding: 10px 8px;
+  }
+
+  .profile-btn {
+    appearance: none;
+    border: none;
+    background: transparent;
+    width: 100%;
+    padding: 8px 10px;
+    border-radius: 11px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    cursor: pointer;
+    color: var(--ink-primary);
+    font-family: inherit;
+    transition: background-color 0.2s ease;
+  }
+
+  .profile-btn:hover {
+    background: rgba(var(--light-rgb), 0.045);
+  }
+
+  .profile-left {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .profile-avatar {
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    background: rgba(var(--light-rgb), 0.08);
+    border: 1px solid rgba(var(--light-rgb), 0.12);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--ink-secondary);
+  }
+
+  .profile-meta {
+    display: flex;
+    flex-direction: column;
+    text-align: left;
+    gap: 1px;
+  }
+
+  .profile-title {
+    font-size: 12.8px;
+    font-weight: 540;
+    color: var(--ink-primary);
+  }
+
+  .profile-name {
+    font-size: 11px;
+    color: var(--ink-muted);
+  }
+
+  /* =======================================================
+     FLOATING PRECISION TOOLTIP (Ring + Heatmap)
+     ======================================================= */
+  .floating-tooltip {
+    position: fixed;
+    pointer-events: none;
+    z-index: 90;
+    background: var(--tooltip-bg);
+    border: 1px solid var(--tooltip-border);
+    box-shadow: var(--tooltip-shadow);
+    border-radius: 10px;
+    padding: 8px 11px;
+    font-size: 11.8px;
+    color: var(--ink-primary);
+    opacity: 0;
+    transform: translate(-50%, -100%) translateY(-6px);
+    transition: opacity 0.14s ease, transform 0.14s ease;
+    white-space: nowrap;
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+  }
+
+  .floating-tooltip.visible {
+    opacity: 1;
+    transform: translate(-50%, -100%) translateY(-10px);
+  }
+
+  .tt-head {
+    font-weight: 600;
+    color: var(--ink-primary);
+    margin-bottom: 2px;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .tt-sub {
+    font-size: 11px;
+    color: var(--ink-secondary);
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* =======================================================
+     DESIGN RESEARCH & HONESTY RATIONALE DRAWER
+     ======================================================= */
+  .drawer-backdrop {
+    position: fixed;
+    inset: 0;
+    background: var(--drawer-backdrop);
+    backdrop-filter: blur(5px);
+    -webkit-backdrop-filter: blur(5px);
+    z-index: 60;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.28s ease;
+  }
+
+  .drawer-backdrop.open {
+    opacity: 1;
+    pointer-events: auto;
+  }
+
+  .research-drawer {
+    position: fixed;
+    top: 16px;
+    right: 16px;
+    bottom: 16px;
+    width: min(500px, calc(100vw - 32px));
+    background: var(--drawer-bg);
+    border: 1px solid var(--card-border-hover);
+    border-radius: 18px;
+    box-shadow: 0 32px 84px rgba(0, 0, 0, 0.56);
+    z-index: 70;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    transform: translateX(calc(100% + 28px));
+    transition: transform 0.34s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .research-drawer.open {
+    transform: translateX(0);
+  }
+
+  .drawer-header {
+    padding: 18px 22px 15px;
+    border-bottom: 1px solid var(--win-divider);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+
+  .drawer-title {
+    font-size: 15.5px;
+    font-weight: 640;
+    letter-spacing: -0.02em;
+    color: var(--ink-primary);
+  }
+
+  .drawer-subtitle {
+    font-size: 11.5px;
+    color: var(--ink-muted);
+    margin-top: 2px;
+  }
+
+  .drawer-close {
+    appearance: none;
+    border: 1px solid var(--pill-border);
+    background: var(--pill-bg);
+    color: var(--ink-secondary);
+    width: 28px;
+    height: 28px;
+    border-radius: 8px;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 15px;
+    transition: all 0.18s ease;
+  }
+
+  .drawer-close:hover {
+    color: var(--ink-primary);
+    border-color: var(--card-border-hover);
+  }
+
+  .drawer-body {
+    flex: 1;
+    overflow-y: auto;
+    padding: 18px 22px 24px;
+    display: flex;
+    flex-direction: column;
+    gap: 18px;
+  }
+
+  .drawer-section {
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+  }
+
+  .drawer-section-title {
+    font-size: 10.5px;
+    font-weight: 660;
+    letter-spacing: 0.09em;
+    text-transform: uppercase;
+    color: var(--ink-muted);
+  }
+
+  .drawer-lead {
+    font-size: 12.6px;
+    line-height: 1.56;
+    color: var(--ink-secondary);
+  }
+
+  .rationale-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .rationale-item {
+    padding: 11px 13px;
+    border-radius: 12px;
+    background: var(--card-bg);
+    border: 1px solid var(--card-border);
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .rationale-item-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--ink-primary);
+  }
+
+  .rationale-tag {
+    font-size: 9.5px;
+    font-weight: 640;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    padding: 2px 7px;
+    border-radius: 999px;
+    background: var(--pill-bg);
+    border: 1px solid var(--pill-border);
+    color: var(--ink-secondary);
+  }
+
+  .rationale-item-body {
+    font-size: 11.8px;
+    line-height: 1.48;
+    color: var(--ink-secondary);
+  }
+
+  /* Subtle entrance stagger when switching/replaying */
+  @keyframes subtleRise {
+    from {
+      opacity: 0.25;
+      transform: translateY(5px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+
+  .animate-enter {
+    animation: subtleRise 0.42s cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+
+  @media (max-width: 1120px) {
+    .studio-bar {
+      flex-wrap: wrap;
+    }
+    .studio-group {
+      flex-wrap: wrap;
+    }
+  }
+
+  @media (max-width: 980px) {
+    .macos-window {
+      grid-template-columns: 1fr;
+      height: auto;
+    }
+    .sidebar {
+      display: none;
+    }
+    .top-grid {
+      grid-template-columns: 1fr;
+    }
+  }
+</style>
+</head>
+<body>
+
+  <!-- =========================================================
+       INTERACTIVE STUDIO CONTROLS BAR
+       ========================================================= -->
+  <header class="studio-bar" aria-label="Prototype Studio Controls">
+    <div class="studio-group">
+      <span class="studio-label">Theme</span>
+      <div class="seg-control" id="themeControls" role="group" aria-label="Theme">
+        <button class="seg-btn active" data-theme-set="obsidian">Dark · White Light</button>
+        <button class="seg-btn" data-theme-set="ice">Dark · Ice Blue</button>
+        <button class="seg-btn" data-theme-set="ivory">Light · Warm Ivory</button>
+      </div>
+
+      <span class="studio-divider"></span>
+
+      <span class="studio-label">Profile</span>
+      <div class="seg-control" id="profileControls" role="group" aria-label="Data Profile">
+        <button class="seg-btn active" data-profile-set="steady">Steady Week</button>
+        <button class="seg-btn" data-profile-set="fresh">Fresh First Week</button>
+        <button class="seg-btn" data-profile-set="heavy">Heavy Month</button>
+      </div>
+    </div>
+
+    <div class="studio-group">
+      <button class="studio-action-btn" id="replayEntranceBtn" title="Replay the Dashboard circle graph entrance animation">
+        <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M2.5 8a5.5 5.5 0 1 1 1.4 3.65"/>
+          <path d="M2.5 4.2V8h3.8"/>
+        </svg>
+        Replay Entrance
+      </button>
+      <button class="studio-action-btn emphasis" id="openDrawerBtn">
+        <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="8" cy="8" r="6.2"/>
+          <path d="M8 7.2v3.6"/>
+          <circle cx="8" cy="5" r="0.6" fill="currentColor" stroke="none"/>
+        </svg>
+        Design Research &amp; Honesty Rationale
+      </button>
+    </div>
+  </header>
+
+  <!-- =========================================================
+       SIMULATED MACOS TASKATY WINDOW
+       ========================================================= -->
+  <main class="macos-window" id="appWindow">
+
+    <!-- LEFT MAIN STAGE -->
+    <section class="main-stage">
+      <div class="stage-ambient" aria-hidden="true"></div>
+
+      <!-- Top Bar -->
+      <div class="main-topbar">
+        <div class="topbar-left">
+          <div class="traffic-lights" aria-hidden="true">
+            <span class="tl-dot close"></span>
+            <span class="tl-dot min"></span>
+            <span class="tl-dot zoom"></span>
+          </div>
+          <div class="page-title-wrap">
+            <h1 class="page-title" id="mainPageTitle">Dashboard</h1>
+            <span class="page-subtitle" id="mainPageSubtitle">Dec 18 – Dec 24, 2026</span>
+          </div>
+        </div>
+
+        <div class="period-tabs" id="periodControls" role="tablist" aria-label="Time Window">
+          <button class="period-tab active" role="tab" aria-selected="true" data-period="week">This Week</button>
+          <button class="period-tab" role="tab" aria-selected="false" data-period="month">This Month</button>
+          <button class="period-tab" role="tab" aria-selected="false" data-period="year">This Year</button>
+        </div>
+      </div>
+
+      <!-- Scrollable Stage Body -->
+      <div class="stage-body">
+
+        <!-- =====================================================
+             VIEW 1: DASHBOARD (PRIMARY)
+             ===================================================== -->
+        <div class="view-panel active" id="viewDashboard">
+
+          <!-- ROW 1: HERO CIRCLE GRAPH + CLEAN NUMERIC RECORDS & RECURRING TASKS -->
+          <div class="top-grid">
+
+            <!-- HERO ANIMATED CIRCLE GRAPH CARD -->
+            <article class="dash-card hero-ring-card" id="heroRingCard">
+              <div class="card-kicker-row">
+                <span class="card-kicker">Completion Ratio</span>
+                <span class="card-meta-badge" id="ringWindowLabel">This Week · 7 days</span>
+              </div>
+
+              <div class="ring-stage">
+                <div class="ring-svg-wrap">
+                  <svg class="ring-svg" viewBox="0 0 224 224" aria-label="Tasks completed versus not completed circle graph">
+                    <!-- Subtle Architectural Outer Hairline -->
+                    <circle class="ring-outer-frame" cx="112" cy="112" r="99"></circle>
+                    <!-- Recessed Track: Tasks Not Completed -->
+                    <circle
+                      class="ring-track-arc"
+                      id="ringTrackArc"
+                      cx="112"
+                      cy="112"
+                      r="86"
+                    ></circle>
+                    <!-- Soft Volumetric Glow Behind Active Arc -->
+                    <circle
+                      class="ring-progress-glow"
+                      id="ringProgressGlow"
+                      cx="112"
+                      cy="112"
+                      r="86"
+                    ></circle>
+                    <!-- Luminous Active Arc: Tasks Completed -->
+                    <circle
+                      class="ring-progress-arc"
+                      id="ringProgressArc"
+                      cx="112"
+                      cy="112"
+                      r="86"
+                    ></circle>
+                    <!-- Glowing Leading-Edge Pearl -->
+                    <circle
+                      class="ring-leading-tip"
+                      id="ringLeadingTip"
+                      cx="198"
+                      cy="112"
+                      r="4.2"
+                      opacity="0"
+                    ></circle>
+                  </svg>
+
+                  <div class="ring-center">
+                    <div class="ring-pct" id="ringPctText">0%</div>
+                    <div class="ring-fraction" id="ringFractionText">0 / 0 tasks</div>
+                    <div class="ring-caption" id="ringCaptionText">completed</div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="ring-footer">
+                <div class="ring-legend">
+                  <div class="legend-pill" id="legendDone" data-segment="done">
+                    <span class="legend-left">
+                      <span class="legend-swatch done"></span>
+                      <span>Done</span>
+                    </span>
+                    <span class="legend-val" id="legendDoneVal">24</span>
+                  </div>
+                  <div class="legend-pill" id="legendRemaining" data-segment="remaining">
+                    <span class="legend-left">
+                      <span class="legend-swatch remaining"></span>
+                      <span>Not completed</span>
+                    </span>
+                    <span class="legend-val" id="legendRemainingVal">7</span>
+                  </div>
+                </div>
+
+                <div class="ring-mode-footnote">
+                  <span id="modeBreakdownLeft">19 via This Day · 5 via 24h</span>
+                  <span id="modeBreakdownRight">0 estimated fields</span>
+                </div>
+              </div>
+            </article>
+
+            <!-- RIGHT STACK: NUMERIC RECORDS STRIP + LEARNED RECURRING HABITS -->
+            <div class="right-stack">
+
+              <!-- 3-TILE CLEAN NUMERIC RECORDS STRIP (No redundant charts!) -->
+              <div class="records-strip" id="recordsStrip">
+                <div class="record-tile">
+                  <span class="record-label">Total Completed</span>
+                  <span class="record-number" id="recTotalDone">24</span>
+                  <span class="record-sub" id="recTotalSub">of 31 planned</span>
+                </div>
+                <div class="record-tile">
+                  <span class="record-label">Progressions</span>
+                  <span class="record-number" id="recProgFinished">2</span>
+                  <span class="record-sub" id="recProgSub">9 steps checked</span>
+                </div>
+                <div class="record-tile">
+                  <span class="record-label">24h Rescues</span>
+                  <span class="record-number" id="recRescues">5</span>
+                  <span class="record-sub" id="recRescuesSub">saved past 12am</span>
+                </div>
+              </div>
+
+              <!-- LEARNED RECURRING HABITS CONSISTENCY (Auto-detected by title) -->
+              <article class="dash-card habits-card" id="habitsCard">
+                <div class="card-kicker-row">
+                  <span class="card-kicker">Recurring Tasks</span>
+                  <span class="habits-header-sub">Matched by title · zero setup</span>
+                </div>
+                <div class="habits-list" id="habitsList"></div>
+              </article>
+
+            </div>
+          </div>
+
+          <!-- ROW 2: GITHUB-THEMED MONOCHROME CONSISTENCY HEATMAP & STREAK RECORD -->
+          <article class="dash-card heatmap-card" id="heatmapCard">
+            <div class="heatmap-header">
+              <div class="heatmap-title-group">
+                <span class="card-kicker">Consistency</span>
+                <span class="heatmap-window-note" id="heatmapWindowNote">52-week archive · highlighting This Week</span>
+              </div>
+
+              <div class="streak-records" aria-label="Streak and active day records">
+                <div class="streak-item">
+                  <span class="streak-label">Current Streak</span>
+                  <span class="streak-val" id="streakCurrent">9d</span>
+                </div>
+                <span class="streak-sep"></span>
+                <div class="streak-item">
+                  <span class="streak-label">Longest Streak</span>
+                  <span class="streak-val" id="streakLongest">21d</span>
+                </div>
+                <span class="streak-sep"></span>
+                <div class="streak-item">
+                  <span class="streak-label">Active Days</span>
+                  <span class="streak-val" id="streakActive">6 / 7</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="heatmap-matrix-wrap">
+              <div class="heatmap-months-row" id="heatmapMonths"></div>
+              <div class="heatmap-body">
+                <div class="heatmap-weekdays" aria-hidden="true">
+                  <span></span>
+                  <span>M</span>
+                  <span></span>
+                  <span>W</span>
+                  <span></span>
+                  <span>F</span>
+                  <span></span>
+                </div>
+                <div class="heatmap-grid" id="heatmapGrid" role="grid" aria-label="Daily task completion consistency heatmap"></div>
+              </div>
+            </div>
+
+            <div class="heatmap-footer">
+              <span class="heatmap-honesty-note" id="heatmapHonestyNote">Shaded strictly by daily completion ratio — hover any day to inspect exact counts.</span>
+              <div class="heatmap-scale" aria-label="Monochrome completion intensity legend">
+                <span>0%</span>
+                <span class="scale-box s0" title="No tasks completed"></span>
+                <span class="scale-box s1" title="1–39% completed"></span>
+                <span class="scale-box s2" title="40–69% completed"></span>
+                <span class="scale-box s3" title="70–99% completed"></span>
+                <span class="scale-box s4" title="100% completed"></span>
+                <span>100%</span>
+              </div>
+            </div>
+          </article>
+
+        </div>
+
+        <!-- =====================================================
+             VIEW 2: SIMULATED TASKS FOR TODAY (Click Dashboard to feel entrance!)
+             ===================================================== -->
+        <div class="view-panel" id="viewTasks">
+          <div class="preview-shell">
+            <div class="dash-card preview-card">
+              <div class="card-kicker-row">
+                <span class="card-kicker">Tasks for Today · Thu, Dec 24</span>
+                <span class="card-meta-badge">2 / 4 done</span>
+              </div>
+              <div>
+                <div class="preview-task-row">
+                  <div class="preview-task-left">
+                    <span class="preview-check done">
+                      <svg width="10" height="10" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.2 6.4 4.8 9 9.8 3.2"/></svg>
+                    </span>
+                    <span class="preview-task-done-text">Morning workout</span>
+                  </div>
+                  <span class="card-meta-badge">This Day</span>
+                </div>
+                <div class="preview-task-row">
+                  <div class="preview-task-left">
+                    <span class="preview-check done">
+                      <svg width="10" height="10" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.2 6.4 4.8 9 9.8 3.2"/></svg>
+                    </span>
+                    <span class="preview-task-done-text">Ship Dynamic Island spring polish</span>
+                  </div>
+                  <span class="card-meta-badge">This Day</span>
+                </div>
+                <div class="preview-task-row">
+                  <div class="preview-task-left">
+                    <span class="preview-check"></span>
+                    <span>Finalize Q2 architecture review</span>
+                  </div>
+                  <span class="card-meta-badge">This Day</span>
+                </div>
+                <div class="preview-task-row">
+                  <div class="preview-task-left">
+                    <span class="preview-check"></span>
+                    <span>Prepare keynote prototype deck</span>
+                  </div>
+                  <span class="card-meta-badge">24h · 19h left</span>
+                </div>
+              </div>
+              <button class="preview-return-btn" data-nav-jump="dashboard">
+                Open Dashboard to feel entrance animation &rarr;
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- =====================================================
+             VIEW 3: SIMULATED CONNECTIONS
+             ===================================================== -->
+        <div class="view-panel" id="viewConnections">
+          <div class="preview-shell">
+            <div class="dash-card preview-card">
+              <div class="card-kicker-row">
+                <span class="card-kicker">Connections</span>
+                <span class="card-meta-badge">Local-first · Private</span>
+              </div>
+              <p class="drawer-lead">
+                Taskaty keeps your completion ledger local on macOS. Dashboard metrics read directly from your observed task &amp; progression records — no external telemetry or guessed work timers.
+              </p>
+              <button class="preview-return-btn" data-nav-jump="dashboard">
+                Return to Dashboard &rarr;
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- =====================================================
+             VIEW 4: SIMULATED PROFILE
+             ===================================================== -->
+        <div class="view-panel" id="viewProfile">
+          <div class="preview-shell">
+            <div class="dash-card preview-card">
+              <div class="card-kicker-row">
+                <span class="card-kicker">Profile</span>
+                <span class="card-meta-badge">Eso</span>
+              </div>
+              <p class="drawer-lead">
+                Active profile preferences: calm monochrome light language, zero gamified karma scores, and honest observational records only.
+              </p>
+              <button class="preview-return-btn" data-nav-jump="dashboard">
+                Return to Dashboard &rarr;
+              </button>
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </section>
+
+    <!-- RIGHT FRAMELESS SIDEBAR (Taskaty Signature Pearl & Filament Cove Light) -->
+    <aside class="sidebar" aria-label="Taskaty Main Menu">
+      <div class="sidebar-top">
+        <div class="brand-header">
+          <div class="brand-icon" aria-hidden="true">
+            <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="8" cy="8" r="6" opacity="0.32"/>
+              <path d="M5.4 8.2 7.2 10 10.8 6"/>
+            </svg>
+          </div>
+          <span class="brand-name">Taskaty</span>
+        </div>
+
+        <div class="sidebar-section-label">Main Menu</div>
+
+        <nav class="nav-list" id="sidebarNav">
+          <button class="nav-item" data-nav="tasks">
+            <span class="nav-item-top-hairline"></span>
+            <span class="nav-item-bottom-hairline"></span>
+            <span class="nav-left">
+              <span class="nav-icon-badge">
+                <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round">
+                  <path d="M8 3.2v9.6M3.2 8h9.6"/>
+                </svg>
+              </span>
+              <span>New task</span>
+            </span>
+            <span class="nav-shortcut">&#8984;N</span>
+          </button>
+
+          <button class="nav-item active" data-nav="dashboard" title="Click to replay Dashboard entrance animation">
+            <span class="nav-item-top-hairline"></span>
+            <span class="nav-item-bottom-hairline"></span>
+            <span class="nav-left">
+              <span class="nav-icon-badge">
+                <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round">
+                  <circle cx="8" cy="8" r="5.5" opacity="0.32"/>
+                  <path d="M8 2.5A5.5 5.5 0 1 1 3.1 10.6"/>
+                </svg>
+              </span>
+              <span>Dashboard</span>
+            </span>
+          </button>
+
+          <button class="nav-item" data-nav="connections">
+            <span class="nav-item-top-hairline"></span>
+            <span class="nav-item-bottom-hairline"></span>
+            <span class="nav-left">
+              <span class="nav-icon-badge">
+                <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round">
+                  <circle cx="4.5" cy="5" r="1.6"/>
+                  <circle cx="11.5" cy="5" r="1.6"/>
+                  <circle cx="8" cy="11.5" r="1.6"/>
+                  <path d="M5.8 6.2 7.2 9.9M10.2 6.2 8.8 9.9M6.1 5h3.8"/>
+                </svg>
+              </span>
+              <span>Connections</span>
+            </span>
+            <span class="nav-chevron">&#8250;</span>
+          </button>
+        </nav>
+      </div>
+
+      <div class="sidebar-bottom">
+        <button class="profile-btn" data-nav="profile">
+          <span class="profile-left">
+            <span class="profile-avatar">
+              <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round">
+                <circle cx="8" cy="5.6" r="2.4"/>
+                <path d="M3.4 13.2c.8-2.3 2.5-3.4 4.6-3.4s3.8 1.1 4.6 3.4"/>
+              </svg>
+            </span>
+            <span class="profile-meta">
+              <span class="profile-title">Profile</span>
+              <span class="profile-name">Eso</span>
+            </span>
+          </span>
+          <span class="nav-chevron">&#8250;</span>
+        </button>
+      </div>
+    </aside>
+  </main>
+
+  <!-- Floating Tooltip for Ring & Heatmap -->
+  <div class="floating-tooltip" id="floatingTooltip" role="tooltip">
+    <div class="tt-head" id="ttHead"></div>
+    <div class="tt-sub" id="ttSub"></div>
+  </div>
+
+  <!-- Design Research & Honesty Rationale Drawer -->
+  <div class="drawer-backdrop" id="drawerBackdrop"></div>
+  <aside class="research-drawer" id="researchDrawer" aria-label="Design Research and Honesty Rationale">
+    <div class="drawer-header">
+      <div>
+        <h2 class="drawer-title">Design Research &amp; Honesty Rationale</h2>
+        <p class="drawer-subtitle">Why every chart, number, and omission earned its place</p>
+      </div>
+      <button class="drawer-close" id="closeDrawerBtn" aria-label="Close drawer">&times;</button>
+    </div>
+
+    <div class="drawer-body">
+      <section class="drawer-section">
+        <span class="drawer-section-title">The Two Non-Negotiable Constraints</span>
+        <p class="drawer-lead">
+          Taskaty refuses two traps common in productivity analytics: <strong>extra user homework</strong> (no manual tags, priority weights, or time logs) and <strong>fabricated inference</strong> (never guessing when work happened from the moment a checkbox was tapped).
+        </p>
+      </section>
+
+      <section class="drawer-section">
+        <span class="drawer-section-title">Intentionally Excluded (Zero Guesswork)</span>
+        <div class="rationale-list">
+          <div class="rationale-item">
+            <div class="rationale-item-head">
+              <span>No &ldquo;Peak Productivity Hour&rdquo;</span>
+              <span class="rationale-tag">Excluded</span>
+            </div>
+            <p class="rationale-item-body">
+              Checking a task at 10:40 PM only proves when the user remembered to check it off — not when they did the work. Plotting completion timestamps creates false certainty.
+            </p>
+          </div>
+          <div class="rationale-item">
+            <div class="rationale-item-head">
+              <span>No Fake &ldquo;Hours Focused&rdquo; or &ldquo;Karma Score&rdquo;</span>
+              <span class="rationale-tag">Excluded</span>
+            </div>
+            <p class="rationale-item-body">
+              Following Todoist Karma critiques, gamified points reward splitting one real task into ten micro-tasks. Without a manual timer (Sunsama&rsquo;s friction cost), inventing hours is dishonest.
+            </p>
+          </div>
+          <div class="rationale-item">
+            <div class="rationale-item-head">
+              <span>No Red/Green Traffic-Light Guilt</span>
+              <span class="rationale-tag">Excluded</span>
+            </div>
+            <p class="rationale-item-body">
+              Inspired by Things, Oura/WHOOP dark cards, and monochrome GitHub heatmaps, pure white/charcoal light honors recovery and calm continuity without punitive red warnings or neon green.
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <section class="drawer-section">
+        <span class="drawer-section-title">Graph vs. Number Decision Framework (Tufte &amp; Few)</span>
+        <div class="rationale-list">
+          <div class="rationale-item">
+            <div class="rationale-item-head">
+              <span>Hero Circle Graph — Completion Ratio</span>
+              <span class="rationale-tag">Visual Graph</span>
+            </div>
+            <p class="rationale-item-body">
+              Part-to-whole proportion (Done vs. Not Completed) is grasped in under 1 second via Apple Fitness-style ring geometry. Smooth entrance animation makes opening Dashboard rewarding without confetti clutter.
+            </p>
+          </div>
+          <div class="rationale-item">
+            <div class="rationale-item-head">
+              <span>Monochrome Consistency Heatmap</span>
+              <span class="rationale-tag">Visual Matrix</span>
+            </div>
+            <p class="rationale-item-body">
+              A 52-week monochrome grid reveals long-term rhythm and makes recovery visible after a missed day — preventing the &ldquo;what-the-hell effect&rdquo; of fragile streak-only apps.
+            </p>
+          </div>
+          <div class="rationale-item">
+            <div class="rationale-item-head">
+              <span>Completed, Progressions &amp; 24h Rescues</span>
+              <span class="rationale-tag">Pure Numbers</span>
+            </div>
+            <p class="rationale-item-body">
+              Per Stephen Few&rsquo;s rule, scalar totals belong in crisp tabular typography rather than redundant mini-charts. &ldquo;24h Rescues&rdquo; reflects Taskaty&rsquo;s real <em>This Day vs 24h</em> behavior with 100% factual accuracy.
+            </p>
+          </div>
+          <div class="rationale-item">
+            <div class="rationale-item-head">
+              <span>Recurring Tasks Consistency</span>
+              <span class="rationale-tag">Compact List</span>
+            </div>
+            <p class="rationale-item-body">
+              Derived purely by matching normalized repeated task titles across days (e.g. &ldquo;Morning workout&rdquo;). Surfaces real personal routines with zero manual habit configuration.
+            </p>
+          </div>
+        </div>
+      </section>
+    </div>
+  </aside>
+
+<script>
+(function () {
+  "use strict";
+
+  /* =========================================================
+     DETERMINISTIC SEEDED PRNG FOR REALISTIC 52-WEEK HEATMAPS
+     ========================================================= */
+  function mulberry32(seed) {
+    let a = seed >>> 0;
+    return function () {
+      a |= 0;
+      a = (a + 0x6D2B79F5) | 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+
+  const MONTH_NAMES = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+  const TODAY = new Date(2026, 11, 24); // Thu, Dec 24, 2026 (matches Taskaty snapshot)
+
+  function formatDateLabel(date) {
+    return MONTH_NAMES[date.getMonth()] + " " + date.getDate();
+  }
+
+  function buildYearHistory(profileKey) {
+    const totalDays = 364; // 52 full weeks ending Dec 24, 2026
+    const days = [];
+    const rng = mulberry32(
+      profileKey === "steady" ? 42019 :
+      profileKey === "fresh" ? 11007 : 88317
+    );
+
+    for (let i = totalDays - 1; i >= 0; i--) {
+      const d = new Date(TODAY.getFullYear(), TODAY.getMonth(), TODAY.getDate() - i);
+      const daysAgo = i;
+      const dow = d.getDay(); // 0=Sun..6=Sat
+      const isWeekend = dow === 0 || dow === 6;
+
+      let planned = 0;
+      let done = 0;
+
+      if (profileKey === "fresh") {
+        // Brand new user: only last 5 days have observed tasks!
+        if (daysAgo <= 4) {
+          const freshPlan = [4, 3, 2, 3, 2]; // today -> 4 days ago
+          const freshDone = [3, 3, 2, 2, 1];
+          planned = freshPlan[daysAgo];
+          done = freshDone[daysAgo];
+        }
+      } else if (profileKey === "steady") {
+        if (daysAgo <= 6) {
+          // Matches Steady Week exact sum: 24 / 31
+          const wPlan = [4, 5, 5, 4, 5, 4, 4]; // Dec 24 .. Dec 18
+          const wDone = [3, 5, 4, 4, 3, 3, 2];
+          planned = wPlan[daysAgo];
+          done = wDone[daysAgo];
+        } else {
+          const skipChance = isWeekend ? 0.24 : 0.08;
+          if (rng() > skipChance) {
+            planned = isWeekend ? Math.floor(rng() * 3) + 2 : Math.floor(rng() * 4) + 3;
+            const rate = 0.48 + rng() * 0.56;
+            done = Math.min(planned, Math.round(planned * rate));
+            if (daysAgo <= 8 && done === 0) done = Math.max(1, planned - 1); // preserve 9-day streak
+          }
+        }
+      } else {
+        // Heavy Month power user
+        if (daysAgo <= 6) {
+          // Exact Heavy Week sum: 42 / 49
+          const hPlan = [7, 8, 7, 7, 8, 6, 6];
+          const hDone = [6, 8, 6, 7, 6, 5, 4];
+          planned = hPlan[daysAgo];
+          done = hDone[daysAgo];
+        } else {
+          const skipChance = isWeekend ? 0.12 : 0.03;
+          if (rng() > skipChance) {
+            planned = isWeekend ? Math.floor(rng() * 4) + 3 : Math.floor(rng() * 5) + 5;
+            const rate = 0.62 + rng() * 0.42;
+            done = Math.min(planned, Math.round(planned * rate));
+            if (daysAgo <= 18 && done === 0) done = planned; // sustain strong streak
+          }
+        }
+      }
+
+      const ratio = planned > 0 ? done / planned : 0;
+      let level = 0;
+      if (done > 0) {
+        if (ratio >= 1) level = 4;
+        else if (ratio >= 0.70) level = 3;
+        else if (ratio >= 0.40) level = 2;
+        else level = 1;
+      }
+
+      days.push({
+        date: d,
+        label: formatDateLabel(d),
+        daysAgo: daysAgo,
+        planned: planned,
+        done: done,
+        ratio: ratio,
+        level: level
+      });
+    }
+
+    return days;
+  }
+
+  /* =========================================================
+     HONEST DATA PROFILES (Zero guessed metrics!)
+     ========================================================= */
+  const PROFILES = {
+    steady: {
+      name: "Steady Week",
+      history: buildYearHistory("steady"),
+      streaks: { current: "9d", longest: "21d" },
+      periods: {
+        week: {
+          subtitle: "Dec 18 – Dec 24, 2026",
+          badge: "This Week · 7 days",
+          done: 24,
+          total: 31,
+          thisDayDone: 19,
+          mode24hDone: 5,
+          progressionsFinished: 2,
+          progressionSteps: 9,
+          rescues24h: 5,
+          activeDays: "6 / 7",
+          heatmapNote: "52-week archive · highlighting This Week",
+          habits: [
+            { title: "Morning workout", done: 6, seen: 7 },
+            { title: "Read 20 pages", done: 5, seen: 6 },
+            { title: "Inbox zero sweep", done: 4, seen: 5 },
+            { title: "Evening desk reset", done: 3, seen: 5 }
+          ]
+        },
+        month: {
+          subtitle: "December 2026",
+          badge: "This Month · 24 days",
+          done: 94,
+          total: 118,
+          thisDayDone: 76,
+          mode24hDone: 18,
+          progressionsFinished: 6,
+          progressionSteps: 28,
+          rescues24h: 14,
+          activeDays: "21 / 24",
+          heatmapNote: "52-week archive · highlighting December",
+          habits: [
+            { title: "Morning workout", done: 19, seen: 24 },
+            { title: "Read 20 pages", done: 17, seen: 22 },
+            { title: "Inbox zero sweep", done: 15, seen: 20 },
+            { title: "Evening desk reset", done: 12, seen: 18 }
+          ]
+        },
+        year: {
+          subtitle: "Jan 1 – Dec 24, 2026",
+          badge: "This Year · 52 weeks",
+          done: 1142,
+          total: 1410,
+          thisDayDone: 928,
+          mode24hDone: 214,
+          progressionsFinished: 54,
+          progressionSteps: 241,
+          rescues24h: 162,
+          activeDays: "286 / 358",
+          heatmapNote: "Full 52-week archive · all observed days",
+          habits: [
+            { title: "Morning workout", done: 218, seen: 274 },
+            { title: "Read 20 pages", done: 189, seen: 248 },
+            { title: "Inbox zero sweep", done: 164, seen: 220 },
+            { title: "Evening desk reset", done: 128, seen: 196 }
+          ]
+        }
+      }
+    },
+
+    fresh: {
+      name: "Fresh First Week",
+      history: buildYearHistory("fresh"),
+      streaks: { current: "5d", longest: "5d" },
+      periods: {
+        week: {
+          subtitle: "Dec 20 – Dec 24, 2026",
+          badge: "First Week · 5 days",
+          done: 11,
+          total: 14,
+          thisDayDone: 9,
+          mode24hDone: 2,
+          progressionsFinished: 1,
+          progressionSteps: 4,
+          rescues24h: 2,
+          activeDays: "5 / 5",
+          heatmapNote: "Day 5 in Taskaty · history fills each day",
+          habits: [
+            { title: "Morning workout", done: 3, seen: 4 }
+          ],
+          habitNote: "Recurring tasks appear automatically once a matching task title is logged on 3+ days — no habit setup needed."
+        },
+        month: {
+          subtitle: "December 2026 (5 active days)",
+          badge: "This Month · 5 days",
+          done: 11,
+          total: 14,
+          thisDayDone: 9,
+          mode24hDone: 2,
+          progressionsFinished: 1,
+          progressionSteps: 4,
+          rescues24h: 2,
+          activeDays: "5 / 5",
+          heatmapNote: "Day 5 in Taskaty · highlighting December",
+          habits: [
+            { title: "Morning workout", done: 3, seen: 4 }
+          ],
+          habitNote: "Your first week stays calm and sparse — zero empty-chart clutter or fake baseline estimates."
+        },
+        year: {
+          subtitle: "Started Dec 20, 2026",
+          badge: "This Year · 5 days",
+          done: 11,
+          total: 14,
+          thisDayDone: 9,
+          mode24hDone: 2,
+          progressionsFinished: 1,
+          progressionSteps: 4,
+          rescues24h: 2,
+          activeDays: "5 / 5",
+          heatmapNote: "52-week canvas · 5 days recorded",
+          habits: [
+            { title: "Morning workout", done: 3, seen: 4 }
+          ],
+          habitNote: "As your year unfolds, repeated task titles surface here automatically with honest completion ratios."
+        }
+      }
+    },
+
+    heavy: {
+      name: "Heavy Month",
+      history: buildYearHistory("heavy"),
+      streaks: { current: "19d", longest: "34d" },
+      periods: {
+        week: {
+          subtitle: "Dec 18 – Dec 24, 2026",
+          badge: "This Week · 7 days",
+          done: 42,
+          total: 49,
+          thisDayDone: 33,
+          mode24hDone: 9,
+          progressionsFinished: 4,
+          progressionSteps: 19,
+          rescues24h: 8,
+          activeDays: "7 / 7",
+          heatmapNote: "52-week archive · highlighting This Week",
+          habits: [
+            { title: "Ship daily build note", done: 7, seen: 7 },
+            { title: "Morning strength session", done: 6, seen: 7 },
+            { title: "Review open PRs", done: 5, seen: 6 },
+            { title: "Clear client follow-ups", done: 5, seen: 6 }
+          ]
+        },
+        month: {
+          subtitle: "December 2026",
+          badge: "This Month · 24 days",
+          done: 168,
+          total: 194,
+          thisDayDone: 132,
+          mode24hDone: 36,
+          progressionsFinished: 12,
+          progressionSteps: 58,
+          rescues24h: 27,
+          activeDays: "23 / 24",
+          heatmapNote: "52-week archive · highlighting December",
+          habits: [
+            { title: "Ship daily build note", done: 22, seen: 24 },
+            { title: "Morning strength session", done: 20, seen: 24 },
+            { title: "Review open PRs", done: 18, seen: 21 },
+            { title: "Clear client follow-ups", done: 16, seen: 20 }
+          ]
+        },
+        year: {
+          subtitle: "Jan 1 – Dec 24, 2026",
+          badge: "This Year · 52 weeks",
+          done: 2140,
+          total: 2465,
+          thisDayDone: 1690,
+          mode24hDone: 450,
+          progressionsFinished: 98,
+          progressionSteps: 462,
+          rescues24h: 294,
+          activeDays: "331 / 358",
+          heatmapNote: "Full 52-week archive · all observed days",
+          habits: [
+            { title: "Ship daily build note", done: 289, seen: 320 },
+            { title: "Morning strength session", done: 254, seen: 302 },
+            { title: "Review open PRs", done: 238, seen: 275 },
+            { title: "Clear client follow-ups", done: 204, seen: 260 }
+          ]
+        }
+      }
+    }
+  };
+
+  /* =========================================================
+     STATE & DOM REFERENCES
+     ========================================================= */
+  let currentTheme = "obsidian";
+  let currentProfile = "steady";
+  let currentPeriod = "week";
+  let currentView = "dashboard";
+  let ringAnimFrame = null;
+
+  const RING_RADIUS = 86;
+  const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
+
+  const el = {
+    html: document.documentElement,
+    mainPageTitle: document.getElementById("mainPageTitle"),
+    mainPageSubtitle: document.getElementById("mainPageSubtitle"),
+    periodControls: document.getElementById("periodControls"),
+    ringWindowLabel: document.getElementById("ringWindowLabel"),
+    ringTrackArc: document.getElementById("ringTrackArc"),
+    ringProgressGlow: document.getElementById("ringProgressGlow"),
+    ringProgressArc: document.getElementById("ringProgressArc"),
+    ringLeadingTip: document.getElementById("ringLeadingTip"),
+    ringPctText: document.getElementById("ringPctText"),
+    ringFractionText: document.getElementById("ringFractionText"),
+    ringCaptionText: document.getElementById("ringCaptionText"),
+    legendDone: document.getElementById("legendDone"),
+    legendRemaining: document.getElementById("legendRemaining"),
+    legendDoneVal: document.getElementById("legendDoneVal"),
+    legendRemainingVal: document.getElementById("legendRemainingVal"),
+    modeBreakdownLeft: document.getElementById("modeBreakdownLeft"),
+    modeBreakdownRight: document.getElementById("modeBreakdownRight"),
+    recTotalDone: document.getElementById("recTotalDone"),
+    recTotalSub: document.getElementById("recTotalSub"),
+    recProgFinished: document.getElementById("recProgFinished"),
+    recProgSub: document.getElementById("recProgSub"),
+    recRescues: document.getElementById("recRescues"),
+    recRescuesSub: document.getElementById("recRescuesSub"),
+    habitsList: document.getElementById("habitsList"),
+    heatmapWindowNote: document.getElementById("heatmapWindowNote"),
+    streakCurrent: document.getElementById("streakCurrent"),
+    streakLongest: document.getElementById("streakLongest"),
+    streakActive: document.getElementById("streakActive"),
+    heatmapMonths: document.getElementById("heatmapMonths"),
+    heatmapGrid: document.getElementById("heatmapGrid"),
+    tooltip: document.getElementById("floatingTooltip"),
+    ttHead: document.getElementById("ttHead"),
+    ttSub: document.getElementById("ttSub"),
+    drawerBackdrop: document.getElementById("drawerBackdrop"),
+    researchDrawer: document.getElementById("researchDrawer"),
+    heroRingCard: document.getElementById("heroRingCard"),
+    recordsStrip: document.getElementById("recordsStrip"),
+    habitsCard: document.getElementById("habitsCard"),
+    heatmapCard: document.getElementById("heatmapCard")
+  };
+
+  /* Initialize SVG dasharrays */
+  el.ringProgressArc.style.strokeDasharray = String(RING_CIRCUMFERENCE);
+  el.ringProgressGlow.style.strokeDasharray = String(RING_CIRCUMFERENCE);
+  el.ringProgressArc.style.strokeDashoffset = String(RING_CIRCUMFERENCE);
+  el.ringProgressGlow.style.strokeDashoffset = String(RING_CIRCUMFERENCE);
+
+  /* =========================================================
+     TOOLTIP HELPERS
+     ========================================================= */
+  function showTooltip(x, y, head, sub) {
+    el.ttHead.textContent = head;
+    el.ttSub.textContent = sub;
+    const clampedX = Math.max(100, Math.min(window.innerWidth - 100, x));
+    const clampedY = Math.max(54, y);
+    el.tooltip.style.left = clampedX + "px";
+    el.tooltip.style.top = clampedY + "px";
+    el.tooltip.classList.add("visible");
+  }
+
+  function hideTooltip() {
+    el.tooltip.classList.remove("visible");
+  }
+
+  /* =========================================================
+     HERO CIRCLE GRAPH SMOOTH ENTRANCE ANIMATION (0% -> TARGET)
+     ========================================================= */
+  function easeOutQuart(t) {
+    return 1 - Math.pow(1 - t, 4);
+  }
+
+  function animateCircleGraph(done, total, durationMs) {
+    if (ringAnimFrame) {
+      cancelAnimationFrame(ringAnimFrame);
+      ringAnimFrame = null;
+    }
+
+    const targetRatio = total > 0 ? Math.min(1, done / total) : 0;
+    const targetPct = Math.round(targetRatio * 100);
+    const startTime = performance.now();
+
+    function frame(now) {
+      const elapsed = now - startTime;
+      const progress = Math.min(1, elapsed / durationMs);
+      const eased = easeOutQuart(progress);
+
+      const curRatio = targetRatio * eased;
+      const dashOffset = RING_CIRCUMFERENCE * (1 - curRatio);
+
+      el.ringProgressArc.style.strokeDashoffset = dashOffset.toFixed(2);
+      el.ringProgressGlow.style.strokeDashoffset = dashOffset.toFixed(2);
+
+      // Update glowing leading-edge pearl position along circle (note SVG is rotated -90deg)
+      if (curRatio > 0.015) {
+        const angleRad = curRatio * Math.PI * 2;
+        const tipX = 112 + RING_RADIUS * Math.cos(angleRad);
+        const tipY = 112 + RING_RADIUS * Math.sin(angleRad);
+        el.ringLeadingTip.setAttribute("cx", tipX.toFixed(2));
+        el.ringLeadingTip.setAttribute("cy", tipY.toFixed(2));
+        el.ringLeadingTip.setAttribute("opacity", Math.min(1, curRatio * 10).toFixed(2));
+      } else {
+        el.ringLeadingTip.setAttribute("opacity", "0");
+      }
+
+      // Synchronized tabular counter
+      const curPct = Math.round(targetPct * eased);
+      const curDone = Math.round(done * eased);
+      el.ringPctText.textContent = curPct + "%";
+      el.ringFractionText.textContent = curDone + " / " + total + " tasks";
+
+      if (progress < 1) {
+        ringAnimFrame = requestAnimationFrame(frame);
+      } else {
+        el.ringPctText.textContent = targetPct + "%";
+        el.ringFractionText.textContent = done + " / " + total + " tasks";
+        ringAnimFrame = null;
+      }
+    }
+
+    // Reset immediately to 0% before first animation frame so entrance is unmistakably visible
+    el.ringProgressArc.style.strokeDashoffset = String(RING_CIRCUMFERENCE);
+    el.ringProgressGlow.style.strokeDashoffset = String(RING_CIRCUMFERENCE);
+    el.ringLeadingTip.setAttribute("opacity", "0");
+    el.ringPctText.textContent = "0%";
+    el.ringFractionText.textContent = "0 / " + total + " tasks";
+
+    ringAnimFrame = requestAnimationFrame(frame);
+  }
+
+  /* =========================================================
+     RENDER RECURRING TASKS LIST
+     ========================================================= */
+  function renderHabits(periodData) {
+    el.habitsList.innerHTML = "";
+
+    periodData.habits.forEach(function (item) {
+      const pct = item.seen > 0 ? Math.round((item.done / item.seen) * 100) : 0;
+      const row = document.createElement("div");
+      row.className = "habit-row";
+      row.innerHTML =
+        '<div class="habit-top">' +
+          '<span class="habit-title"></span>' +
+          '<span class="habit-ratio"><strong>' + item.done + '</strong> / ' + item.seen + ' days</span>' +
+        '</div>' +
+        '<div class="habit-bar-track">' +
+          '<div class="habit-bar-fill" data-target-pct="' + pct + '"></div>' +
+        '</div>';
+      row.querySelector(".habit-title").textContent = item.title;
+      el.habitsList.appendChild(row);
+    });
+
+    if (periodData.habitNote) {
+      const note = document.createElement("div");
+      note.className = "habit-empty-note";
+      note.textContent = periodData.habitNote;
+      el.habitsList.appendChild(note);
+    }
+
+    // Trigger smooth bar fills on next frame
+    requestAnimationFrame(function () {
+      const fills = el.habitsList.querySelectorAll(".habit-bar-fill");
+      fills.forEach(function (bar) {
+        bar.style.width = bar.getAttribute("data-target-pct") + "%";
+      });
+    });
+  }
+
+  /* =========================================================
+     RENDER MONOCHROME GITHUB-STYLE HEATMAP
+     ========================================================= */
+  function renderHeatmap(profileObj) {
+    const history = profileObj.history; // 364 days = 52 columns x 7 rows
+    const weekCount = 52;
+    const highlightDays =
+      currentPeriod === "week" ? 7 :
+      currentPeriod === "month" ? 24 : 364;
+
+    // Month labels positioned cleanly over week columns without edge collisions
+    el.heatmapMonths.innerHTML = "";
+    el.heatmapMonths.style.gridTemplateColumns = "repeat(" + weekCount + ", minmax(0, 1fr))";
+    let lastMonth = -1;
+    let lastLabeledCol = -4;
+    for (let w = 0; w < weekCount; w++) {
+      const cell = document.createElement("span");
+      const dayItem = history[w * 7];
+      if (dayItem) {
+        const m = dayItem.date.getMonth();
+        const nextWeekItem = history[(w + 1) * 7];
+        const transitionsImmediately = w === 0 && nextWeekItem && nextWeekItem.date.getMonth() !== m;
+        if (m !== lastMonth && !transitionsImmediately && (w - lastLabeledCol >= 3) && w < weekCount - 1) {
+          cell.textContent = MONTH_NAMES[m];
+          lastMonth = m;
+          lastLabeledCol = w;
+        }
+      }
+      el.heatmapMonths.appendChild(cell);
+    }
+
+    // 52x7 Grid Cells
+    el.heatmapGrid.innerHTML = "";
+    el.heatmapGrid.style.gridTemplateColumns = "repeat(" + weekCount + ", minmax(0, 1fr))";
+
+    history.forEach(function (day) {
+      const cell = document.createElement("div");
+      cell.className = "hm-cell lvl-" + day.level;
+      if (day.daysAgo >= highlightDays) {
+        cell.classList.add("is-outside-period");
+      }
+      if (day.daysAgo === 0) {
+        cell.classList.add("is-today");
+      }
+
+      cell.addEventListener("mouseenter", function (evt) {
+        const rect = cell.getBoundingClientRect();
+        const cx = rect.left + rect.width / 2;
+        const cy = rect.top;
+        const head = day.label + ", 2026" + (day.daysAgo === 0 ? " (Today)" : "");
+        const sub = day.planned > 0
+          ? day.done + " of " + day.planned + " completed · " + Math.round(day.ratio * 100) + "%"
+          : "No tasks scheduled";
+        showTooltip(cx, cy, head, sub);
+      });
+
+      cell.addEventListener("mouseleave", hideTooltip);
+      el.heatmapGrid.appendChild(cell);
+    });
+  }
+
+  /* =========================================================
+     MASTER DASHBOARD RENDER + ENTRANCE REPLAY
+     ========================================================= */
+  function replayStaggerAnimation() {
+    const cards = [el.heroRingCard, el.recordsStrip, el.habitsCard, el.heatmapCard];
+    cards.forEach(function (card, idx) {
+      card.classList.remove("animate-enter");
+      card.style.animationDelay = (idx * 45) + "ms";
+      void card.offsetWidth; // trigger reflow
+      card.classList.add("animate-enter");
+    });
+  }
+
+  function renderDashboard(withEntranceStagger) {
+    const profileObj = PROFILES[currentProfile];
+    const pData = profileObj.periods[currentPeriod];
+    const remaining = Math.max(0, pData.total - pData.done);
+
+    if (currentView === "dashboard") {
+      el.mainPageTitle.textContent = "Dashboard";
+      el.mainPageSubtitle.textContent = pData.subtitle;
+    }
+
+    el.ringWindowLabel.textContent = pData.badge;
+    el.legendDoneVal.textContent = String(pData.done);
+    el.legendRemainingVal.textContent = String(remaining);
+    el.modeBreakdownLeft.textContent =
+      pData.thisDayDone + " via This Day · " + pData.mode24hDone + " via 24h";
+    el.modeBreakdownRight.textContent = "Observed counts only";
+
+    // Clean Numeric Records Strip
+    el.recTotalDone.textContent = String(pData.done);
+    el.recTotalSub.textContent = "of " + pData.total + " planned";
+    el.recProgFinished.textContent = String(pData.progressionsFinished);
+    el.recProgSub.textContent = pData.progressionSteps + " steps checked";
+    el.recRescues.textContent = String(pData.rescues24h);
+    el.recRescuesSub.textContent = "saved past 12am";
+
+    // Heatmap & Streaks
+    el.heatmapWindowNote.textContent = pData.heatmapNote;
+    el.streakCurrent.textContent = profileObj.streaks.current;
+    el.streakLongest.textContent = profileObj.streaks.longest;
+    el.streakActive.textContent = pData.activeDays;
+
+    renderHabits(pData);
+    renderHeatmap(profileObj);
+
+    if (withEntranceStagger) {
+      replayStaggerAnimation();
+    }
+    animateCircleGraph(pData.done, pData.total, 820);
+  }
+
+  /* =========================================================
+     INTERACTIVE HOVER TOOLTIPS ON CIRCLE GRAPH SEGMENTS & LEGEND
+     ========================================================= */
+  function highlightSegment(seg, evt) {
+    const pData = PROFILES[currentProfile].periods[currentPeriod];
+    const remaining = Math.max(0, pData.total - pData.done);
+    const donePct = pData.total > 0 ? Math.round((pData.done / pData.total) * 100) : 0;
+    const remPct = Math.max(0, 100 - donePct);
+
+    el.ringProgressArc.classList.toggle("is-hovered", seg === "done");
+    el.legendDone.classList.toggle("is-hovered", seg === "done");
+    el.ringTrackArc.classList.toggle("is-hovered", seg === "remaining");
+    el.legendRemaining.classList.toggle("is-hovered", seg === "remaining");
+
+    if (evt) {
+      if (seg === "done") {
+        showTooltip(
+          evt.clientX,
+          evt.clientY,
+          "Tasks Completed · " + pData.done + " (" + donePct + "%)",
+          pData.thisDayDone + " via This Day · " + pData.mode24hDone + " via 24h"
+        );
+      } else {
+        showTooltip(
+          evt.clientX,
+          evt.clientY,
+          "Not Completed · " + remaining + " (" + remPct + "%)",
+          "Out of " + pData.total + " tasks in " + pData.badge.split(" · ")[0]
+        );
+      }
+    }
+  }
+
+  function clearSegmentHover() {
+    el.ringProgressArc.classList.remove("is-hovered");
+    el.legendDone.classList.remove("is-hovered");
+    el.ringTrackArc.classList.remove("is-hovered");
+    el.legendRemaining.classList.remove("is-hovered");
+    hideTooltip();
+  }
+
+  el.ringProgressArc.addEventListener("mousemove", function (e) { highlightSegment("done", e); });
+  el.ringProgressArc.addEventListener("mouseleave", clearSegmentHover);
+  el.ringTrackArc.addEventListener("mousemove", function (e) { highlightSegment("remaining", e); });
+  el.ringTrackArc.addEventListener("mouseleave", clearSegmentHover);
+
+  el.legendDone.addEventListener("mouseenter", function (e) { highlightSegment("done", e); });
+  el.legendDone.addEventListener("mousemove", function (e) { highlightSegment("done", e); });
+  el.legendDone.addEventListener("mouseleave", clearSegmentHover);
+
+  el.legendRemaining.addEventListener("mouseenter", function (e) { highlightSegment("remaining", e); });
+  el.legendRemaining.addEventListener("mousemove", function (e) { highlightSegment("remaining", e); });
+  el.legendRemaining.addEventListener("mouseleave", clearSegmentHover);
+
+  /* =========================================================
+     NAVIGATION & STUDIO CONTROLS
+     ========================================================= */
+  function switchView(viewName) {
+    currentView = viewName;
+
+    // Update sidebar active state
+    document.querySelectorAll("#sidebarNav .nav-item").forEach(function (btn) {
+      btn.classList.toggle("active", btn.getAttribute("data-nav") === viewName);
+    });
+
+    // Show active panel
+    document.getElementById("viewDashboard").classList.toggle("active", viewName === "dashboard");
+    document.getElementById("viewTasks").classList.toggle("active", viewName === "tasks");
+    document.getElementById("viewConnections").classList.toggle("active", viewName === "connections");
+    document.getElementById("viewProfile").classList.toggle("active", viewName === "profile");
+
+    // Period switcher only belongs on Dashboard
+    el.periodControls.style.visibility = viewName === "dashboard" ? "visible" : "hidden";
+
+    if (viewName === "dashboard") {
+      renderDashboard(true);
+    } else if (viewName === "tasks") {
+      el.mainPageTitle.textContent = "Tasks for Today";
+      el.mainPageSubtitle.textContent = "Thu, Dec 24";
+    } else if (viewName === "connections") {
+      el.mainPageTitle.textContent = "Connections";
+      el.mainPageSubtitle.textContent = "Local-first architecture";
+    } else if (viewName === "profile") {
+      el.mainPageTitle.textContent = "Profile";
+      el.mainPageSubtitle.textContent = "Eso";
+    }
+  }
+
+  document.querySelectorAll("[data-nav]").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      const target = btn.getAttribute("data-nav");
+      switchView(target);
+    });
+  });
+
+  document.querySelectorAll("[data-nav-jump]").forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      switchView(btn.getAttribute("data-nav-jump"));
+    });
+  });
+
+  // Period Switcher (Week / Month / Year)
+  el.periodControls.addEventListener("click", function (evt) {
+    const btn = evt.target.closest("[data-period]");
+    if (!btn) return;
+    currentPeriod = btn.getAttribute("data-period");
+    el.periodControls.querySelectorAll(".period-tab").forEach(function (t) {
+      const active = t === btn;
+      t.classList.toggle("active", active);
+      t.setAttribute("aria-selected", active ? "true" : "false");
+    });
+    renderDashboard(false);
+  });
+
+  // Theme Switcher
+  document.getElementById("themeControls").addEventListener("click", function (evt) {
+    const btn = evt.target.closest("[data-theme-set]");
+    if (!btn) return;
+    currentTheme = btn.getAttribute("data-theme-set");
+    el.html.setAttribute("data-theme", currentTheme);
+    document.querySelectorAll("#themeControls .seg-btn").forEach(function (b) {
+      b.classList.toggle("active", b === btn);
+    });
+  });
+
+  // Profile Switcher
+  document.getElementById("profileControls").addEventListener("click", function (evt) {
+    const btn = evt.target.closest("[data-profile-set]");
+    if (!btn) return;
+    currentProfile = btn.getAttribute("data-profile-set");
+    document.querySelectorAll("#profileControls .seg-btn").forEach(function (b) {
+      b.classList.toggle("active", b === btn);
+    });
+    if (currentView !== "dashboard") {
+      switchView("dashboard");
+    } else {
+      renderDashboard(true);
+    }
+  });
+
+  // Replay Entrance Button
+  document.getElementById("replayEntranceBtn").addEventListener("click", function () {
+    if (currentView !== "dashboard") {
+      switchView("dashboard");
+    } else {
+      renderDashboard(true);
+    }
+  });
+
+  // Design Research Drawer Controls
+  function setDrawerOpen(open) {
+    el.drawerBackdrop.classList.toggle("open", open);
+    el.researchDrawer.classList.toggle("open", open);
+  }
+
+  document.getElementById("openDrawerBtn").addEventListener("click", function () {
+    setDrawerOpen(true);
+  });
+  document.getElementById("closeDrawerBtn").addEventListener("click", function () {
+    setDrawerOpen(false);
+  });
+  el.drawerBackdrop.addEventListener("click", function () {
+    setDrawerOpen(false);
+  });
+  document.addEventListener("keydown", function (e) {
+    if (e.key === "Escape") setDrawerOpen(false);
+  });
+
+  // Initial Entrance on Load
+  renderDashboard(true);
+})();
+</script>
+</body>
+</html>

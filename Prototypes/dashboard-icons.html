@@ -1,0 +1,1081 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark" data-accent="white" data-state="active">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Taskaty — Dashboard Main Menu Icon Prototype (5 Bespoke Concepts)</title>
+  <style>
+    :root {
+      --canvas: #0E0E10;
+      --sidebar: #121215;
+      --panel: #141417;
+      --card: #18181C;
+      --card-elevated: #1E1E23;
+      --interactive: #202025;
+      --interactive-hover: #28282F;
+      --keycap: #25252B;
+      --hairline: rgba(255, 255, 255, 0.07);
+      --hairline-strong: rgba(255, 255, 255, 0.13);
+      --spec-top: rgba(255, 255, 255, 0.22);
+      --spec-bottom: rgba(255, 255, 255, 0.13);
+      --text-primary: #F5F5F7;
+      --text-secondary: #8E8E93;
+      --text-tertiary: #636366;
+      --text-muted: #48484D;
+
+      --tile-top: #17171C;
+      --tile-bottom: #131317;
+      --tile-rest-top: #121216;
+      --tile-rest-bottom: #15151A;
+
+      --light-core: #FFFFFF;
+      --light-bloom: rgba(240, 245, 255, 1);
+      --light-bloom-soft: rgba(240, 245, 255, 0.24);
+      --light-bloom-mid: rgba(240, 245, 255, 0.10);
+      --light-bloom-faint: rgba(240, 245, 255, 0.03);
+      --light-rim-top: rgba(255, 255, 255, 0.42);
+      --light-rim-bottom: rgba(255, 255, 255, 0.24);
+      --light-shadow: rgba(240, 245, 255, 0.26);
+
+      --badge-winner-bg: rgba(255, 255, 255, 0.10);
+      --badge-winner-border: rgba(255, 255, 255, 0.24);
+      --badge-winner-text: #F5F5F7;
+    }
+
+    html[data-theme="dark"][data-accent="iceBlue"] {
+      --light-core: #DDF1FF;
+      --light-bloom: rgba(107, 191, 255, 1);
+      --light-bloom-soft: rgba(107, 191, 255, 0.28);
+      --light-bloom-mid: rgba(107, 191, 255, 0.12);
+      --light-bloom-faint: rgba(107, 191, 255, 0.035);
+      --light-rim-top: rgba(221, 241, 255, 0.50);
+      --light-rim-bottom: rgba(107, 191, 255, 0.30);
+      --light-shadow: rgba(107, 191, 255, 0.30);
+      --badge-winner-bg: rgba(107, 191, 255, 0.14);
+      --badge-winner-border: rgba(134, 206, 255, 0.32);
+      --badge-winner-text: #DDF1FF;
+    }
+
+    html[data-theme="light"] {
+      --canvas: #F7F5F0;
+      --sidebar: #F1EEE8;
+      --panel: #F9F7F2;
+      --card: #FDFBF7;
+      --card-elevated: #FFFFFF;
+      --interactive: #EEEAE2;
+      --interactive-hover: #E6E1D7;
+      --keycap: #E9E4DB;
+      --hairline: rgba(0, 0, 0, 0.075);
+      --hairline-strong: rgba(0, 0, 0, 0.13);
+      --spec-top: rgba(255, 255, 255, 0.90);
+      --spec-bottom: rgba(0, 0, 0, 0.08);
+      --text-primary: #1C1A18;
+      --text-secondary: #6F6961;
+      --text-tertiary: #8C857D;
+      --text-muted: #B5AEA5;
+
+      --tile-top: #FDFBF7;
+      --tile-bottom: #F3EFE6;
+      --tile-rest-top: #F5F1E9;
+      --tile-rest-bottom: #ECE6DB;
+
+      --light-core: #1C1A18;
+      --light-bloom: rgba(28, 26, 24, 1);
+      --light-bloom-soft: rgba(28, 26, 24, 0.09);
+      --light-bloom-mid: rgba(28, 26, 24, 0.04);
+      --light-bloom-faint: rgba(28, 26, 24, 0.012);
+      --light-rim-top: rgba(28, 26, 24, 0.24);
+      --light-rim-bottom: rgba(28, 26, 24, 0.16);
+      --light-shadow: rgba(28, 26, 24, 0.12);
+
+      --badge-winner-bg: rgba(28, 26, 24, 0.08);
+      --badge-winner-border: rgba(28, 26, 24, 0.18);
+      --badge-winner-text: #1C1A18;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", system-ui, sans-serif;
+      background: var(--canvas);
+      color: var(--text-primary);
+      min-height: 100vh;
+      padding: 28px 32px 48px;
+      transition: background 0.22s ease, color 0.22s ease;
+    }
+
+    .page {
+      max-width: 1220px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 24px;
+    }
+
+    /* Top Control Header */
+    .topbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      padding-bottom: 18px;
+      border-bottom: 1px solid var(--hairline);
+    }
+
+    .title-block {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .brand-mark {
+      width: 34px;
+      height: 34px;
+      border-radius: 9px;
+      background: linear-gradient(180deg, #121216 0%, #09090B 100%);
+      border: 1px solid rgba(255, 255, 255, 0.20);
+      position: relative;
+      display: grid;
+      place-items: center;
+      overflow: hidden;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
+      flex-shrink: 0;
+    }
+
+    .brand-mark::before {
+      content: "";
+      position: absolute;
+      width: 24px;
+      height: 24px;
+      top: -4px;
+      right: -3px;
+      background: radial-gradient(circle, rgba(255,255,255,0.92) 0%, rgba(230,236,245,0.34) 42%, transparent 74%);
+      filter: blur(1.5px);
+    }
+
+    .brand-disc {
+      width: 19px;
+      height: 19px;
+      border-radius: 50%;
+      background: linear-gradient(225deg, #27272E 0%, #151519 100%);
+      border: 0.75px solid rgba(255, 255, 255, 0.35);
+      display: grid;
+      place-items: center;
+      position: relative;
+      z-index: 1;
+      box-shadow: -1px 2px 4px rgba(0, 0, 0, 0.75);
+    }
+
+    .title-text h1 {
+      font-size: 18px;
+      font-weight: 600;
+      letter-spacing: -0.02em;
+      line-height: 1.2;
+    }
+
+    .title-text p {
+      font-size: 12.5px;
+      color: var(--text-secondary);
+      margin-top: 2px;
+    }
+
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .segmented {
+      display: inline-flex;
+      padding: 3px;
+      border-radius: 10px;
+      background: var(--panel);
+      border: 1px solid var(--hairline);
+      gap: 2px;
+    }
+
+    .seg-btn {
+      border: none;
+      background: transparent;
+      color: var(--text-secondary);
+      font-size: 12px;
+      font-weight: 500;
+      padding: 6px 11px;
+      border-radius: 7px;
+      cursor: pointer;
+      transition: all 0.16s ease;
+    }
+
+    .seg-btn:hover {
+      color: var(--text-primary);
+    }
+
+    .seg-btn.active {
+      background: var(--interactive);
+      color: var(--text-primary);
+      box-shadow: inset 0 1px 0 var(--spec-top), 0 1px 2px rgba(0, 0, 0, 0.18);
+    }
+
+    /* Main Split Layout: Live Taskaty Sidebar Context + 5-Icon Gallery */
+    .workspace-grid {
+      display: grid;
+      grid-template-columns: 310px 1fr;
+      gap: 24px;
+      align-items: start;
+    }
+
+    @media (max-width: 920px) {
+      .workspace-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    /* Simulated Real Taskaty Right Sidebar */
+    .sidebar-stage {
+      background: var(--sidebar);
+      border: 1px solid var(--hairline);
+      border-radius: 18px;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      box-shadow: 0 18px 40px rgba(0, 0, 0, 0.24);
+    }
+
+    .sidebar-header {
+      height: 58px;
+      padding: 0 18px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      border-bottom: 1px solid var(--hairline);
+    }
+
+    .sidebar-brand-name {
+      font-size: 14.5px;
+      font-weight: 600;
+      letter-spacing: -0.01em;
+    }
+
+    .sidebar-tag {
+      margin-left: auto;
+      font-size: 10px;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--text-tertiary);
+      padding: 3px 7px;
+      border-radius: 6px;
+      background: var(--interactive);
+      border: 1px solid var(--hairline);
+    }
+
+    .sidebar-section {
+      padding: 16px 0 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .micro-label {
+      font-size: 10.5px;
+      font-weight: 600;
+      letter-spacing: 0.09em;
+      text-transform: uppercase;
+      color: var(--text-tertiary);
+      padding: 0 18px 6px;
+    }
+
+    /* Taskaty Frameless Nav Row with Outward-Fading White Light */
+    .nav-row {
+      position: relative;
+      height: 44px;
+      padding: 0 18px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      cursor: pointer;
+      user-select: none;
+      transition: color 0.15s ease;
+    }
+
+    .nav-row .nav-label {
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--text-secondary);
+      transition: color 0.15s ease;
+      position: relative;
+      z-index: 2;
+    }
+
+    .nav-row.is-lit .nav-label,
+    .nav-row:hover .nav-label {
+      color: var(--text-primary);
+    }
+
+    .nav-row .keycap {
+      margin-left: auto;
+      font-size: 10.5px;
+      font-weight: 500;
+      color: var(--text-secondary);
+      background: var(--keycap);
+      border: 1px solid var(--hairline-strong);
+      border-radius: 5px;
+      padding: 2px 6px;
+      position: relative;
+      z-index: 2;
+    }
+
+    .nav-row .chevron {
+      margin-left: auto;
+      color: var(--text-muted);
+      position: relative;
+      z-index: 2;
+    }
+
+    .nav-row.is-lit .chevron,
+    .nav-row:hover .chevron {
+      color: var(--text-secondary);
+    }
+
+    /* Frameless cove light wash (active / hovered) */
+    .nav-row::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.18s ease;
+      background:
+        radial-gradient(155px 38px at 98% 50%, var(--light-bloom-soft) 0%, var(--light-bloom-mid) 36%, transparent 82%),
+        radial-gradient(64px 28px at 14% 50%, var(--light-bloom-mid) 0%, transparent 100%);
+    }
+
+    .nav-row::after {
+      content: "";
+      position: absolute;
+      left: 10px;
+      right: 6px;
+      bottom: 0;
+      height: 1px;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.18s ease;
+      background: linear-gradient(90deg, transparent 0%, var(--light-core) 54%, var(--light-core) 92%, transparent 100%);
+    }
+
+    .nav-row.is-active::before {
+      opacity: 1;
+    }
+
+    .nav-row.is-active::after {
+      opacity: 0.42;
+    }
+
+    .nav-row.is-hovered::before {
+      opacity: 0.78;
+      background: radial-gradient(140px 36px at 26% 62%, var(--light-bloom-mid) 0%, transparent 85%);
+    }
+
+    .nav-row.is-hovered::after {
+      opacity: 0.56;
+      background: linear-gradient(90deg, transparent 0%, var(--light-core) 48%, transparent 100%);
+    }
+
+    /* Edge Pearl-and-Filament Emitter */
+    .edge-emitter {
+      position: absolute;
+      right: 1.5px;
+      top: 50%;
+      transform: translateY(-50%);
+      width: 4px;
+      height: 24px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      opacity: 0;
+      transition: opacity 0.18s ease;
+      pointer-events: none;
+      z-index: 3;
+    }
+
+    .nav-row.is-active .edge-emitter {
+      opacity: 1;
+    }
+
+    .nav-row.is-hovered .edge-emitter {
+      opacity: 0.56;
+    }
+
+    .edge-filament {
+      width: 1.5px;
+      height: 24px;
+      border-radius: 99px;
+      background: linear-gradient(180deg, transparent 0%, var(--light-core) 50%, transparent 100%);
+    }
+
+    .edge-pearl {
+      position: absolute;
+      width: 4px;
+      height: 4px;
+      border-radius: 50%;
+      background: var(--light-core);
+      box-shadow: 0 0 8px var(--light-core);
+    }
+
+    /* Outward-Fading Backlit Icon Badge (26px real sidebar size & 96px zoomed) */
+    .icon-badge {
+      position: relative;
+      display: grid;
+      place-items: center;
+      border-radius: 27%;
+      background: linear-gradient(180deg, var(--tile-rest-top) 0%, var(--tile-rest-bottom) 100%);
+      border: 0.9px solid var(--hairline-strong);
+      color: var(--text-secondary);
+      flex-shrink: 0;
+      z-index: 2;
+      transition: all 0.18s ease;
+    }
+
+    .icon-badge.size-26 {
+      width: 26px;
+      height: 26px;
+    }
+
+    .icon-badge.size-26 svg {
+      width: 13.5px;
+      height: 13.5px;
+    }
+
+    .icon-badge.size-96 {
+      width: 92px;
+      height: 92px;
+      border-radius: 24px;
+      border-width: 1.25px;
+    }
+
+    .icon-badge.size-96 svg {
+      width: 44px;
+      height: 44px;
+    }
+
+    .icon-badge.is-lit {
+      background: linear-gradient(180deg, var(--tile-top) 0%, var(--tile-bottom) 100%);
+      color: var(--text-primary);
+      border-color: var(--light-rim-top);
+      box-shadow: 0 0 12px var(--light-shadow), inset 0 1px 0 var(--light-rim-top);
+    }
+
+    .icon-badge.size-96.is-lit {
+      box-shadow: 0 0 28px var(--light-shadow), inset 0 1px 0 var(--light-rim-top);
+    }
+
+    .icon-badge.is-lit::before {
+      content: "";
+      position: absolute;
+      inset: -44%;
+      border-radius: 50%;
+      background: radial-gradient(circle, var(--light-bloom-soft) 18%, var(--light-bloom-mid) 44%, transparent 68%);
+      z-index: -1;
+      pointer-events: none;
+    }
+
+    html[data-theme="light"] .icon-badge.is-lit::before {
+      opacity: 0.5;
+    }
+
+    .sidebar-spacer {
+      height: 120px;
+    }
+
+    .sidebar-footer {
+      border-top: 1px solid var(--hairline);
+      padding: 8px 0;
+    }
+
+    .sidebar-preview-note {
+      padding: 12px 16px 14px;
+      border-top: 1px solid var(--hairline);
+      background: var(--panel);
+      font-size: 11.5px;
+      color: var(--text-secondary);
+      line-height: 1.45;
+    }
+
+    .sidebar-preview-note strong {
+      color: var(--text-primary);
+      font-weight: 600;
+    }
+
+    /* Right Column: Winner Showcase + 4 Alternatives Grid */
+    .gallery-col {
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+    }
+
+    .section-row-head {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .section-row-head h2 {
+      font-size: 13px;
+      font-weight: 600;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: var(--text-tertiary);
+    }
+
+    .section-row-head span {
+      font-size: 12px;
+      color: var(--text-secondary);
+    }
+
+    .winner-card {
+      background: linear-gradient(180deg, var(--card-elevated) 0%, var(--card) 100%);
+      border: 1px solid var(--hairline-strong);
+      border-radius: 18px;
+      padding: 22px 24px;
+      display: grid;
+      grid-template-columns: auto 1fr auto;
+      gap: 24px;
+      align-items: center;
+      cursor: pointer;
+      transition: transform 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
+      box-shadow: inset 0 1px 0 var(--spec-top), 0 14px 32px rgba(0, 0, 0, 0.22);
+    }
+
+    .winner-card:hover {
+      border-color: var(--light-rim-top);
+      transform: translateY(-1px);
+    }
+
+    .winner-card.is-selected {
+      border-color: var(--light-rim-top);
+    }
+
+    @media (max-width: 720px) {
+      .winner-card {
+        grid-template-columns: 1fr;
+        justify-items: start;
+      }
+    }
+
+    .pill-winner {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 11px;
+      font-weight: 600;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: var(--badge-winner-bg);
+      border: 1px solid var(--badge-winner-border);
+      color: var(--badge-winner-text);
+      margin-bottom: 8px;
+    }
+
+    .pill-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--light-core);
+      box-shadow: 0 0 6px var(--light-core);
+    }
+
+    .card-title {
+      font-size: 17px;
+      font-weight: 600;
+      letter-spacing: -0.015em;
+    }
+
+    .card-subtitle {
+      font-size: 12.5px;
+      color: var(--text-secondary);
+      margin-top: 4px;
+      line-height: 1.5;
+      max-width: 460px;
+    }
+
+    .scale-strip {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+      padding-left: 18px;
+      border-left: 1px solid var(--hairline);
+    }
+
+    .scale-caption {
+      font-size: 10.5px;
+      font-weight: 500;
+      color: var(--text-tertiary);
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+    }
+
+    /* 4 Alternatives 2x2 Grid */
+    .alt-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 16px;
+    }
+
+    @media (max-width: 680px) {
+      .alt-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .alt-card {
+      background: var(--card);
+      border: 1px solid var(--hairline);
+      border-radius: 16px;
+      padding: 18px 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      cursor: pointer;
+      transition: border-color 0.16s ease, background 0.16s ease, transform 0.16s ease;
+    }
+
+    .alt-card:hover {
+      border-color: var(--hairline-strong);
+      background: var(--card-elevated);
+      transform: translateY(-1px);
+    }
+
+    .alt-card.is-selected {
+      border-color: var(--light-rim-top);
+      box-shadow: inset 0 1px 0 var(--spec-top);
+    }
+
+    .alt-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .alt-visuals {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+    }
+
+    .alt-meta {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .alt-index {
+      font-size: 10.5px;
+      font-weight: 600;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--text-tertiary);
+    }
+
+    .alt-name {
+      font-size: 14.5px;
+      font-weight: 600;
+      letter-spacing: -0.01em;
+    }
+
+    .alt-desc {
+      font-size: 12px;
+      color: var(--text-secondary);
+      line-height: 1.48;
+    }
+
+    .preview-pill {
+      font-size: 11px;
+      font-weight: 500;
+      color: var(--text-secondary);
+      padding: 4px 9px;
+      border-radius: 7px;
+      background: var(--interactive);
+      border: 1px solid var(--hairline);
+      white-space: nowrap;
+      transition: all 0.15s ease;
+    }
+
+    .alt-card.is-selected .preview-pill,
+    .winner-card.is-selected .preview-pill {
+      color: var(--text-primary);
+      border-color: var(--light-rim-top);
+    }
+
+    .state-trio {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding-top: 10px;
+      border-top: 1px solid var(--hairline);
+    }
+
+    .state-mini {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 11px;
+      color: var(--text-tertiary);
+    }
+  </style>
+</head>
+<body>
+  <div class="page">
+    <!-- Top Header & Controls -->
+    <header class="topbar">
+      <div class="title-block">
+        <div class="brand-mark" aria-hidden="true">
+          <div class="brand-disc">
+            <svg width="11" height="11" viewBox="0 0 16 16" fill="none">
+              <path d="M3.5 8.5L6.7 11.7L12.8 4.8" stroke="#F5F5F7" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+          </div>
+        </div>
+        <div class="title-text">
+          <h1>Taskaty · Dashboard Main Menu Icon Exploration</h1>
+          <p>5 bespoke monochrome vector icons crafted for the right sidebar — 1 chosen &amp; applied in-app, 4 alternatives preserved below.</p>
+        </div>
+      </div>
+
+      <div class="controls">
+        <div class="segmented" role="group" aria-label="Theme mode">
+          <button class="seg-btn active" data-theme-btn="dark-white">Dark · White</button>
+          <button class="seg-btn" data-theme-btn="dark-iceBlue">Dark · Ice Blue</button>
+          <button class="seg-btn" data-theme-btn="light-white">Light · Ivory</button>
+        </div>
+
+        <div class="segmented" role="group" aria-label="Menu state">
+          <button class="seg-btn" data-state-btn="resting">Resting</button>
+          <button class="seg-btn" data-state-btn="hovered">Hovered</button>
+          <button class="seg-btn active" data-state-btn="active">Active</button>
+        </div>
+      </div>
+    </header>
+
+    <main class="workspace-grid">
+      <!-- Live Simulated Taskaty Right Sidebar -->
+      <aside class="sidebar-stage" aria-label="Live Taskaty Sidebar Preview">
+        <div class="sidebar-header">
+          <div class="brand-mark" style="width:26px;height:26px;border-radius:7px;">
+            <div class="brand-disc" style="width:15px;height:15px;">
+              <svg width="8.5" height="8.5" viewBox="0 0 16 16" fill="none">
+                <path d="M3.5 8.5L6.7 11.7L12.8 4.8" stroke="#F5F5F7" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
+              </svg>
+            </div>
+          </div>
+          <span class="sidebar-brand-name">Taskaty</span>
+          <span class="sidebar-tag">Live 26pt</span>
+        </div>
+
+        <div class="sidebar-section">
+          <div class="micro-label">Main Menu</div>
+
+          <!-- 1. New task -->
+          <div class="nav-row" id="sidebar-newtask">
+            <div class="icon-badge size-26">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round">
+                <path d="M12 5.2V18.8M5.2 12H18.8" />
+              </svg>
+            </div>
+            <span class="nav-label">New task</span>
+            <span class="keycap">⌘ N</span>
+            <div class="edge-emitter"><div class="edge-filament"></div><div class="edge-pearl"></div></div>
+          </div>
+
+          <!-- 2. Dashboard (LIVE PREVIEW SLOT) -->
+          <div class="nav-row is-active is-lit" id="sidebar-dashboard">
+            <div class="icon-badge size-26 is-lit" id="sidebar-dashboard-badge"></div>
+            <span class="nav-label">Dashboard</span>
+            <svg class="chevron" width="10" height="10" viewBox="0 0 12 12" fill="none">
+              <path d="M4.5 2.5L8 6L4.5 9.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+            <div class="edge-emitter"><div class="edge-filament"></div><div class="edge-pearl"></div></div>
+          </div>
+
+          <!-- 3. Connections -->
+          <div class="nav-row" id="sidebar-connections">
+            <div class="icon-badge size-26">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="6.2" cy="7.2" r="2.2" />
+                <circle cx="17.8" cy="7.2" r="2.2" />
+                <circle cx="12" cy="17.4" r="2.2" />
+                <path d="M9.6 7.2H14.4" stroke-dasharray="1.4 2.2" />
+                <path d="M7.6 9.8L10.6 15" stroke-dasharray="1.4 2.2" />
+                <path d="M16.4 9.8L13.4 15" stroke-dasharray="1.4 2.2" />
+              </svg>
+            </div>
+            <span class="nav-label">Connections</span>
+            <svg class="chevron" width="10" height="10" viewBox="0 0 12 12" fill="none">
+              <path d="M4.5 2.5L8 6L4.5 9.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+            <div class="edge-emitter"><div class="edge-filament"></div><div class="edge-pearl"></div></div>
+          </div>
+        </div>
+
+        <div class="sidebar-spacer"></div>
+
+        <!-- Profile pinned at bottom -->
+        <div class="sidebar-footer">
+          <div class="nav-row">
+            <div class="icon-badge size-26">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="12" cy="8.5" r="3.4" />
+                <path d="M5.6 19.2C6.8 15.8 9.2 14.4 12 14.4C14.8 14.4 17.2 15.8 18.4 19.2" />
+              </svg>
+            </div>
+            <div style="display:flex;flex-direction:column;position:relative;z-index:2;">
+              <span class="nav-label" style="line-height:1.2;">Profile</span>
+              <span style="font-size:10.5px;color:var(--text-tertiary);">Settings &amp; preferences</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="sidebar-preview-note" id="sidebar-note">
+          Previewing <strong>Horizon Bars</strong> (Applied in Taskaty). Click any of the 5 cards to live-swap the Dashboard icon above.
+        </div>
+      </aside>
+
+      <!-- 5 Icon Concepts Gallery -->
+      <section class="gallery-col">
+        <div class="section-row-head">
+          <h2>Chosen Icon · Applied in Taskaty</h2>
+          <span>Selected for instant 26pt legibility &amp; layout harmony</span>
+        </div>
+
+        <div id="winner-mount"></div>
+
+        <div class="section-row-head" style="margin-top:6px;">
+          <h2>4 Alternative Concepts</h2>
+          <span>Click any card to test it live in the sidebar</span>
+        </div>
+
+        <div class="alt-grid" id="alternatives-mount"></div>
+      </section>
+    </main>
+  </div>
+
+  <script>
+    const ICONS = [
+      {
+        id: "horizon-bars",
+        number: "01",
+        name: "Horizon Bars",
+        tag: "3 Staggered Cadence Pillars",
+        winner: true,
+        rationale: "Three precision rounded monochrome cadence pillars anchored above a quiet horizon hairline. Reads instantaneously as Dashboard at real 26pt badge scale, carries stepped luminance depth with zero clutter, and pairs effortlessly alongside '+' and the dotted Connections triangle.",
+        svg: `
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M3.4 19.2H20.6" stroke-width="1.45" opacity="0.44" />
+            <rect x="4.5" y="11.2" width="3.5" height="6.0" rx="1.25" fill="currentColor" stroke="none" opacity="0.64" />
+            <rect x="10.25" y="5.0" width="3.5" height="12.2" rx="1.25" fill="currentColor" stroke="none" />
+            <rect x="16.0" y="8.2" width="3.5" height="9.0" rx="1.25" fill="currentColor" stroke="none" opacity="0.84" />
+          </svg>
+        `
+      },
+      {
+        id: "cadence-grid",
+        number: "02",
+        name: "Cadence Grid",
+        tag: "3×3 Micro-Matrix",
+        winner: false,
+        rationale: "A 3×3 rounded micro-matrix with honest monochrome luminance steps echoing Taskaty's 52-week GitHub consistency heatmap. Unmistakably original to Taskaty.",
+        svg: `
+          <svg viewBox="0 0 24 24" fill="currentColor">
+            <rect x="3.8" y="3.8" width="4.2" height="4.2" rx="1.2" opacity="0.34" />
+            <rect x="9.9" y="3.8" width="4.2" height="4.2" rx="1.2" opacity="0.72" />
+            <rect x="16.0" y="3.8" width="4.2" height="4.2" rx="1.2" opacity="1.0" />
+            <rect x="3.8" y="9.9" width="4.2" height="4.2" rx="1.2" opacity="0.72" />
+            <rect x="9.9" y="9.9" width="4.2" height="4.2" rx="1.2" opacity="1.0" />
+            <rect x="16.0" y="9.9" width="4.2" height="4.2" rx="1.2" opacity="0.52" />
+            <rect x="3.8" y="16.0" width="4.2" height="4.2" rx="1.2" opacity="1.0" />
+            <rect x="9.9" y="16.0" width="4.2" height="4.2" rx="1.2" opacity="0.34" />
+            <rect x="16.0" y="16.0" width="4.2" height="4.2" rx="1.2" opacity="0.78" />
+          </svg>
+        `
+      },
+      {
+        id: "metric-bento",
+        number: "03",
+        name: "Metric Bento",
+        tag: "Asymmetric 3-Tile Frame",
+        winner: false,
+        rationale: "Wide top overview pane over two asymmetric lower metric panes — echoes Taskaty's multi-card Bento Dashboard grid without ever looking like digits.",
+        svg: `
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="3.6" y="4.0" width="16.8" height="6.2" rx="1.9" fill="currentColor" fill-opacity="0.16" />
+            <rect x="3.6" y="13.0" width="9.4" height="7.0" rx="1.9" />
+            <rect x="15.4" y="13.0" width="5.0" height="7.0" rx="1.9" />
+          </svg>
+        `
+      },
+      {
+        id: "completion-arc",
+        number: "04",
+        name: "Completion Arc",
+        tag: "Split Ring + Core Dot",
+        winner: false,
+        rationale: "A 270° architectural completion arc with a recessed remaining quadrant and centered datum dot — directly echoes the animated Completion Ratio ring.",
+        svg: `
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round">
+            <circle cx="12" cy="12" r="7.7" stroke-width="1.85" opacity="0.24" />
+            <path d="M12 4.3A7.7 7.7 0 1 1 4.3 12" stroke-width="2.0" />
+            <circle cx="12" cy="12" r="2.1" fill="currentColor" stroke="none" />
+          </svg>
+        `
+      },
+      {
+        id: "orbital-gauge",
+        number: "05",
+        name: "Orbital Gauge",
+        tag: "Dual Concentric Arcs",
+        winner: false,
+        rationale: "Concentric outer day-cycle arc paired with an inner progress notch and precision bead — ultra-minimal watch-dial geometry.",
+        svg: `
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round">
+            <path d="M12 3.8A8.2 8.2 0 1 1 4.9 16.1" stroke-width="1.85" />
+            <path d="M12 7.5A4.5 4.5 0 0 1 16.5 12" stroke-width="1.85" opacity="0.72" />
+            <circle cx="12" cy="12" r="1.45" fill="currentColor" stroke="none" opacity="0.9" />
+          </svg>
+        `
+      }
+    ];
+
+    let selectedId = "horizon-bars";
+    let currentState = "active";
+
+    function isBadgeLit() {
+      return currentState === "active" || currentState === "hovered";
+    }
+
+    function renderGallery() {
+      const winner = ICONS.find((i) => i.winner);
+      const alts = ICONS.filter((i) => !i.winner);
+      const litClass = isBadgeLit() ? "is-lit" : "";
+
+      const winnerMount = document.getElementById("winner-mount");
+      winnerMount.innerHTML = `
+        <article class="winner-card ${selectedId === winner.id ? "is-selected" : ""}" data-icon-id="${winner.id}">
+          <div class="icon-badge size-96 ${litClass}">
+            ${winner.svg}
+          </div>
+          <div>
+            <div class="pill-winner"><span class="pill-dot"></span>Applied in Taskaty · #${winner.number}</div>
+            <div class="card-title">${winner.name} <span style="font-weight:400;color:var(--text-tertiary);font-size:13.5px;">· ${winner.tag}</span></div>
+            <p class="card-subtitle">${winner.rationale}</p>
+          </div>
+          <div class="scale-strip">
+            <span class="scale-caption">Real 26pt</span>
+            <div class="icon-badge size-26 ${litClass}">${winner.svg}</div>
+            <div class="icon-badge size-26">${winner.svg}</div>
+            <span class="preview-pill">${selectedId === winner.id ? "In Sidebar" : "Preview"}</span>
+          </div>
+        </article>
+      `;
+
+      const altMount = document.getElementById("alternatives-mount");
+      altMount.innerHTML = alts.map((icon) => `
+        <article class="alt-card ${selectedId === icon.id ? "is-selected" : ""}" data-icon-id="${icon.id}">
+          <div class="alt-top">
+            <div class="alt-visuals">
+              <div class="icon-badge size-96 ${litClass}" style="width:68px;height:68px;border-radius:18px;">
+                ${icon.svg}
+              </div>
+              <div class="alt-meta">
+                <span class="alt-index">Alternative #${icon.number} · ${icon.tag}</span>
+                <span class="alt-name">${icon.name}</span>
+              </div>
+            </div>
+            <span class="preview-pill">${selectedId === icon.id ? "In Sidebar" : "Preview"}</span>
+          </div>
+          <p class="alt-desc">${icon.rationale}</p>
+          <div class="state-trio">
+            <div class="state-mini">
+              <div class="icon-badge size-26">${icon.svg}</div>
+              <span>Rest</span>
+            </div>
+            <div class="state-mini">
+              <div class="icon-badge size-26 is-lit">${icon.svg}</div>
+              <span>Lit 26pt</span>
+            </div>
+          </div>
+        </article>
+      `).join("");
+
+      document.querySelectorAll("[data-icon-id]").forEach((el) => {
+        el.addEventListener("click", () => {
+          selectedId = el.getAttribute("data-icon-id");
+          syncSidebar();
+          renderGallery();
+        });
+      });
+    }
+
+    function syncSidebar() {
+      const icon = ICONS.find((i) => i.id === selectedId) || ICONS[0];
+      const badge = document.getElementById("sidebar-dashboard-badge");
+      const row = document.getElementById("sidebar-dashboard");
+      const note = document.getElementById("sidebar-note");
+
+      badge.innerHTML = icon.svg;
+      row.classList.remove("is-active", "is-hovered", "is-lit");
+      badge.classList.remove("is-lit");
+
+      if (currentState === "active") {
+        row.classList.add("is-active", "is-lit");
+        badge.classList.add("is-lit");
+      } else if (currentState === "hovered") {
+        row.classList.add("is-hovered", "is-lit");
+        badge.classList.add("is-lit");
+      }
+
+      const suffix = icon.winner ? " (Applied in Taskaty)" : " (Alternative concept)";
+      note.innerHTML = `Previewing <strong>${icon.name}</strong>${suffix}. Click any of the 5 cards to compare live at 26pt inside Taskaty's right sidebar.`;
+    }
+
+    document.querySelectorAll("[data-theme-btn]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll("[data-theme-btn]").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        const mode = btn.getAttribute("data-theme-btn");
+        if (mode === "dark-white") {
+          document.documentElement.setAttribute("data-theme", "dark");
+          document.documentElement.setAttribute("data-accent", "white");
+        } else if (mode === "dark-iceBlue") {
+          document.documentElement.setAttribute("data-theme", "dark");
+          document.documentElement.setAttribute("data-accent", "iceBlue");
+        } else {
+          document.documentElement.setAttribute("data-theme", "light");
+          document.documentElement.setAttribute("data-accent", "white");
+        }
+      });
+    });
+
+    document.querySelectorAll("[data-state-btn]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll("[data-state-btn]").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        currentState = btn.getAttribute("data-state-btn");
+        syncSidebar();
+        renderGallery();
+      });
+    });
+
+    syncSidebar();
+    renderGallery();
+  </script>
+</body>
+</html>

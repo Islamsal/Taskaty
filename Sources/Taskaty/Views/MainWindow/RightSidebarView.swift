@@ -24,6 +24,7 @@ public struct RightSidebarView: View {
     private enum SidebarHoverTarget: Equatable {
         case brand
         case newTask
+        case dashboard
         case connections
         case profile
     }
@@ -43,7 +44,7 @@ public struct RightSidebarView: View {
                 .fill(palette.hairline)
                 .frame(height: 1)
 
-            // Main Menu — strictly New task + Connections
+            // Main Menu — New task, Dashboard, Connections
             VStack(alignment: .leading, spacing: 6) {
                 Text("Main Menu")
                     .taskatySectionLabel(palette: palette)
@@ -52,6 +53,7 @@ public struct RightSidebarView: View {
                     .padding(.bottom, 4)
 
                 newTaskRow
+                dashboardRow
                 connectionsRow
             }
 
@@ -161,7 +163,69 @@ public struct RightSidebarView: View {
         .frame(height: 44)
     }
 
-    // MARK: - 2. Connections Row
+    // MARK: - 2. Dashboard Row (Bespoke Horizon Bars Icon)
+
+    private var dashboardRow: some View {
+        let isActive = selectedRoute == .dashboard
+        let isHovered = hoveredItem == .dashboard
+
+        return ZStack(alignment: outerEdge == .trailing ? .trailing : .leading) {
+            Button {
+                withAnimation(TaskatyMetrics.easeHover) {
+                    selectedRoute = .dashboard
+                }
+            } label: {
+                HStack(spacing: 10) {
+                    DashboardBacklitIconBadge(
+                        size: 26,
+                        isActive: isActive || isHovered,
+                        emitterAlignment: outerEdge == .trailing
+                            ? UnitPoint(x: 0.72, y: 0.28)
+                            : UnitPoint(x: 0.28, y: 0.28)
+                    )
+
+                    Text("Dashboard")
+                        .font(TaskatyTypography.sidebarItem)
+                        .foregroundStyle(isActive || isHovered ? palette.textPrimary : palette.textSecondary)
+
+                    Spacer(minLength: 4)
+
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(isActive || isHovered ? palette.textSecondary : palette.textMuted)
+                }
+                .padding(.horizontal, 18)
+                .frame(height: 42)
+                .background {
+                    TaskatyNavLightRowBackground(
+                        isActive: isActive,
+                        isHovered: isHovered,
+                        lightEdge: outerEdge,
+                        isNewTask: false
+                    )
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .onHover { hovering in
+                withAnimation(TaskatyMetrics.easeHover) {
+                    hoveredItem = hovering ? .dashboard : (hoveredItem == .dashboard ? nil : hoveredItem)
+                }
+            }
+            .accessibilityLabel("Dashboard")
+
+            TaskatyEdgeLightEmitter(
+                edge: outerEdge,
+                isActive: isActive,
+                isHovered: isHovered,
+                height: 24,
+                bloomWidth: 36
+            )
+        }
+        .frame(height: 44)
+    }
+
+    // MARK: - 3. Connections Row
 
     private var connectionsRow: some View {
         let isActive = selectedRoute == .connections

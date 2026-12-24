@@ -1,0 +1,2590 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark-white" data-view="compare" data-timers="same">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Taskaty — Dynamic Island Timer Lens v2 (Simplified & Outward Glow)</title>
+<style>
+  *, *::before, *::after {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+  }
+
+  :root {
+    --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Helvetica Neue", system-ui, sans-serif;
+    --font-mono: ui-monospace, "SF Mono", Menlo, Monaco, monospace;
+
+    /* Studio chrome — Dark default */
+    --studio-bg: #07090D;
+    --studio-surface: rgba(16, 19, 26, 0.90);
+    --studio-surface-2: rgba(255, 255, 255, 0.045);
+    --studio-border: rgba(255, 255, 255, 0.088);
+    --studio-border-strong: rgba(255, 255, 255, 0.16);
+    --studio-ink: #F4F6FA;
+    --studio-ink-2: rgba(244, 246, 250, 0.64);
+    --studio-ink-3: rgba(244, 246, 250, 0.38);
+    --studio-pill-active-bg: rgba(255, 255, 255, 0.13);
+    --studio-pill-active-border: rgba(255, 255, 255, 0.25);
+    --studio-accent: #FFFFFF;
+
+    /* Simulated macOS Desktop Backdrop — Dark · White Light */
+    --desktop-bg:
+      radial-gradient(ellipse 95% 65% at 50% 0%, rgba(44, 58, 86, 0.54) 0%, transparent 72%),
+      radial-gradient(ellipse 70% 60% at 15% 90%, rgba(28, 38, 58, 0.44) 0%, transparent 65%),
+      linear-gradient(180deg, #171E2C 0%, #101520 48%, #0C1018 100%);
+    --menubar-bg: rgba(24, 30, 44, 0.58);
+    --menubar-border: rgba(255, 255, 255, 0.055);
+    --menubar-ink: rgba(255, 255, 255, 0.72);
+
+    /* Floating Dynamic Island Card — Dark Obsidian */
+    --bezel-outer-bg: rgba(12, 13, 16, 0.88);
+    --bezel-outer-stroke: rgba(255, 255, 255, 0.10);
+    --card-bg: #111215;
+    --card-inner-border: rgba(255, 255, 255, 0.072);
+    --card-shadow:
+      0 26px 58px rgba(0, 0, 0, 0.70),
+      0 8px 20px rgba(0, 0, 0, 0.42),
+      inset 0 1px 0 rgba(255, 255, 255, 0.055);
+
+    /* Card Typography & Controls */
+    --ink-1: #F5F6F8;
+    --ink-2: rgba(245, 246, 248, 0.62);
+    --ink-3: rgba(245, 246, 248, 0.38);
+    --ink-4: rgba(245, 246, 248, 0.24);
+    --ink-done: rgba(245, 246, 248, 0.36);
+
+    --pill-bg: rgba(255, 255, 255, 0.06);
+    --pill-border: rgba(255, 255, 255, 0.095);
+    --pill-ink: rgba(245, 246, 248, 0.64);
+
+    --check-ring: rgba(255, 255, 255, 0.28);
+    --check-ring-hover: rgba(255, 255, 255, 0.60);
+    --check-fill: #FFFFFF;
+    --check-glyph: #0D0E11;
+    --check-halo: 0 0 12px rgba(255, 255, 255, 0.34), 0 0 0 2.5px rgba(255, 255, 255, 0.10);
+
+    --prog-bg: rgba(255, 255, 255, 0.032);
+    --prog-border: rgba(255, 255, 255, 0.075);
+    --prog-track: rgba(255, 255, 255, 0.11);
+    --prog-fill: #FFFFFF;
+    --prog-node-bg: #17191E;
+    --prog-node-border: rgba(255, 255, 255, 0.18);
+    --prog-node-active-border: rgba(255, 255, 255, 0.85);
+    --prog-node-active-glow: 0 0 10px rgba(255, 255, 255, 0.26);
+
+    --plus-bg: rgba(255, 255, 255, 0.065);
+    --plus-border: rgba(255, 255, 255, 0.13);
+    --plus-hover-bg: rgba(255, 255, 255, 0.12);
+
+    /* ============================================================
+       PERIMETER RING TOKENS — HALVED, OUTWARD-ONLY, HEAD-EXCLUDED
+       ============================================================ */
+    --ring-track: rgba(255, 255, 255, 0.10);
+    --ring-stroke: rgba(255, 255, 255, 0.90);
+    --ring-stroke-hover: #FFFFFF;
+    --ring-glow-outer: rgba(232, 242, 255, 0.85);
+    --ring-glow-inner: rgba(255, 255, 255, 0.95);
+    --ring-shimmer: #FFFFFF;
+    --ring-tip-fill: #FFFFFF;
+
+    /* Optical Lens Frosted Glass */
+    --lens-bg: rgba(13, 15, 19, 0.88);
+    --lens-hairline: rgba(255, 255, 255, 0.085);
+    --bar-bg: rgba(255, 255, 255, 0.11);
+    --bar-fill: #FFFFFF;
+    --chip-bg: rgba(255, 255, 255, 0.05);
+    --chip-border: rgba(255, 255, 255, 0.09);
+    --chip-active-bg: rgba(255, 255, 255, 0.14);
+    --chip-active-border: rgba(255, 255, 255, 0.28);
+    --dot-active: #FFFFFF;
+    --dot-idle: rgba(255, 255, 255, 0.24);
+
+    --ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  /* =========================================================
+     THEME 2: DARK · ICE BLUE LIGHT
+     ========================================================= */
+  [data-theme="dark-ice"] {
+    --studio-bg: #05090F;
+    --studio-accent: #7DD3FC;
+    --desktop-bg:
+      radial-gradient(ellipse 95% 65% at 50% 0%, rgba(28, 72, 114, 0.42) 0%, transparent 72%),
+      radial-gradient(ellipse 68% 58% at 85% 92%, rgba(20, 56, 86, 0.34) 0%, transparent 65%),
+      linear-gradient(180deg, #101A28 0%, #0B121D 52%, #080D15 100%);
+    --menubar-bg: rgba(16, 26, 40, 0.62);
+
+    --bezel-outer-bg: rgba(9, 13, 19, 0.88);
+    --bezel-outer-stroke: rgba(125, 211, 252, 0.13);
+    --card-bg: #0E1217;
+    --card-inner-border: rgba(186, 230, 253, 0.08);
+
+    --check-fill: #E0F2FE;
+    --check-glyph: #081018;
+    --check-halo: 0 0 12px rgba(125, 211, 252, 0.44), 0 0 0 2.5px rgba(125, 211, 252, 0.14);
+    --prog-fill: #BAE6FD;
+    --prog-node-active-border: #7DD3FC;
+    --prog-node-active-glow: 0 0 10px rgba(56, 189, 248, 0.38);
+
+    /* Ice Blue Elapsed Line — Restrained Outward-Only Glow */
+    --ring-track: rgba(125, 211, 252, 0.12);
+    --ring-stroke: #7DD3FC;
+    --ring-stroke-hover: #BAE6FD;
+    --ring-glow-outer: rgba(56, 189, 248, 0.90);
+    --ring-glow-inner: rgba(186, 230, 253, 0.95);
+    --ring-shimmer: #F0F9FF;
+    --ring-tip-fill: #E0F2FE;
+
+    --lens-bg: rgba(9, 14, 22, 0.90);
+    --lens-hairline: rgba(125, 211, 252, 0.12);
+    --bar-bg: rgba(125, 211, 252, 0.13);
+    --bar-fill: #7DD3FC;
+    --chip-active-bg: rgba(56, 189, 248, 0.16);
+    --chip-active-border: rgba(125, 211, 252, 0.40);
+    --dot-active: #7DD3FC;
+    --dot-idle: rgba(125, 211, 252, 0.25);
+  }
+
+  /* =========================================================
+     THEME 3: LIGHT · WARM IVORY
+     ========================================================= */
+  [data-theme="light-ivory"] {
+    --studio-bg: #EAE5DC;
+    --studio-surface: rgba(252, 250, 246, 0.92);
+    --studio-surface-2: rgba(28, 25, 21, 0.045);
+    --studio-border: rgba(28, 25, 21, 0.10);
+    --studio-border-strong: rgba(28, 25, 21, 0.18);
+    --studio-ink: #1B1917;
+    --studio-ink-2: rgba(27, 25, 23, 0.64);
+    --studio-ink-3: rgba(27, 25, 23, 0.44);
+    --studio-pill-active-bg: #1B1917;
+    --studio-pill-active-border: #1B1917;
+    --studio-accent: #1B1917;
+
+    --desktop-bg:
+      radial-gradient(ellipse 90% 65% at 50% 0%, rgba(255, 253, 248, 0.92) 0%, transparent 72%),
+      radial-gradient(ellipse 65% 65% at 12% 85%, rgba(216, 219, 224, 0.55) 0%, transparent 65%),
+      radial-gradient(ellipse 65% 65% at 88% 85%, rgba(226, 218, 204, 0.65) 0%, transparent 65%),
+      linear-gradient(180deg, #E7E6E4 0%, #EFECE6 45%, #E3DDD3 100%);
+    --menubar-bg: rgba(246, 245, 242, 0.74);
+    --menubar-border: rgba(27, 25, 23, 0.06);
+    --menubar-ink: rgba(27, 25, 23, 0.72);
+
+    --bezel-outer-bg: rgba(245, 242, 236, 0.94);
+    --bezel-outer-stroke: rgba(27, 25, 23, 0.10);
+    --card-bg: #FAF9F5;
+    --card-inner-border: rgba(27, 25, 23, 0.075);
+    --card-shadow:
+      0 24px 52px rgba(45, 38, 28, 0.14),
+      0 6px 16px rgba(45, 38, 28, 0.07),
+      inset 0 1px 0 rgba(255, 255, 255, 0.92);
+
+    --ink-1: #181715;
+    --ink-2: rgba(24, 23, 21, 0.62);
+    --ink-3: rgba(24, 23, 21, 0.44);
+    --ink-4: rgba(24, 23, 21, 0.28);
+    --ink-done: rgba(24, 23, 21, 0.42);
+
+    --pill-bg: rgba(24, 23, 21, 0.05);
+    --pill-border: rgba(24, 23, 21, 0.09);
+    --pill-ink: rgba(24, 23, 21, 0.64);
+
+    --check-ring: rgba(24, 23, 21, 0.25);
+    --check-ring-hover: rgba(24, 23, 21, 0.56);
+    --check-fill: #181715;
+    --check-glyph: #FAF9F5;
+    --check-halo: 0 2px 8px rgba(24, 23, 21, 0.18);
+
+    --prog-bg: rgba(24, 23, 21, 0.028);
+    --prog-border: rgba(24, 23, 21, 0.075);
+    --prog-track: rgba(24, 23, 21, 0.10);
+    --prog-fill: #181715;
+    --prog-node-bg: #F2EFE8;
+    --prog-node-border: rgba(24, 23, 21, 0.18);
+    --prog-node-active-border: #181715;
+    --prog-node-active-glow: 0 0 0 3px rgba(24, 23, 21, 0.07);
+
+    --plus-bg: rgba(24, 23, 21, 0.045);
+    --plus-border: rgba(24, 23, 21, 0.12);
+    --plus-hover-bg: rgba(24, 23, 21, 0.09);
+
+    /* Crisp Obsidian Ink Ring with Halved Outward Sapphire Sheen on Hover */
+    --ring-track: rgba(24, 23, 21, 0.10);
+    --ring-stroke: #181715;
+    --ring-stroke-hover: #1D4ED8;
+    --ring-glow-outer: rgba(37, 99, 235, 0.75);
+    --ring-glow-inner: rgba(59, 130, 246, 0.82);
+    --ring-shimmer: #93C5FD;
+    --ring-tip-fill: #181715;
+
+    --lens-bg: rgba(251, 250, 246, 0.92);
+    --lens-hairline: rgba(24, 23, 21, 0.085);
+    --bar-bg: rgba(24, 23, 21, 0.10);
+    --bar-fill: #181715;
+    --chip-bg: rgba(24, 23, 21, 0.045);
+    --chip-border: rgba(24, 23, 21, 0.09);
+    --chip-active-bg: #181715;
+    --chip-active-border: #181715;
+    --dot-active: #181715;
+    --dot-idle: rgba(24, 23, 21, 0.22);
+  }
+
+  html.is-theme-switching *,
+  html.is-theme-switching *::before,
+  html.is-theme-switching *::after {
+    transition: none !important;
+  }
+
+  html, body {
+    min-height: 100%;
+    font-family: var(--font-sans);
+    background: var(--studio-bg);
+    color: var(--studio-ink);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  /* =========================================================
+     STUDIO HEADER & CONTROLS
+     ========================================================= */
+  .studio-shell {
+    max-width: 1420px;
+    margin: 0 auto;
+    padding: 14px 20px 30px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .studio-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+    padding: 7px 11px;
+    border-radius: 14px;
+    background: var(--studio-surface);
+    border: 1px solid var(--studio-border);
+  }
+
+  .brand-lockup {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .brand-mark {
+    width: 24px;
+    height: 24px;
+    border-radius: 7px;
+    background: var(--studio-surface-2);
+    border: 1px solid var(--studio-border-strong);
+    display: grid;
+    place-items: center;
+    color: var(--studio-ink);
+  }
+
+  .brand-title {
+    font-size: 12.5px;
+    font-weight: 660;
+    letter-spacing: -0.02em;
+    color: var(--studio-ink);
+  }
+
+  .brand-sub {
+    font-size: 10.5px;
+    color: var(--studio-ink-3);
+    font-weight: 500;
+  }
+
+  .seg-group {
+    display: inline-flex;
+    align-items: center;
+    padding: 2.5px;
+    border-radius: 9px;
+    background: var(--studio-surface-2);
+    border: 1px solid var(--studio-border);
+    gap: 2px;
+  }
+
+  .seg-btn {
+    appearance: none;
+    border: 1px solid transparent;
+    background: transparent;
+    color: var(--studio-ink-2);
+    font-family: inherit;
+    font-size: 11px;
+    font-weight: 560;
+    letter-spacing: -0.01em;
+    padding: 5px 8px;
+    border-radius: 6.5px;
+    cursor: pointer;
+    transition: background-color 0.16s ease, color 0.16s ease, border-color 0.16s ease;
+    white-space: nowrap;
+  }
+
+  .seg-btn:hover {
+    color: var(--studio-ink);
+  }
+
+  .seg-btn.is-active {
+    background: var(--studio-pill-active-bg);
+    border-color: var(--studio-pill-active-border);
+    color: var(--studio-ink);
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.12);
+  }
+
+  [data-theme="light-ivory"] .seg-btn.is-active {
+    color: #FAF9F5;
+  }
+
+  .studio-right-controls {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    flex-wrap: wrap;
+  }
+
+  /* Sub-bar */
+  .studio-subbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    flex-wrap: wrap;
+    padding: 8px 13px;
+    border-radius: 13px;
+    background: var(--studio-surface);
+    border: 1px solid var(--studio-border);
+  }
+
+  .scrubber-wrap {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex: 1 1 340px;
+    min-width: 260px;
+  }
+
+  .scrubber-label {
+    font-size: 10.5px;
+    font-weight: 650;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    color: var(--studio-ink-3);
+    white-space: nowrap;
+  }
+
+  .scrubber-range {
+    -webkit-appearance: none;
+    appearance: none;
+    flex: 1;
+    height: 4px;
+    border-radius: 99px;
+    background: var(--studio-border-strong);
+    outline: none;
+    cursor: pointer;
+  }
+
+  .scrubber-range::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    background: var(--studio-accent);
+    box-shadow: 0 0 0 3px var(--studio-surface), 0 2px 6px rgba(0, 0, 0, 0.3);
+    cursor: grab;
+  }
+
+  .scrubber-readout {
+    font-family: var(--font-mono);
+    font-size: 11px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    color: var(--studio-ink);
+    padding: 3.5px 8px;
+    border-radius: 6.5px;
+    background: var(--studio-surface-2);
+    border: 1px solid var(--studio-border);
+    white-space: nowrap;
+  }
+
+  .preset-group {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+  }
+
+  .preset-btn {
+    appearance: none;
+    background: var(--studio-surface-2);
+    border: 1px solid var(--studio-border);
+    color: var(--studio-ink-2);
+    font-family: inherit;
+    font-size: 10.5px;
+    font-weight: 560;
+    padding: 4px 7px;
+    border-radius: 6.5px;
+    cursor: pointer;
+    transition: color 0.15s ease, border-color 0.15s ease;
+  }
+
+  .preset-btn:hover {
+    color: var(--studio-ink);
+    border-color: var(--studio-border-strong);
+  }
+
+  .hover-hint-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 4.5px 11px;
+    border-radius: 99px;
+    background: var(--studio-surface-2);
+    border: 1px solid var(--studio-border);
+    font-size: 11.5px;
+    font-weight: 520;
+    color: var(--studio-ink-2);
+  }
+
+  .hint-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--ring-stroke);
+    flex-shrink: 0;
+  }
+
+  [data-theme="light-ivory"] .hint-dot {
+    background: #1D4ED8;
+  }
+
+  /* =========================================================
+     STAGE GRID — SINGLE FOCUS OR COMPARE ALL 3
+     ========================================================= */
+  .stage-grid {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 16px;
+  }
+
+  [data-view="compare"] .stage-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    align-items: start;
+  }
+
+  @media (max-width: 1140px) {
+    [data-view="compare"] .stage-grid {
+      grid-template-columns: 1fr;
+    }
+  }
+
+  .concept-panel {
+    display: none;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  [data-view="c2a"] .concept-panel[data-concept="c2a"],
+  [data-view="c2b"] .concept-panel[data-concept="c2b"],
+  [data-view="c2c"] .concept-panel[data-concept="c2c"],
+  [data-view="compare"] .concept-panel {
+    display: flex;
+  }
+
+  /* =========================================================
+     SIMULATED MACBOOK PRO M5 PRO DISPLAY CANVAS
+     ========================================================= */
+  .mac-stage {
+    position: relative;
+    border-radius: 22px;
+    overflow: hidden;
+    background: var(--desktop-bg);
+    border: 1px solid var(--studio-border-strong);
+    box-shadow: 0 24px 58px rgba(0, 0, 0, 0.34);
+    min-height: 540px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+  }
+
+  [data-view="compare"] .mac-stage {
+    min-height: 528px;
+  }
+
+  .mac-menubar {
+    width: 100%;
+    height: 48px;
+    padding: 0 20px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    background: var(--menubar-bg);
+    border-bottom: 1px solid var(--menubar-border);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+    position: relative;
+    z-index: 5;
+    user-select: none;
+  }
+
+  .menubar-left, .menubar-right {
+    display: flex;
+    align-items: center;
+    gap: 13px;
+    font-size: 12px;
+    font-weight: 560;
+    color: var(--menubar-ink);
+    letter-spacing: -0.01em;
+  }
+
+  .menubar-app {
+    font-weight: 700;
+  }
+
+  [data-view="compare"] .menubar-extra {
+    display: none;
+  }
+
+  /* MacBook Pro M5 Pro Camera Pill (59x40px) */
+  .camera-pill {
+    position: absolute;
+    left: 50%;
+    top: 4px;
+    transform: translateX(-50%);
+    width: 59px;
+    height: 40px;
+    border-radius: 20px;
+    background: #000000;
+    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.38), inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 10;
+  }
+
+  .camera-lens {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: radial-gradient(circle at 38% 35%, rgba(70, 110, 175, 0.55) 0%, rgba(16, 22, 34, 0.92) 48%, #040507 100%);
+    box-shadow: inset 0 0 2px rgba(255, 255, 255, 0.14);
+    transform: translateX(9px);
+  }
+
+  .island-well {
+    position: relative;
+    width: 100%;
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 20px 18px 34px;
+  }
+
+  /* =========================================================
+     FLOATING CARD + OUTWARD-ONLY PERIMETER RING (HEAD EXCLUDED)
+     ========================================================= */
+  .island-assembly {
+    position: relative;
+    width: 392px;
+    max-width: 100%;
+  }
+
+  [data-view="compare"] .island-assembly {
+    width: 368px;
+  }
+
+  /* Outer floating bezel — ZERO ambient box-shadow on hover so unlit track NEVER glows */
+  .island-shell {
+    position: relative;
+    width: 100%;
+    border-radius: 26px;
+    padding: 9px;
+    background: var(--bezel-outer-bg);
+    box-shadow: var(--card-shadow);
+  }
+
+  .perimeter-svg {
+    position: absolute;
+    inset: -18px;
+    width: calc(100% + 36px);
+    height: calc(100% + 36px);
+    pointer-events: none;
+    overflow: visible;
+    z-index: 20;
+  }
+
+  .ring-outer-frame {
+    fill: none;
+    stroke: var(--bezel-outer-stroke);
+    stroke-width: 1;
+  }
+
+  /* Unlit remaining-time track — stays completely calm, zero glow */
+  .ring-track {
+    fill: none;
+    stroke: var(--ring-track);
+    stroke-width: 2.1;
+  }
+
+  /* Outward-only glow strokes (strictly masked outside card interior & excluded from head circle!) */
+  .ring-glow-outer {
+    fill: none;
+    stroke: var(--ring-glow-outer);
+    stroke-width: 4.5;
+    stroke-linecap: butt;
+    opacity: 0.11;
+    transition: opacity 0.24s var(--ease-spring), stroke-width 0.24s var(--ease-spring);
+  }
+
+  .ring-glow-inner {
+    fill: none;
+    stroke: var(--ring-glow-inner);
+    stroke-width: 2.6;
+    stroke-linecap: butt;
+    opacity: 0.16;
+    transition: opacity 0.22s var(--ease-spring), stroke-width 0.22s var(--ease-spring);
+  }
+
+  /* Crisp elapsed time arc */
+  .ring-arc {
+    fill: none;
+    stroke: var(--ring-stroke);
+    stroke-width: 2.4;
+    stroke-linecap: round;
+    transition: stroke-width 0.22s var(--ease-spring);
+  }
+
+  /* Subtle restrained specular shimmer along elapsed arc on hover */
+  .ring-shimmer {
+    fill: none;
+    stroke: var(--ring-shimmer);
+    stroke-width: 2.9;
+    stroke-linecap: round;
+    opacity: 0;
+    transition: opacity 0.22s ease;
+  }
+
+  /* Leading head circle — 100% crisp solid dot, STRICTLY EXCLUDED from all glow/filters! */
+  .ring-tip-core {
+    fill: var(--ring-tip-fill);
+  }
+
+  /* Generous invisible hit-target along the elapsed arc + perimeter */
+  .ring-hit-target {
+    fill: none;
+    stroke: rgba(255, 255, 255, 0.001);
+    stroke-width: 26;
+    pointer-events: stroke;
+    cursor: pointer;
+  }
+
+  /* =========================================================
+     HALVED, SURGICAL OUTWARD-ONLY HOVER GLOW
+     (Only radiates outward from the white/blue elapsed arc;
+      card interior masked out; head circle strictly excluded!)
+     ========================================================= */
+  .island-shell.is-ring-hovered .ring-glow-outer {
+    opacity: 0.42;
+    stroke-width: 8.5;
+  }
+
+  .island-shell.is-ring-hovered .ring-glow-inner {
+    opacity: 0.54;
+    stroke-width: 4.6;
+  }
+
+  .island-shell.is-ring-hovered .ring-arc {
+    stroke: var(--ring-stroke-hover);
+    stroke-width: 3.0;
+  }
+
+  .island-shell.is-ring-hovered .ring-shimmer {
+    opacity: 0.52;
+  }
+
+  /* Quiet refined highlight while lens is open */
+  .island-shell.is-ring-active .ring-glow-outer {
+    opacity: 0.24;
+    stroke-width: 6.2;
+  }
+
+  .island-shell.is-ring-active .ring-glow-inner {
+    opacity: 0.34;
+    stroke-width: 3.6;
+  }
+
+  .island-shell.is-ring-active .ring-arc {
+    stroke-width: 2.7;
+  }
+
+  /* =========================================================
+     FLOATING CARD INTERIOR (100% FAITHFUL TO TASKATY)
+     ========================================================= */
+  .island-card {
+    position: relative;
+    border-radius: 19px;
+    background: var(--card-bg);
+    border: 1px solid var(--card-inner-border);
+    overflow: hidden;
+  }
+
+  .card-tasks-layer {
+    padding: 20px 20px 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    transition: transform 0.44s var(--ease-spring), filter 0.44s var(--ease-spring), opacity 0.36s ease;
+  }
+
+  .concept-panel.is-revealed .card-tasks-layer {
+    transform: scale(0.962);
+    filter: blur(10px);
+    opacity: 0.13;
+    pointer-events: none;
+  }
+
+  .card-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+  }
+
+  .card-title {
+    font-size: 18px;
+    font-weight: 700;
+    letter-spacing: -0.024em;
+    color: var(--ink-1);
+    line-height: 1.15;
+  }
+
+  .card-header-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .count-pill {
+    font-size: 12px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    color: var(--pill-ink);
+    background: var(--pill-bg);
+    border: 1px solid var(--pill-border);
+    padding: 3px 10px;
+    border-radius: 99px;
+  }
+
+  .expand-btn {
+    width: 28px;
+    height: 28px;
+    border-radius: 8px;
+    background: var(--pill-bg);
+    border: 1px solid var(--pill-border);
+    color: var(--pill-ink);
+    display: grid;
+    place-items: center;
+    cursor: pointer;
+    transition: color 0.15s ease, border-color 0.15s ease;
+  }
+
+  .expand-btn:hover {
+    color: var(--ink-1);
+    border-color: var(--studio-border-strong);
+  }
+
+  .task-list {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .task-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 6px 6px;
+    margin: 0 -6px;
+    border-radius: 11px;
+    cursor: pointer;
+    user-select: none;
+    transition: background-color 0.15s ease;
+  }
+
+  .task-row:hover {
+    background: rgba(128, 128, 128, 0.065);
+  }
+
+  .check-circle {
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    border: 1.6px solid var(--check-ring);
+    display: grid;
+    place-items: center;
+    flex-shrink: 0;
+    transition: background-color 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+  }
+
+  .task-row:hover .check-circle {
+    border-color: var(--check-ring-hover);
+  }
+
+  .task-row.is-done .check-circle {
+    background: var(--check-fill);
+    border-color: var(--check-fill);
+    box-shadow: var(--check-halo);
+  }
+
+  .check-circle svg {
+    width: 11px;
+    height: 11px;
+    stroke: var(--check-glyph);
+    stroke-width: 2.5;
+    fill: none;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    opacity: 0;
+    transform: scale(0.6);
+    transition: opacity 0.18s ease, transform 0.2s var(--ease-spring);
+  }
+
+  .task-row.is-done .check-circle svg {
+    opacity: 1;
+    transform: scale(1);
+  }
+
+  .task-text {
+    font-size: 14.5px;
+    font-weight: 560;
+    letter-spacing: -0.014em;
+    color: var(--ink-1);
+    flex: 1;
+    line-height: 1.3;
+  }
+
+  .task-row.is-done .task-text {
+    color: var(--ink-done);
+  }
+
+  .task-badge {
+    font-size: 11px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    color: var(--pill-ink);
+    background: var(--pill-bg);
+    border: 1px solid var(--pill-border);
+    padding: 2px 8px;
+    border-radius: 99px;
+  }
+
+  [data-timers="same"] .task-badge.is-mixed-only {
+    display: none;
+  }
+
+  /* Progression Card */
+  .prog-card {
+    background: var(--prog-bg);
+    border: 1px solid var(--prog-border);
+    border-radius: 14px;
+    padding: 13px 14px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 11px;
+  }
+
+  .prog-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .prog-title {
+    font-size: 14px;
+    font-weight: 660;
+    letter-spacing: -0.015em;
+    color: var(--ink-1);
+  }
+
+  .prog-count {
+    font-size: 12.5px;
+    font-weight: 580;
+    font-variant-numeric: tabular-nums;
+    color: var(--ink-2);
+  }
+
+  .prog-stepper {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+  }
+
+  .prog-node {
+    appearance: none;
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    border: 1.6px solid var(--prog-node-border);
+    background: var(--prog-node-bg);
+    display: grid;
+    place-items: center;
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: transform 0.18s var(--ease-spring), border-color 0.18s ease;
+  }
+
+  .prog-node:hover {
+    transform: scale(1.08);
+    border-color: var(--check-ring-hover);
+  }
+
+  .prog-node.is-done {
+    background: var(--check-fill);
+    border-color: var(--check-fill);
+    box-shadow: var(--check-halo);
+  }
+
+  .prog-node.is-done svg {
+    display: block;
+    width: 12px;
+    height: 12px;
+    stroke: var(--check-glyph);
+    stroke-width: 2.4;
+    fill: none;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+
+  .prog-node:not(.is-done) svg {
+    display: none;
+  }
+
+  .prog-node .node-dot {
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    background: var(--ink-3);
+  }
+
+  .prog-node.is-done .node-dot {
+    display: none;
+  }
+
+  .prog-node.is-current {
+    border-color: var(--prog-node-active-border);
+    box-shadow: var(--prog-node-active-glow);
+  }
+
+  .prog-node.is-current .node-dot {
+    background: var(--ink-1);
+    width: 5.5px;
+    height: 5.5px;
+  }
+
+  .prog-link {
+    flex: 1;
+    height: 3.5px;
+    border-radius: 99px;
+    background: var(--prog-track);
+    overflow: hidden;
+  }
+
+  .prog-link-fill {
+    height: 100%;
+    border-radius: 99px;
+    background: var(--prog-fill);
+    transition: width 0.32s var(--ease-spring);
+  }
+
+  .prog-next {
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--ink-3);
+    letter-spacing: -0.01em;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .prog-next strong {
+    color: var(--ink-2);
+    font-weight: 560;
+  }
+
+  /* Empty Calm Footer + Plus Button */
+  .card-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    min-height: 36px;
+    margin-top: 2px;
+    gap: 10px;
+  }
+
+  .calm-space {
+    flex: 1;
+    min-height: 28px;
+    display: flex;
+    align-items: center;
+  }
+
+  .quick-add-input {
+    display: none;
+    width: 100%;
+    background: var(--pill-bg);
+    border: 1px solid var(--studio-border-strong);
+    border-radius: 10px;
+    padding: 7px 11px;
+    font-family: inherit;
+    font-size: 13px;
+    color: var(--ink-1);
+    outline: none;
+  }
+
+  .quick-add-input.is-open {
+    display: block;
+  }
+
+  .plus-btn {
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    background: var(--plus-bg);
+    border: 1px solid var(--plus-border);
+    color: var(--ink-1);
+    display: grid;
+    place-items: center;
+    cursor: pointer;
+    flex-shrink: 0;
+    transition: background-color 0.16s ease, transform 0.18s var(--ease-spring);
+  }
+
+  .plus-btn:hover {
+    background: var(--plus-hover-bg);
+    transform: scale(1.06);
+  }
+
+  /* =========================================================
+     SHARED SIMPLIFIED OPTICAL LENS SHELL
+     ========================================================= */
+  .optical-lens {
+    position: absolute;
+    inset: 0;
+    z-index: 12;
+    background: var(--lens-bg);
+    backdrop-filter: blur(22px);
+    -webkit-backdrop-filter: blur(22px);
+    opacity: 0;
+    transform: scale(1.028);
+    pointer-events: none;
+    transition: opacity 0.34s var(--ease-spring), transform 0.42s var(--ease-spring);
+  }
+
+  .concept-panel.is-revealed .optical-lens {
+    opacity: 1;
+    transform: scale(1);
+    pointer-events: auto;
+  }
+
+  .lens-close-icon {
+    appearance: none;
+    width: 26px;
+    height: 26px;
+    border-radius: 50%;
+    border: 1px solid transparent;
+    background: transparent;
+    color: var(--ink-3);
+    display: grid;
+    place-items: center;
+    cursor: pointer;
+    transition: color 0.15s ease, background-color 0.15s ease;
+  }
+
+  .lens-close-icon:hover {
+    color: var(--ink-1);
+    background: var(--pill-bg);
+  }
+
+  /* =========================================================
+     PROTOTYPE 2A — WHISPER NUMERAL LENS ("PURE AIR")
+     ========================================================= */
+  .lens-2a {
+    padding: 18px 22px 20px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    align-items: center;
+    text-align: center;
+  }
+
+  .lens-2a-top {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    min-height: 26px;
+  }
+
+  .lens-2a-center {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    padding: 8px 0;
+  }
+
+  .lens-2a-numeral {
+    font-size: 44px;
+    font-weight: 680;
+    letter-spacing: -0.04em;
+    font-variant-numeric: tabular-nums;
+    line-height: 1;
+    color: var(--ink-1);
+  }
+
+  .lens-2a-sub {
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--ink-3);
+    letter-spacing: -0.01em;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .lens-2a-hairline {
+    width: 152px;
+    height: 2px;
+    border-radius: 99px;
+    background: var(--bar-bg);
+    overflow: hidden;
+    margin-top: 4px;
+  }
+
+  .lens-2a-hairline-fill {
+    height: 100%;
+    border-radius: 99px;
+    background: var(--bar-fill);
+    transition: width 0.34s var(--ease-spring);
+  }
+
+  .lens-2a-bottom {
+    width: 100%;
+    min-height: 30px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .lens-2a-pills {
+    display: none;
+    align-items: center;
+    justify-content: center;
+    gap: 5px;
+    flex-wrap: wrap;
+  }
+
+  [data-timers="mixed"] .lens-2a-pills {
+    display: flex;
+  }
+
+  .whisper-pill {
+    appearance: none;
+    font-family: inherit;
+    font-size: 11px;
+    font-weight: 580;
+    font-variant-numeric: tabular-nums;
+    color: var(--ink-3);
+    background: transparent;
+    border: 1px solid transparent;
+    padding: 4.5px 9px;
+    border-radius: 99px;
+    cursor: pointer;
+    transition: background-color 0.16s ease, color 0.16s ease, border-color 0.16s ease;
+  }
+
+  .whisper-pill:hover {
+    color: var(--ink-1);
+    background: var(--chip-bg);
+  }
+
+  .whisper-pill.is-active {
+    color: var(--ink-1);
+    background: var(--chip-active-bg);
+    border-color: var(--chip-active-border);
+  }
+
+  [data-theme="light-ivory"] .whisper-pill.is-active {
+    color: #FAF9F5;
+  }
+
+  /* =========================================================
+     PROTOTYPE 2B — QUIET RATIO LENS ("EDITORIAL BALANCE")
+     ========================================================= */
+  .lens-2b {
+    padding: 20px 24px 22px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+  }
+
+  .lens-2b-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .lens-eyebrow {
+    font-size: 10.5px;
+    font-weight: 650;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--ink-3);
+  }
+
+  .lens-2b-main {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    margin: auto 0;
+  }
+
+  .lens-2b-split {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+  }
+
+  .lens-2b-left {
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+  }
+
+  .lens-2b-val {
+    font-size: 36px;
+    font-weight: 700;
+    letter-spacing: -0.04em;
+    font-variant-numeric: tabular-nums;
+    line-height: 1;
+    color: var(--ink-1);
+  }
+
+  .lens-2b-unit {
+    font-size: 14px;
+    font-weight: 540;
+    color: var(--ink-3);
+  }
+
+  .lens-2b-ratio {
+    font-size: 14px;
+    font-weight: 560;
+    font-variant-numeric: tabular-nums;
+    color: var(--ink-3);
+    white-space: nowrap;
+  }
+
+  .lens-2b-bar {
+    width: 100%;
+    height: 3px;
+    border-radius: 99px;
+    background: var(--bar-bg);
+    overflow: hidden;
+  }
+
+  .lens-2b-bar-fill {
+    height: 100%;
+    border-radius: 99px;
+    background: var(--bar-fill);
+    transition: width 0.34s var(--ease-spring);
+  }
+
+  /* Same-time quiet editorial caption */
+  .lens-2b-same-note {
+    font-size: 12.5px;
+    font-weight: 500;
+    color: var(--ink-3);
+    padding-top: 2px;
+  }
+
+  [data-timers="mixed"] .lens-2b-same-note {
+    display: none;
+  }
+
+  /* Mixed-time borderless quiet exception rows */
+  .lens-2b-exceptions {
+    display: none;
+    flex-direction: column;
+    gap: 10px;
+    padding-top: 14px;
+    margin-top: 4px;
+    border-top: 1px solid var(--lens-hairline);
+  }
+
+  [data-timers="mixed"] .lens-2b-exceptions {
+    display: flex;
+  }
+
+  .quiet-row {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 12px;
+  }
+
+  .quiet-row-name {
+    font-size: 13px;
+    font-weight: 520;
+    color: var(--ink-2);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .quiet-row-time {
+    font-size: 13px;
+    font-weight: 620;
+    font-variant-numeric: tabular-nums;
+    color: var(--ink-1);
+    white-space: nowrap;
+  }
+
+  .quiet-row-cap {
+    font-size: 11.5px;
+    font-weight: 500;
+    color: var(--ink-3);
+    margin-left: 4px;
+  }
+
+  /* =========================================================
+     PROTOTYPE 2C — SINGLE-SLOT CYCLE LENS ("FOCUS SWITCHER")
+     ========================================================= */
+  .lens-2c {
+    padding: 18px 22px 20px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    align-items: center;
+    text-align: center;
+  }
+
+  .lens-2c-top {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    min-height: 26px;
+  }
+
+  .lens-2c-spacer {
+    width: 26px;
+  }
+
+  .lens-2c-kicker {
+    font-size: 10.5px;
+    font-weight: 650;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--ink-3);
+  }
+
+  .lens-2c-slot {
+    flex: 1;
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    cursor: pointer;
+    user-select: none;
+  }
+
+  .lens-2c-time {
+    font-size: 46px;
+    font-weight: 660;
+    letter-spacing: -0.045em;
+    font-variant-numeric: tabular-nums;
+    line-height: 1;
+    color: var(--ink-1);
+  }
+
+  .lens-2c-meta {
+    font-size: 13px;
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+    color: var(--ink-3);
+  }
+
+  .lens-2c-meta strong {
+    color: var(--ink-2);
+    font-weight: 600;
+  }
+
+  .lens-2c-footer {
+    width: 100%;
+    min-height: 28px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  /* Whisper-subtle dot pager — COMPLETELY ABSENT when All Same Time! */
+  .lens-2c-pager {
+    display: none;
+    align-items: center;
+    justify-content: center;
+    gap: 14px;
+  }
+
+  [data-timers="mixed"] .lens-2c-pager {
+    display: flex;
+  }
+
+  .pager-btn {
+    appearance: none;
+    background: transparent;
+    border: none;
+    padding: 4px 2px;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-family: inherit;
+    font-size: 11.5px;
+    font-weight: 560;
+    color: var(--ink-3);
+    cursor: pointer;
+    transition: color 0.16s ease;
+  }
+
+  .pager-btn:hover {
+    color: var(--ink-2);
+  }
+
+  .pager-btn.is-active {
+    color: var(--ink-1);
+  }
+
+  .pager-dot {
+    width: 5.5px;
+    height: 5.5px;
+    border-radius: 50%;
+    background: var(--dot-idle);
+    transition: background-color 0.16s ease, transform 0.18s var(--ease-spring);
+  }
+
+  .pager-btn.is-active .pager-dot {
+    background: var(--dot-active);
+    transform: scale(1.22);
+  }
+
+  /* =========================================================
+     CONCEPT METADATA FOOTER CARD
+     ========================================================= */
+  .concept-meta {
+    padding: 12px 15px;
+    border-radius: 14px;
+    background: var(--studio-surface);
+    border: 1px solid var(--studio-border);
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
+  }
+
+  .meta-left {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+  }
+
+  .meta-kicker {
+    font-size: 10.5px;
+    font-weight: 700;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    color: var(--studio-ink-3);
+  }
+
+  .meta-title {
+    font-size: 14px;
+    font-weight: 660;
+    letter-spacing: -0.018em;
+    color: var(--studio-ink);
+  }
+
+  .meta-desc {
+    font-size: 12px;
+    line-height: 1.46;
+    color: var(--studio-ink-2);
+    max-width: 68ch;
+  }
+
+  .meta-trigger-btn {
+    appearance: none;
+    flex-shrink: 0;
+    font-family: inherit;
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--studio-ink);
+    background: var(--studio-surface-2);
+    border: 1px solid var(--studio-border-strong);
+    padding: 6.5px 11px;
+    border-radius: 8.5px;
+    cursor: pointer;
+    transition: background-color 0.16s ease, color 0.16s ease;
+    white-space: nowrap;
+  }
+
+  .meta-trigger-btn:hover {
+    background: var(--studio-pill-active-bg);
+  }
+
+  [data-theme="light-ivory"] .meta-trigger-btn:hover {
+    background: #1B1917;
+    color: #FAF9F5;
+  }
+
+  .studio-toast {
+    position: fixed;
+    bottom: 18px;
+    left: 50%;
+    transform: translateX(-50%) translateY(14px);
+    padding: 7px 13px;
+    border-radius: 99px;
+    background: var(--studio-surface);
+    border: 1px solid var(--studio-border-strong);
+    color: var(--studio-ink);
+    font-size: 11.5px;
+    font-weight: 560;
+    opacity: 0;
+    pointer-events: none;
+    z-index: 100;
+    transition: opacity 0.22s ease, transform 0.24s var(--ease-spring);
+  }
+
+  .studio-toast.is-shown {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0);
+  }
+</style>
+</head>
+<body>
+  <div class="studio-shell">
+    <!-- TOP STUDIO CONTROL BAR -->
+    <header class="studio-header">
+      <div class="brand-lockup">
+        <div class="brand-mark" aria-hidden="true">
+          <svg width="15" height="15" viewBox="0 0 16 16" fill="none">
+            <rect x="2" y="2" width="12" height="12" rx="4" stroke="currentColor" stroke-width="1.4" opacity="0.28"/>
+            <path d="M8 2H10C12.2091 2 14 3.79086 14 6V10C14 12.2091 12.2091 14 10 14H5.4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
+            <circle cx="5.2" cy="14" r="1.4" fill="currentColor"/>
+          </svg>
+        </div>
+        <div>
+          <div class="brand-title">Taskaty · Optical Lens v2</div>
+          <div class="brand-sub">Halved Outward Glow · Simplified Airy Layouts</div>
+        </div>
+      </div>
+
+      <!-- View Selector -->
+      <nav class="seg-group" aria-label="Prototype selector">
+        <button class="seg-btn" data-set-view="c2a">2A · Pure Air</button>
+        <button class="seg-btn" data-set-view="c2b">2B · Quiet Ratio</button>
+        <button class="seg-btn" data-set-view="c2c">2C · Focus Switcher</button>
+        <button class="seg-btn is-active" data-set-view="compare">Compare All 3</button>
+      </nav>
+
+      <!-- Timer Scenario & Theme -->
+      <div class="studio-right-controls">
+        <div class="seg-group" aria-label="Timer scenario">
+          <button class="seg-btn is-active" data-set-timers="same">All Same Time (12:00 AM)</button>
+          <button class="seg-btn" data-set-timers="mixed">Mixed Timers</button>
+        </div>
+
+        <div class="seg-group" aria-label="Theme selector">
+          <button class="seg-btn is-active" data-set-theme="dark-white">Dark · White</button>
+          <button class="seg-btn" data-set-theme="dark-ice">Dark · Ice Blue</button>
+          <button class="seg-btn" data-set-theme="light-ivory">Light · Ivory</button>
+        </div>
+      </div>
+    </header>
+
+    <!-- PROGRESS SCRUBBER & INTERACTION HINT -->
+    <section class="studio-subbar" aria-label="Day progress controls">
+      <div class="scrubber-wrap">
+        <span class="scrubber-label">Day Progress</span>
+        <input id="dayScrubber" class="scrubber-range" type="range" min="2" max="98" step="0.2" value="53.2" aria-label="Day progress percentage" />
+        <span id="scrubberReadout" class="scrubber-readout">53% · 11h 14m left</span>
+        <div class="preset-group">
+          <button class="preset-btn" data-preset="22">Morning</button>
+          <button class="preset-btn" data-preset="53.2">Midday</button>
+          <button class="preset-btn" data-preset="84">Evening</button>
+        </div>
+      </div>
+
+      <div class="hover-hint-pill">
+        <span class="hint-dot" aria-hidden="true"></span>
+        <span>Hover the elapsed white/blue line (subtle outward glow only, head circle excluded), then click to reveal</span>
+      </div>
+    </section>
+
+    <!-- 3 SIMPLIFIED OPTICAL LENS PROTOTYPES -->
+    <main class="stage-grid" id="stageGrid">
+      <!-- PROTOTYPE 2A: WHISPER NUMERAL LENS ("PURE AIR") -->
+      <article class="concept-panel" data-concept="c2a">
+        <div class="mac-stage">
+          <div class="mac-menubar">
+            <div class="menubar-left">
+              <span aria-hidden="true"></span>
+              <span class="menubar-app">Taskaty</span>
+              <span class="menubar-extra">File</span>
+              <span class="menubar-extra">Tasks</span>
+            </div>
+            <div class="camera-pill" title="MacBook Pro M5 Pro Camera Pill (59×40px)">
+              <div class="camera-lens"></div>
+            </div>
+            <div class="menubar-right">
+              <span class="menubar-extra">100%</span>
+              <span class="js-menubar-clock">12:46 PM</span>
+            </div>
+          </div>
+
+          <div class="island-well">
+            <div class="island-assembly">
+              <div class="island-shell" data-shell="c2a">
+                <svg class="perimeter-svg" data-ring-svg="c2a" aria-label="Interactive elapsed day progress line"></svg>
+                <div class="island-card">
+                  <div class="card-tasks-layer" data-tasks-root="c2a"></div>
+
+                  <!-- 2A: Whisper Numeral Lens ("Pure Air") -->
+                  <div class="optical-lens lens-2a" data-lens="c2a" aria-hidden="true">
+                    <div class="lens-2a-top">
+                      <button class="lens-close-icon" data-close-lens="c2a" title="Back to tasks" aria-label="Back to tasks">
+                        <svg width="11" height="11" viewBox="0 0 12 12" fill="none">
+                          <path d="M3 3L9 9M9 3L3 9" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+                        </svg>
+                      </button>
+                    </div>
+
+                    <div class="lens-2a-center">
+                      <div class="lens-2a-numeral" id="c2aVal">11h 14m</div>
+                      <div class="lens-2a-sub" id="c2aSub">left today · resets 12:00 AM</div>
+                      <div class="lens-2a-hairline">
+                        <div class="lens-2a-hairline-fill" id="c2aBar" style="width: 53.2%"></div>
+                      </div>
+                    </div>
+
+                    <div class="lens-2a-bottom">
+                      <div class="lens-2a-pills" role="tablist" aria-label="Custom timer exceptions">
+                        <button class="whisper-pill is-active" data-2a-slot="day">Today</button>
+                        <button class="whisper-pill" data-2a-slot="t24">Keynote · <span id="c2aPill24">23h 29m</span></button>
+                        <button class="whisper-pill" data-2a-slot="custom">Sprint · <span id="c2aPill6">4h 12m</span></button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="concept-meta">
+          <div class="meta-left">
+            <span class="meta-kicker">Prototype 2A · Pure Air</span>
+            <h2 class="meta-title">Whisper Numeral Lens</h2>
+            <p class="meta-desc">One calm focal readout with a whisper-thin 2px hairline in open frosted air. When all tasks share 12:00 AM, nothing else appears; when custom timers exist, a single quiet bottom pill swaps the center numeral.</p>
+          </div>
+          <button class="meta-trigger-btn" data-toggle-reveal="c2a">Reveal</button>
+        </div>
+      </article>
+
+      <!-- PROTOTYPE 2B: QUIET RATIO LENS ("EDITORIAL BALANCE") -->
+      <article class="concept-panel" data-concept="c2b">
+        <div class="mac-stage">
+          <div class="mac-menubar">
+            <div class="menubar-left">
+              <span aria-hidden="true"></span>
+              <span class="menubar-app">Taskaty</span>
+              <span class="menubar-extra">File</span>
+              <span class="menubar-extra">Tasks</span>
+            </div>
+            <div class="camera-pill" title="MacBook Pro M5 Pro Camera Pill (59×40px)">
+              <div class="camera-lens"></div>
+            </div>
+            <div class="menubar-right">
+              <span class="menubar-extra">100%</span>
+              <span class="js-menubar-clock">12:46 PM</span>
+            </div>
+          </div>
+
+          <div class="island-well">
+            <div class="island-assembly">
+              <div class="island-shell" data-shell="c2b">
+                <svg class="perimeter-svg" data-ring-svg="c2b" aria-label="Interactive elapsed day progress line"></svg>
+                <div class="island-card">
+                  <div class="card-tasks-layer" data-tasks-root="c2b"></div>
+
+                  <!-- 2B: Quiet Ratio Lens ("Editorial Balance") -->
+                  <div class="optical-lens lens-2b" data-lens="c2b" aria-hidden="true">
+                    <div class="lens-2b-top">
+                      <span class="lens-eyebrow">Time Left</span>
+                      <button class="lens-close-icon" data-close-lens="c2b" title="Back to tasks" aria-label="Back to tasks">
+                        <svg width="11" height="11" viewBox="0 0 12 12" fill="none">
+                          <path d="M3 3L9 9M9 3L3 9" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+                        </svg>
+                      </button>
+                    </div>
+
+                    <div class="lens-2b-main">
+                      <div class="lens-2b-split">
+                        <div class="lens-2b-left">
+                          <span class="lens-2b-val" id="c2bVal">11h 14m</span>
+                          <span class="lens-2b-unit">left</span>
+                        </div>
+                        <span class="lens-2b-ratio" id="c2bRatio">12.8 / 24h</span>
+                      </div>
+
+                      <div class="lens-2b-bar">
+                        <div class="lens-2b-bar-fill" id="c2bBar" style="width: 53.2%"></div>
+                      </div>
+
+                      <div class="lens-2b-same-note">All tasks end at 12:00 AM</div>
+
+                      <div class="lens-2b-exceptions">
+                        <div class="quiet-row">
+                          <span class="quiet-row-name">Prepare keynote deck</span>
+                          <span class="quiet-row-time"><span id="c2bEx24">23h 29m</span><span class="quiet-row-cap">· 24h</span></span>
+                        </div>
+                        <div class="quiet-row">
+                          <span class="quiet-row-name">Deep work sprint</span>
+                          <span class="quiet-row-time"><span id="c2bEx6">4h 12m</span><span class="quiet-row-cap">· 6h</span></span>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div style="min-height: 8px;"></div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="concept-meta">
+          <div class="meta-left">
+            <span class="meta-kicker">Prototype 2B · Editorial Balance</span>
+            <h2 class="meta-title">Quiet Ratio Lens</h2>
+            <p class="meta-desc">Crisp split typography pairing remaining time with elapsed ratio over one clean 3px bar. Zero boxed cards—just one calm caption at midnight, or up to two borderless exception lines when custom timers exist.</p>
+          </div>
+          <button class="meta-trigger-btn" data-toggle-reveal="c2b">Reveal</button>
+        </div>
+      </article>
+
+      <!-- PROTOTYPE 2C: SINGLE-SLOT CYCLE LENS ("FOCUS SWITCHER") -->
+      <article class="concept-panel" data-concept="c2c">
+        <div class="mac-stage">
+          <div class="mac-menubar">
+            <div class="menubar-left">
+              <span aria-hidden="true"></span>
+              <span class="menubar-app">Taskaty</span>
+              <span class="menubar-extra">File</span>
+              <span class="menubar-extra">Tasks</span>
+            </div>
+            <div class="camera-pill" title="MacBook Pro M5 Pro Camera Pill (59×40px)">
+              <div class="camera-lens"></div>
+            </div>
+            <div class="menubar-right">
+              <span class="menubar-extra">100%</span>
+              <span class="js-menubar-clock">12:46 PM</span>
+            </div>
+          </div>
+
+          <div class="island-well">
+            <div class="island-assembly">
+              <div class="island-shell" data-shell="c2c">
+                <svg class="perimeter-svg" data-ring-svg="c2c" aria-label="Interactive elapsed day progress line"></svg>
+                <div class="island-card">
+                  <div class="card-tasks-layer" data-tasks-root="c2c"></div>
+
+                  <!-- 2C: Single-Slot Cycle Lens ("Focus Switcher") -->
+                  <div class="optical-lens lens-2c" data-lens="c2c" aria-hidden="true">
+                    <div class="lens-2c-top">
+                      <span class="lens-2c-spacer"></span>
+                      <span class="lens-2c-kicker" id="c2cKicker">Today</span>
+                      <button class="lens-close-icon" data-close-lens="c2c" title="Back to tasks" aria-label="Back to tasks">
+                        <svg width="11" height="11" viewBox="0 0 12 12" fill="none">
+                          <path d="M3 3L9 9M9 3L3 9" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+                        </svg>
+                      </button>
+                    </div>
+
+                    <div class="lens-2c-slot" id="c2cCycleArea" title="Click to cycle timer when mixed">
+                      <div class="lens-2c-time" id="c2cVal">11h 14m</div>
+                      <div class="lens-2c-meta" id="c2cMeta"><strong>12.8h</strong> of 24h · ends 12:00 AM</div>
+                    </div>
+
+                    <div class="lens-2c-footer">
+                      <div class="lens-2c-pager" role="tablist" aria-label="Cycle timers">
+                        <button class="pager-btn is-active" data-2c-slot="day">
+                          <span class="pager-dot"></span><span>Today</span>
+                        </button>
+                        <button class="pager-btn" data-2c-slot="t24">
+                          <span class="pager-dot"></span><span>Keynote</span>
+                        </button>
+                        <button class="pager-btn" data-2c-slot="custom">
+                          <span class="pager-dot"></span><span>Sprint</span>
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="concept-meta">
+          <div class="meta-left">
+            <span class="meta-kicker">Prototype 2C · Focus Switcher</span>
+            <h2 class="meta-title">Single-Slot Cycle Lens</h2>
+            <p class="meta-desc">Always shows strictly one centered timer in abundant negative space. When all tasks end at midnight, pagination disappears completely; when mixed, a subtle bottom dot pager glides between timers.</p>
+          </div>
+          <button class="meta-trigger-btn" data-toggle-reveal="c2c">Reveal</button>
+        </div>
+      </article>
+    </main>
+  </div>
+
+  <div class="studio-toast" id="studioToast" role="status" aria-live="polite"></div>
+
+<script>
+(() => {
+  'use strict';
+
+  const CONCEPTS = ['c2a', 'c2b', 'c2c'];
+
+  const state = {
+    view: 'compare',
+    theme: 'dark-white',
+    timersMode: 'same', // 'same' (All Same Time 12:00 AM) | 'mixed'
+    dayProgress: 53.2,
+    tickOffsetSec: 0,
+    revealed: { c2a: false, c2b: false, c2c: false },
+    hovered:  { c2a: false, c2b: false, c2c: false },
+    slot2a: 'day', // 'day' | 't24' | 'custom'
+    slot2c: 'day', // 'day' | 't24' | 'custom'
+    quickAddOpen: { c2a: false, c2b: false, c2c: false },
+    tasks: [
+      { id: 1, text: 'Finalize Q2 architecture review', done: false, badge: null },
+      { id: 2, text: 'Ship Dynamic Island spring polish', done: true, badge: null },
+      { id: 3, text: 'Prepare keynote prototype deck', done: false, badge: '24h', mixedOnly: true }
+    ],
+    prog: {
+      title: 'Launch Taskaty v1.0',
+      steps: [
+        'Define spatial architecture',
+        'Build perimeter ring renderer',
+        'Wire Dynamic Island & menu bar',
+        'Polish animations & release'
+      ],
+      completed: 2
+    }
+  };
+
+  const TASK_TIMERS = {
+    t24: {
+      shortName: 'Keynote',
+      fullName: 'Prepare keynote deck',
+      kicker: '24h Task · Keynote',
+      totalSec: 24 * 3600,
+      baseRemainingSec: 23 * 3600 + 29 * 60 + 40
+    },
+    custom: {
+      shortName: 'Sprint',
+      fullName: 'Deep work sprint',
+      kicker: '6h Custom · Sprint',
+      totalSec: 6 * 3600,
+      baseRemainingSec: 4 * 3600 + 12 * 60 + 20
+    }
+  };
+
+  /* =========================================================
+     TIME CALCULATIONS
+     ========================================================= */
+  function getDayTiming() {
+    const totalSec = 24 * 3600;
+    const baseElapsed = Math.round((state.dayProgress / 100) * totalSec);
+    const elapsedSec = Math.min(totalSec - 1, Math.max(0, (baseElapsed + state.tickOffsetSec) % totalSec));
+    const remainingSec = Math.max(0, totalSec - elapsedSec);
+    return { totalSec, elapsedSec, remainingSec, pct: (elapsedSec / totalSec) * 100 };
+  }
+
+  function getTaskTimer(key) {
+    const cfg = TASK_TIMERS[key];
+    const remainingSec = Math.max(0, cfg.baseRemainingSec - state.tickOffsetSec);
+    const elapsedSec = cfg.totalSec - remainingSec;
+    return { ...cfg, remainingSec, elapsedSec, pct: (elapsedSec / cfg.totalSec) * 100 };
+  }
+
+  function fmtHM(sec) {
+    const s = Math.max(0, Math.floor(sec));
+    const h = Math.floor(s / 3600);
+    const m = Math.floor((s % 3600) / 60);
+    if (h === 0) return `${m}m`;
+    return `${h}h ${String(m).padStart(2, '0')}m`;
+  }
+
+  function fmtHoursDec(sec) {
+    return (sec / 3600).toFixed(1);
+  }
+
+  function fmtMenubarClock(elapsedSec) {
+    const s = Math.max(0, Math.floor(elapsedSec));
+    const h = Math.floor(s / 3600);
+    const m = Math.floor((s % 3600) / 60);
+    const ampm = h >= 12 ? 'PM' : 'AM';
+    const h12 = h % 12 === 0 ? 12 : h % 12;
+    return `${h12}:${String(m).padStart(2, '0')} ${ampm}`;
+  }
+
+  function escapeHtml(str) {
+    return str.replace(/[&<>"']/g, c => ({
+      '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+    }[c]));
+  }
+
+  /* =========================================================
+     TASK CARD RENDERER
+     ========================================================= */
+  function renderTasksInto(conceptId) {
+    const root = document.querySelector(`[data-tasks-root="${conceptId}"]`);
+    if (!root) return;
+
+    const doneCount = state.tasks.filter(t => t.done).length + (state.prog.completed === state.prog.steps.length ? 1 : 0);
+    const totalCount = state.tasks.length + 1;
+
+    const taskRowsHtml = state.tasks.map(t => `
+      <div class="task-row ${t.done ? 'is-done' : ''}" data-task-id="${t.id}">
+        <span class="check-circle" aria-hidden="true">
+          <svg viewBox="0 0 12 12"><path d="M2.4 6.3L4.9 8.8L9.6 3.5"/></svg>
+        </span>
+        <span class="task-text">${escapeHtml(t.text)}</span>
+        ${t.badge ? `<span class="task-badge ${t.mixedOnly ? 'is-mixed-only' : ''}">${t.badge}</span>` : ''}
+      </div>
+    `).join('');
+
+    const progNodesHtml = state.prog.steps.map((step, idx) => {
+      const isDone = idx < state.prog.completed;
+      const isCurrent = idx === state.prog.completed;
+      const node = `
+        <button class="prog-node ${isDone ? 'is-done' : ''} ${isCurrent ? 'is-current' : ''}"
+                data-prog-step="${idx}" title="${escapeHtml(step)}" aria-label="Step ${idx + 1}: ${escapeHtml(step)}">
+          <svg viewBox="0 0 12 12"><path d="M2.4 6.3L4.9 8.8L9.6 3.5"/></svg>
+          <span class="node-dot"></span>
+        </button>
+      `;
+      if (idx === state.prog.steps.length - 1) return node;
+      let fillPct = 0;
+      if (idx + 1 < state.prog.completed) fillPct = 100;
+      else if (idx + 1 === state.prog.completed) fillPct = 48;
+      return node + `<div class="prog-link"><div class="prog-link-fill" style="width:${fillPct}%"></div></div>`;
+    }).join('');
+
+    const nextStepText = state.prog.completed < state.prog.steps.length
+      ? `Next: <strong>${escapeHtml(state.prog.steps[state.prog.completed])}</strong>`
+      : `<strong>All milestones complete</strong>`;
+
+    const isAddOpen = state.quickAddOpen[conceptId];
+
+    root.innerHTML = `
+      <div class="card-header">
+        <h3 class="card-title">Tasks for Today</h3>
+        <div class="card-header-actions">
+          <span class="count-pill">${doneCount}/${totalCount}</span>
+          <button class="expand-btn" data-expand-window title="Open Taskaty Window" aria-label="Open Taskaty Window">
+            <svg width="13" height="13" viewBox="0 0 14 14" fill="none">
+              <rect x="2" y="2" width="10" height="10" rx="2.4" stroke="currentColor" stroke-width="1.35"/>
+              <path d="M5.2 8.8L8.8 5.2M8.8 5.2H6.1M8.8 5.2V7.9" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      <div class="task-list">${taskRowsHtml}</div>
+
+      <div class="prog-card">
+        <div class="prog-header">
+          <span class="prog-title">${escapeHtml(state.prog.title)}</span>
+          <span class="prog-count">${state.prog.completed}/${state.prog.steps.length}</span>
+        </div>
+        <div class="prog-stepper">${progNodesHtml}</div>
+        <div class="prog-next">${nextStepText}</div>
+      </div>
+
+      <div class="card-footer">
+        <div class="calm-space">
+          <input class="quick-add-input ${isAddOpen ? 'is-open' : ''}" data-quick-input="${conceptId}" type="text" placeholder="Add a task for today…" maxlength="46" />
+        </div>
+        <button class="plus-btn" data-plus-btn="${conceptId}" title="Quick add task" aria-label="Add task">
+          <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
+            <path d="M7 2.5V11.5M2.5 7H11.5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>
+          </svg>
+        </button>
+      </div>
+    `;
+
+    if (isAddOpen) {
+      const inp = root.querySelector(`[data-quick-input="${conceptId}"]`);
+      if (inp) setTimeout(() => inp.focus(), 10);
+    }
+  }
+
+  function renderAllTaskCards() {
+    CONCEPTS.forEach(renderTasksInto);
+    requestAnimationFrame(() => CONCEPTS.forEach(updatePerimeterRing));
+  }
+
+  /* =========================================================
+     PERIMETER SVG ENGINE:
+     - Strictly OUTWARD-ONLY glow via SVG <mask> (masks out card interior!)
+     - Strictly ELAPSED-ARC-ONLY (zero glow on remaining track!)
+     - Strictly HEAD-CIRCLE-EXCLUDED (glow trimmed short + radial mask cutout + un-filtered solid dot!)
+     ========================================================= */
+  const ringHandles = {};
+
+  function buildClockworkRoundedRectPath(x, y, w, h, r) {
+    const rr = Math.min(r, w / 2, h / 2);
+    const cx = x + w / 2;
+    return [
+      `M ${cx.toFixed(2)} ${y.toFixed(2)}`,
+      `L ${(x + w - rr).toFixed(2)} ${y.toFixed(2)}`,
+      `A ${rr} ${rr} 0 0 1 ${(x + w).toFixed(2)} ${(y + rr).toFixed(2)}`,
+      `L ${(x + w).toFixed(2)} ${(y + h - rr).toFixed(2)}`,
+      `A ${rr} ${rr} 0 0 1 ${(x + w - rr).toFixed(2)} ${(y + h).toFixed(2)}`,
+      `L ${(x + rr).toFixed(2)} ${(y + h).toFixed(2)}`,
+      `A ${rr} ${rr} 0 0 1 ${x.toFixed(2)} ${(y + h - rr).toFixed(2)}`,
+      `L ${x.toFixed(2)} ${(y + rr).toFixed(2)}`,
+      `A ${rr} ${rr} 0 0 1 ${(x + rr).toFixed(2)} ${y.toFixed(2)}`,
+      `Z`
+    ].join(' ');
+  }
+
+  function initPerimeterSvg(conceptId) {
+    const svg = document.querySelector(`[data-ring-svg="${conceptId}"]`);
+    if (!svg) return;
+
+    const filterOuter = `glowOuter-${conceptId}`;
+    const filterInner = `glowInner-${conceptId}`;
+    const maskId      = `outwardMask-${conceptId}`;
+    const headGradId  = `headCutout-${conceptId}`;
+
+    svg.innerHTML = `
+      <defs>
+        <!-- Halved, refined atmospheric outward blur filters -->
+        <filter id="${filterOuter}" x="-35%" y="-35%" width="170%" height="170%">
+          <feGaussianBlur stdDeviation="6.2"/>
+        </filter>
+        <filter id="${filterInner}" x="-25%" y="-25%" width="150%" height="150%">
+          <feGaussianBlur stdDeviation="2.4"/>
+        </filter>
+
+        <!-- Soft circular mask around the leading head dot so glow feathers seamlessly to 0 before the circle -->
+        <radialGradient id="${headGradId}">
+          <stop offset="0%" stop-color="black" stop-opacity="1"/>
+          <stop offset="56%" stop-color="black" stop-opacity="1"/>
+          <stop offset="100%" stop-color="black" stop-opacity="0"/>
+        </radialGradient>
+
+        <!-- Outward-only mask: white outside, pure black inside card + feathered black exclusion around head circle -->
+        <mask id="${maskId}" maskUnits="userSpaceOnUse">
+          <rect class="mask-canvas" x="0" y="0" width="100%" height="100%" fill="white"/>
+          <path class="mask-interior" fill="black"/>
+          <circle class="mask-head-exclude" r="17" fill="url(#${headGradId})"/>
+        </mask>
+      </defs>
+
+      <path class="ring-outer-frame" />
+      <path class="ring-track" />
+
+      <!-- Strictly outward-only glow group, masked away from card interior AND head circle -->
+      <g mask="url(#${maskId})">
+        <path class="ring-glow-outer" filter="url(#${filterOuter})" />
+        <path class="ring-glow-inner" filter="url(#${filterInner})" />
+      </g>
+
+      <!-- Crisp elapsed time stroke -->
+      <path class="ring-arc" />
+      <path class="ring-shimmer" />
+
+      <!-- Razor-crisp leading head circle: ZERO glow, ZERO filter, ZERO halo -->
+      <circle class="ring-tip-core" r="2.9" />
+
+      <!-- Interactive hit-stroke (restricted to the elapsed arc!) -->
+      <path class="ring-hit-target" tabindex="0" role="button" aria-label="Reveal simplified timer lens" />
+    `;
+
+    const hit = svg.querySelector('.ring-hit-target');
+    const shell = document.querySelector(`[data-shell="${conceptId}"]`);
+
+    hit.addEventListener('mouseenter', () => {
+      state.hovered[conceptId] = true;
+      shell.classList.add('is-ring-hovered');
+      updatePerimeterRing(conceptId);
+    });
+
+    hit.addEventListener('mouseleave', () => {
+      state.hovered[conceptId] = false;
+      shell.classList.remove('is-ring-hovered');
+      updatePerimeterRing(conceptId);
+    });
+
+    hit.addEventListener('click', (e) => {
+      e.stopPropagation();
+      toggleReveal(conceptId);
+    });
+
+    hit.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        toggleReveal(conceptId);
+      }
+    });
+
+    ringHandles[conceptId] = {
+      svg,
+      shell,
+      maskCanvas: svg.querySelector('.mask-canvas'),
+      maskInterior: svg.querySelector('.mask-interior'),
+      maskHeadExclude: svg.querySelector('.mask-head-exclude'),
+      outerFrame: svg.querySelector('.ring-outer-frame'),
+      track: svg.querySelector('.ring-track'),
+      glowOuter: svg.querySelector('.ring-glow-outer'),
+      glowInner: svg.querySelector('.ring-glow-inner'),
+      arc: svg.querySelector('.ring-arc'),
+      shimmer: svg.querySelector('.ring-shimmer'),
+      tipCore: svg.querySelector('.ring-tip-core'),
+      hit,
+      totalLen: 0,
+      arcLen: 0
+    };
+  }
+
+  function updatePerimeterRing(conceptId) {
+    const h = ringHandles[conceptId];
+    if (!h) return;
+
+    const rect = h.shell.getBoundingClientRect();
+    if (rect.width < 10 || rect.height < 10) return;
+
+    const pad = 18;
+    const svgW = rect.width + pad * 2;
+    const svgH = rect.height + pad * 2;
+    h.svg.setAttribute('viewBox', `0 0 ${svgW.toFixed(1)} ${svgH.toFixed(1)}`);
+
+    h.maskCanvas.setAttribute('width', svgW.toFixed(1));
+    h.maskCanvas.setAttribute('height', svgH.toFixed(1));
+
+    const ringInset = 1.6;
+    const dRing = buildClockworkRoundedRectPath(
+      pad + ringInset,
+      pad + ringInset,
+      rect.width - ringInset * 2,
+      rect.height - ringInset * 2,
+      24.5
+    );
+    const dOuter = buildClockworkRoundedRectPath(
+      pad - 2.4,
+      pad - 2.4,
+      rect.width + 4.8,
+      rect.height + 4.8,
+      28.5
+    );
+
+    h.maskInterior.setAttribute('d', dRing);
+    h.outerFrame.setAttribute('d', dOuter);
+    h.track.setAttribute('d', dRing);
+    h.glowOuter.setAttribute('d', dRing);
+    h.glowInner.setAttribute('d', dRing);
+    h.arc.setAttribute('d', dRing);
+    h.shimmer.setAttribute('d', dRing);
+    h.hit.setAttribute('d', dRing);
+
+    const totalLen = h.arc.getTotalLength();
+    const frac = Math.max(0.015, Math.min(0.992, getDayTiming().pct / 100));
+    const arcLen = totalLen * frac;
+
+    h.totalLen = totalLen;
+    h.arcLen = arcLen;
+
+    // Crisp elapsed arc runs cleanly to the head circle
+    const arcDash = `${arcLen.toFixed(2)} ${(totalLen + 10).toFixed(2)}`;
+    h.arc.setAttribute('stroke-dasharray', arcDash);
+    // Hit target covers the elapsed line cleanly
+    h.hit.setAttribute('stroke-dasharray', `${(arcLen + 6).toFixed(2)} ${(totalLen + 10).toFixed(2)}`);
+
+    // Glow strokes stop cleanly BEFORE the head circle so the circle itself NEVER receives glow
+    const glowLen = Math.max(0, arcLen - 9.5);
+    const glowDash = `${glowLen.toFixed(2)} ${(totalLen + 20).toFixed(2)}`;
+    h.glowOuter.setAttribute('stroke-dasharray', glowDash);
+    h.glowInner.setAttribute('stroke-dasharray', glowDash);
+
+    // Position razor-crisp un-glowed head circle + circular mask exclusion right around it
+    const tipPt = h.arc.getPointAtLength(arcLen);
+    h.tipCore.setAttribute('cx', tipPt.x.toFixed(2));
+    h.tipCore.setAttribute('cy', tipPt.y.toFixed(2));
+    h.tipCore.setAttribute('r', '3.0');
+
+    h.maskHeadExclude.setAttribute('cx', tipPt.x.toFixed(2));
+    h.maskHeadExclude.setAttribute('cy', tipPt.y.toFixed(2));
+  }
+
+  /* Quiet travelling shimmer strictly along the elapsed line (stopping short of head circle) */
+  let shimmerPhase = 0;
+  function animateShimmer() {
+    shimmerPhase = (shimmerPhase + 0.009) % 1;
+    for (const id of CONCEPTS) {
+      const h = ringHandles[id];
+      if (!h || !state.hovered[id] || h.arcLen <= 28) continue;
+      const maxLen = Math.max(0, h.arcLen - 14);
+      const segLen = Math.min(54, maxLen * 0.20);
+      const travel = shimmerPhase * (maxLen + segLen) - segLen;
+      const visStart = Math.max(0, travel);
+      const visEnd = Math.min(maxLen, travel + segLen);
+      const visLen = Math.max(0, visEnd - visStart);
+      if (visLen > 1) {
+        h.shimmer.setAttribute('stroke-dasharray', `${visLen.toFixed(2)} ${(h.totalLen + 20).toFixed(2)}`);
+        h.shimmer.setAttribute('stroke-dashoffset', (-visStart).toFixed(2));
+      } else {
+        h.shimmer.setAttribute('stroke-dasharray', `0 ${h.totalLen.toFixed(2)}`);
+      }
+    }
+    requestAnimationFrame(animateShimmer);
+  }
+
+  /* =========================================================
+     REVEAL / COLLAPSE CONTROLLER
+     ========================================================= */
+  function setReveal(conceptId, isOpen) {
+    state.revealed[conceptId] = isOpen;
+    const panel = document.querySelector(`.concept-panel[data-concept="${conceptId}"]`);
+    const shell = document.querySelector(`[data-shell="${conceptId}"]`);
+    const lens = document.querySelector(`[data-lens="${conceptId}"]`);
+    const btn = document.querySelector(`[data-toggle-reveal="${conceptId}"]`);
+
+    if (panel) panel.classList.toggle('is-revealed', isOpen);
+    if (shell) shell.classList.toggle('is-ring-active', isOpen);
+    if (lens) lens.setAttribute('aria-hidden', String(!isOpen));
+    if (btn) btn.textContent = isOpen ? 'Hide' : 'Reveal';
+    updatePerimeterRing(conceptId);
+  }
+
+  function toggleReveal(conceptId) {
+    setReveal(conceptId, !state.revealed[conceptId]);
+  }
+
+  /* =========================================================
+     LIVE READOUT UPDATES ACROSS 2A, 2B, 2C
+     ========================================================= */
+  function updateAllReadouts() {
+    const day = getDayTiming();
+    const t24 = getTaskTimer('t24');
+    const custom = getTaskTimer('custom');
+
+    document.getElementById('scrubberReadout').textContent = `${Math.round(day.pct)}% · ${fmtHM(day.remainingSec)} left`;
+    const clockStr = fmtMenubarClock(day.elapsedSec);
+    document.querySelectorAll('.js-menubar-clock').forEach(el => { el.textContent = clockStr; });
+
+    // ---------- 2A: WHISPER NUMERAL LENS ----------
+    const slot2a = state.timersMode === 'same' ? 'day' : state.slot2a;
+    const c2aVal = document.getElementById('c2aVal');
+    const c2aSub = document.getElementById('c2aSub');
+    const c2aBar = document.getElementById('c2aBar');
+
+    if (slot2a === 'day') {
+      c2aVal.textContent = fmtHM(day.remainingSec);
+      c2aSub.textContent = 'left today · resets 12:00 AM';
+      c2aBar.style.width = `${day.pct.toFixed(1)}%`;
+    } else if (slot2a === 't24') {
+      c2aVal.textContent = fmtHM(t24.remainingSec);
+      c2aSub.textContent = `left of 24h · ${t24.fullName}`;
+      c2aBar.style.width = `${Math.max(3, t24.pct).toFixed(1)}%`;
+    } else {
+      c2aVal.textContent = fmtHM(custom.remainingSec);
+      c2aSub.textContent = `left of 6h · ${custom.fullName}`;
+      c2aBar.style.width = `${Math.max(5, custom.pct).toFixed(1)}%`;
+    }
+    document.getElementById('c2aPill24').textContent = fmtHM(t24.remainingSec);
+    document.getElementById('c2aPill6').textContent = fmtHM(custom.remainingSec);
+
+    // ---------- 2B: QUIET RATIO LENS ----------
+    document.getElementById('c2bVal').textContent = fmtHM(day.remainingSec);
+    document.getElementById('c2bRatio').textContent = `${fmtHoursDec(day.elapsedSec)} / 24h`;
+    document.getElementById('c2bBar').style.width = `${day.pct.toFixed(1)}%`;
+    document.getElementById('c2bEx24').textContent = fmtHM(t24.remainingSec);
+    document.getElementById('c2bEx6').textContent = fmtHM(custom.remainingSec);
+
+    // ---------- 2C: SINGLE-SLOT CYCLE LENS ----------
+    const slot2c = state.timersMode === 'same' ? 'day' : state.slot2c;
+    const c2cKicker = document.getElementById('c2cKicker');
+    const c2cVal = document.getElementById('c2cVal');
+    const c2cMeta = document.getElementById('c2cMeta');
+
+    if (slot2c === 'day') {
+      c2cKicker.textContent = 'Today';
+      c2cVal.textContent = fmtHM(day.remainingSec);
+      c2cMeta.innerHTML = `<strong>${fmtHoursDec(day.elapsedSec)}h</strong> of 24h · ends 12:00 AM`;
+    } else if (slot2c === 't24') {
+      c2cKicker.textContent = t24.kicker;
+      c2cVal.textContent = fmtHM(t24.remainingSec);
+      c2cMeta.innerHTML = `<strong>${fmtHoursDec(t24.elapsedSec)}h</strong> of 24h · ${t24.fullName}`;
+    } else {
+      c2cKicker.textContent = custom.kicker;
+      c2cVal.textContent = fmtHM(custom.remainingSec);
+      c2cMeta.innerHTML = `<strong>${fmtHoursDec(custom.elapsedSec)}h</strong> of 6h · ${custom.fullName}`;
+    }
+
+    CONCEPTS.forEach(updatePerimeterRing);
+  }
+
+  /* =========================================================
+     CONTROLS & INTERACTIONS
+     ========================================================= */
+  let toastTimer = null;
+  function showToast(msg) {
+    const el = document.getElementById('studioToast');
+    if (!el) return;
+    el.textContent = msg;
+    el.classList.add('is-shown');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.classList.remove('is-shown'), 1800);
+  }
+
+  function bindControls() {
+    // View switcher
+    document.querySelectorAll('[data-set-view]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const v = btn.dataset.setView;
+        state.view = v;
+        document.documentElement.setAttribute('data-view', v);
+        document.querySelectorAll('[data-set-view]').forEach(b => b.classList.toggle('is-active', b === btn));
+        void document.body.offsetHeight;
+        CONCEPTS.forEach(updatePerimeterRing);
+      });
+    });
+
+    // Theme switcher (atomic zero-lag theme swap)
+    document.querySelectorAll('[data-set-theme]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const t = btn.dataset.setTheme;
+        state.theme = t;
+        document.documentElement.classList.add('is-theme-switching');
+        document.documentElement.setAttribute('data-theme', t);
+        document.querySelectorAll('[data-set-theme]').forEach(b => b.classList.toggle('is-active', b === btn));
+        void document.documentElement.offsetHeight;
+        CONCEPTS.forEach(updatePerimeterRing);
+        requestAnimationFrame(() => document.documentElement.classList.remove('is-theme-switching'));
+      });
+    });
+
+    // Timer scenario toggle ('same' vs 'mixed')
+    document.querySelectorAll('[data-set-timers]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const m = btn.dataset.setTimers;
+        state.timersMode = m;
+        document.documentElement.setAttribute('data-timers', m);
+        document.querySelectorAll('[data-set-timers]').forEach(b => b.classList.toggle('is-active', b === btn));
+        updateAllReadouts();
+      });
+    });
+
+    // Day progress scrubber & presets
+    const scrubber = document.getElementById('dayScrubber');
+    scrubber.addEventListener('input', () => {
+      state.dayProgress = parseFloat(scrubber.value);
+      state.tickOffsetSec = 0;
+      updateAllReadouts();
+    });
+
+    document.querySelectorAll('[data-preset]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.dayProgress = parseFloat(btn.dataset.preset);
+        state.tickOffsetSec = 0;
+        scrubber.value = state.dayProgress;
+        updateAllReadouts();
+      });
+    });
+
+    // Reveal buttons & close icons
+    document.querySelectorAll('[data-toggle-reveal]').forEach(btn => {
+      btn.addEventListener('click', () => toggleReveal(btn.dataset.toggleReveal));
+    });
+
+    document.querySelectorAll('[data-close-lens]').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        setReveal(btn.dataset.closeLens, false);
+      });
+    });
+
+    // 2A bottom pills
+    document.querySelectorAll('[data-2a-slot]').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        state.slot2a = btn.dataset['2aSlot'];
+        document.querySelectorAll('[data-2a-slot]').forEach(b => b.classList.toggle('is-active', b === btn));
+        updateAllReadouts();
+      });
+    });
+
+    // 2C pager & tap-to-cycle slot
+    const slotsOrder = ['day', 't24', 'custom'];
+    function set2CSlot(slot) {
+      state.slot2c = slot;
+      document.querySelectorAll('[data-2c-slot]').forEach(b => b.classList.toggle('is-active', b.dataset['2cSlot'] === slot));
+      updateAllReadouts();
+    }
+
+    document.querySelectorAll('[data-2c-slot]').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        set2CSlot(btn.dataset['2cSlot']);
+      });
+    });
+
+    document.getElementById('c2cCycleArea').addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (state.timersMode !== 'mixed') return;
+      const next = slotsOrder[(slotsOrder.indexOf(state.slot2c) + 1) % slotsOrder.length];
+      set2CSlot(next);
+    });
+
+    // Live task interactions inside all 3 cards
+    document.getElementById('stageGrid').addEventListener('click', (e) => {
+      const taskRow = e.target.closest('.task-row');
+      if (taskRow) {
+        const id = Number(taskRow.dataset.taskId);
+        const task = state.tasks.find(t => t.id === id);
+        if (task) {
+          task.done = !task.done;
+          renderAllTaskCards();
+        }
+        return;
+      }
+
+      const progNode = e.target.closest('.prog-node');
+      if (progNode) {
+        const idx = Number(progNode.dataset.progStep);
+        state.prog.completed = (idx + 1 === state.prog.completed) ? idx : idx + 1;
+        renderAllTaskCards();
+        return;
+      }
+
+      const expandBtn = e.target.closest('[data-expand-window]');
+      if (expandBtn) {
+        showToast('Opens Taskaty main window');
+        return;
+      }
+
+      const plusBtn = e.target.closest('[data-plus-btn]');
+      if (plusBtn) {
+        const cid = plusBtn.dataset.plusBtn;
+        state.quickAddOpen[cid] = !state.quickAddOpen[cid];
+        renderTasksInto(cid);
+        updatePerimeterRing(cid);
+      }
+    });
+
+    document.getElementById('stageGrid').addEventListener('keydown', (e) => {
+      const inp = e.target.closest('[data-quick-input]');
+      if (!inp) return;
+      const cid = inp.dataset.quickInput;
+      if (e.key === 'Escape') {
+        state.quickAddOpen[cid] = false;
+        renderTasksInto(cid);
+        updatePerimeterRing(cid);
+      } else if (e.key === 'Enter') {
+        const val = inp.value.trim();
+        if (val) {
+          state.tasks.push({ id: Date.now(), text: val, done: false, badge: null });
+          state.quickAddOpen[cid] = false;
+          renderAllTaskCards();
+        }
+      }
+    });
+
+    window.addEventListener('resize', () => CONCEPTS.forEach(updatePerimeterRing));
+  }
+
+  /* Verification Hook */
+  window.__taskatyProtoV2 = {
+    setView(v) {
+      const btn = document.querySelector(`[data-set-view="${v}"]`);
+      if (btn) btn.click();
+    },
+    setTheme(t) {
+      const btn = document.querySelector(`[data-set-theme="${t}"]`);
+      if (btn) btn.click();
+    },
+    setTimers(m) {
+      const btn = document.querySelector(`[data-set-timers="${m}"]`);
+      if (btn) btn.click();
+    },
+    setHover(cid, on) {
+      state.hovered[cid] = Boolean(on);
+      const shell = document.querySelector(`[data-shell="${cid}"]`);
+      if (shell) shell.classList.toggle('is-ring-hovered', Boolean(on));
+      updatePerimeterRing(cid);
+    },
+    setReveal(cid, on) {
+      setReveal(cid, Boolean(on));
+    },
+    set2ASlot(slot) {
+      const btn = document.querySelector(`[data-2a-slot="${slot}"]`);
+      if (btn) btn.click();
+    },
+    set2CSlot(slot) {
+      const btn = document.querySelector(`[data-2c-slot="${slot}"]`);
+      if (btn) btn.click();
+    }
+  };
+
+  /* Boot */
+  CONCEPTS.forEach(initPerimeterSvg);
+  renderAllTaskCards();
+  bindControls();
+  updateAllReadouts();
+
+  if (typeof ResizeObserver !== 'undefined') {
+    const ro = new ResizeObserver(entries => {
+      for (const entry of entries) {
+        const cid = entry.target.dataset.shell;
+        if (cid) updatePerimeterRing(cid);
+      }
+    });
+    CONCEPTS.forEach(cid => {
+      const el = document.querySelector(`[data-shell="${cid}"]`);
+      if (el) ro.observe(el);
+    });
+  }
+
+  setInterval(() => {
+    state.tickOffsetSec += 1;
+    updateAllReadouts();
+  }, 1000);
+
+  requestAnimationFrame(animateShimmer);
+  setTimeout(() => CONCEPTS.forEach(updatePerimeterRing), 60);
+})();
+</script>
+</body>
+</html>

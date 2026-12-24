@@ -5,6 +5,7 @@ import TaskatyCore
 
 public enum MainWindowRoute: String, Equatable, Sendable {
     case today
+    case dashboard
     case connections
     case profile
 }
@@ -79,6 +80,8 @@ public struct MainWindowView: View {
                         }
                     }
                 )
+            case .dashboard:
+                DashboardView(store: store)
             case .connections:
                 ConnectionsView(store: store)
             case .profile:

@@ -407,6 +407,42 @@ enum SnapshotRenderer {
             .environment(\.colorScheme, palette.colorScheme)
             try renderHostedPNG(view, size: NSSize(width: 680, height: 640), appearance: .darkAqua, to: outputDir.appendingPathComponent("main_window_predictive_dark.png"))
         }
+
+        // 17. Dashboard — Dark Theme (White Light, demo 220-day history, settled ring)
+        do {
+            let store = makeDemoStore(theme: .dark, accent: .white, includePreMidnight: false)
+            let palette = TaskatyPalette.resolve(from: store.settings)
+            let view = DashboardView(store: store, initiallySettled: true)
+                .frame(width: 732, height: 680)
+                .background(palette.canvas)
+                .taskatyPalette(palette)
+                .environment(\.colorScheme, palette.colorScheme)
+            try renderHostedPNG(view, size: NSSize(width: 732, height: 680), appearance: .darkAqua, to: outputDir.appendingPathComponent("dashboard_dark_week.png"))
+        }
+
+        // 18. Dashboard — Light Theme (Warm Ivory, demo 220-day history, settled ring)
+        do {
+            let store = makeDemoStore(theme: .light, accent: .white, includePreMidnight: false)
+            let palette = TaskatyPalette.resolve(from: store.settings)
+            let view = DashboardView(store: store, initiallySettled: true)
+                .frame(width: 732, height: 680)
+                .background(palette.canvas)
+                .taskatyPalette(palette)
+                .environment(\.colorScheme, palette.colorScheme)
+            try renderHostedPNG(view, size: NSSize(width: 732, height: 680), appearance: .aqua, to: outputDir.appendingPathComponent("dashboard_light_month.png"))
+        }
+
+        // 19. Dashboard — Empty Fresh Launch (Dark Theme, 0 tasks, zero fake data)
+        do {
+            let store = makeEmptyStore(theme: .dark, accent: .white)
+            let palette = TaskatyPalette.resolve(from: store.settings)
+            let view = DashboardView(store: store, initiallySettled: true)
+                .frame(width: 732, height: 680)
+                .background(palette.canvas)
+                .taskatyPalette(palette)
+                .environment(\.colorScheme, palette.colorScheme)
+            try renderHostedPNG(view, size: NSSize(width: 732, height: 680), appearance: .darkAqua, to: outputDir.appendingPathComponent("dashboard_empty_dark.png"))
+        }
     }
 
     private static func makeEmptyStore(
