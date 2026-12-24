@@ -845,7 +845,7 @@
         </div>
 
         <div class="sidebar-preview-note" id="sidebar-note">
-          Previewing <strong>Horizon Bars</strong> (Applied in Taskaty). Click any of the 5 cards to live-swap the Dashboard icon above.
+          Previewing <strong>Cadence Grid</strong> (Applied in Taskaty). Click any of the 5 cards to live-swap the Dashboard icon above.
         </div>
       </aside>
 
@@ -871,28 +871,12 @@
   <script>
     const ICONS = [
       {
-        id: "horizon-bars",
-        number: "01",
-        name: "Horizon Bars",
-        tag: "3 Staggered Cadence Pillars",
-        winner: true,
-        rationale: "Three precision rounded monochrome cadence pillars anchored above a quiet horizon hairline. Reads instantaneously as Dashboard at real 26pt badge scale, carries stepped luminance depth with zero clutter, and pairs effortlessly alongside '+' and the dotted Connections triangle.",
-        svg: `
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M3.4 19.2H20.6" stroke-width="1.45" opacity="0.44" />
-            <rect x="4.5" y="11.2" width="3.5" height="6.0" rx="1.25" fill="currentColor" stroke="none" opacity="0.64" />
-            <rect x="10.25" y="5.0" width="3.5" height="12.2" rx="1.25" fill="currentColor" stroke="none" />
-            <rect x="16.0" y="8.2" width="3.5" height="9.0" rx="1.25" fill="currentColor" stroke="none" opacity="0.84" />
-          </svg>
-        `
-      },
-      {
         id: "cadence-grid",
-        number: "02",
+        number: "01",
         name: "Cadence Grid",
         tag: "3×3 Micro-Matrix",
-        winner: false,
-        rationale: "A 3×3 rounded micro-matrix with honest monochrome luminance steps echoing Taskaty's 52-week GitHub consistency heatmap. Unmistakably original to Taskaty.",
+        winner: true,
+        rationale: "A 3×3 rounded micro-matrix with honest monochrome luminance steps echoing Taskaty's 52-week GitHub consistency heatmap. Unmistakably original to Taskaty and razor-sharp at real 26pt badge scale across Dark White-Light, Dark Ice-Blue, and Light Warm-Ivory.",
         svg: `
           <svg viewBox="0 0 24 24" fill="currentColor">
             <rect x="3.8" y="3.8" width="4.2" height="4.2" rx="1.2" opacity="0.34" />
@@ -904,6 +888,22 @@
             <rect x="3.8" y="16.0" width="4.2" height="4.2" rx="1.2" opacity="1.0" />
             <rect x="9.9" y="16.0" width="4.2" height="4.2" rx="1.2" opacity="0.34" />
             <rect x="16.0" y="16.0" width="4.2" height="4.2" rx="1.2" opacity="0.78" />
+          </svg>
+        `
+      },
+      {
+        id: "horizon-bars",
+        number: "02",
+        name: "Horizon Bars",
+        tag: "3 Staggered Cadence Pillars",
+        winner: false,
+        rationale: "Three precision rounded monochrome cadence pillars anchored above a quiet horizon hairline. Classic analytics silhouette with effortless 1x readability.",
+        svg: `
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M3.4 19.2H20.6" stroke-width="1.45" opacity="0.44" />
+            <rect x="4.5" y="11.2" width="3.5" height="6.0" rx="1.25" fill="currentColor" stroke="none" opacity="0.64" />
+            <rect x="10.25" y="5.0" width="3.5" height="12.2" rx="1.25" fill="currentColor" stroke="none" />
+            <rect x="16.0" y="8.2" width="3.5" height="9.0" rx="1.25" fill="currentColor" stroke="none" opacity="0.84" />
           </svg>
         `
       },
@@ -954,7 +954,7 @@
       }
     ];
 
-    let selectedId = "horizon-bars";
+    let selectedId = "cadence-grid";
     let currentState = "active";
 
     function isBadgeLit() {

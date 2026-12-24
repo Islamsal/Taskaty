@@ -1,16 +1,22 @@
 import SwiftUI
 import TaskatyCore
 
-// MARK: - Bespoke Dashboard Vector Glyph (Horizon Bars — 3 Staggered Cadence Pillars)
+// MARK: - Bespoke Dashboard Vector Glyph (Cadence Grid — 3×3 Micro-Matrix)
 
-/// Winning bespoke Dashboard vector glyph for Taskaty's Main Menu ("Horizon Bars"):
-/// three staggered rounded monochrome cadence pillars anchored above a whisper-thin
-/// horizon baseline. Selected from the 5-icon exploration (`Prototypes/dashboard-icons.html`)
-/// for instantaneous semantic clarity at 26pt badge scale and optical balance alongside
-/// `+ New task`, `Connections`, and `Profile`.
+/// Winning bespoke Dashboard vector glyph for Taskaty's Main Menu ("Cadence Grid"):
+/// a 3×3 rounded micro-matrix with stepped monochrome luminance cells echoing Taskaty's
+/// 52-week GitHub-style consistency heatmap. Crisp at 26pt sidebar scale across Dark
+/// White-Light, Dark Ice-Blue, and Light Warm-Ivory with zero green.
 public struct DashboardIconGlyph: View {
     public let size: CGFloat
     public let isActive: Bool
+
+    private static let cellOffsets: [CGFloat] = [3.8, 9.9, 16.0]
+    private static let cellOpacities: [[Double]] = [
+        [0.34, 0.72, 1.00],
+        [0.72, 1.00, 0.52],
+        [1.00, 0.34, 0.78]
+    ]
 
     public init(
         size: CGFloat = 13.5,
@@ -24,46 +30,31 @@ public struct DashboardIconGlyph: View {
         GeometryReader { proxy in
             let s = min(proxy.size.width, proxy.size.height)
             let scale = s / 24.0
-
-            let baselineY = 19.2 * scale
-            let baselineLineWidth = max(1.0, 1.45 * scale)
-
-            let barWidth = 3.5 * scale
-            let barRadius = 1.25 * scale
-            let bottomY = 17.2 * scale
-
-            let leftBar = CGRect(x: 4.5 * scale, y: 11.2 * scale, width: barWidth, height: bottomY - 11.2 * scale)
-            let midBar = CGRect(x: 10.25 * scale, y: 5.0 * scale, width: barWidth, height: bottomY - 5.0 * scale)
-            let rightBar = CGRect(x: 16.0 * scale, y: 8.2 * scale, width: barWidth, height: bottomY - 8.2 * scale)
+            let cellSize = 4.2 * scale
+            let corner = 1.2 * scale
 
             ZStack {
-                // Quiet horizon baseline
-                Path { path in
-                    path.move(to: CGPoint(x: 3.4 * scale, y: baselineY))
-                    path.addLine(to: CGPoint(x: 20.6 * scale, y: baselineY))
-                }
-                .stroke(
-                    .primary.opacity(isActive ? 0.44 : 0.36),
-                    style: StrokeStyle(lineWidth: baselineLineWidth, lineCap: .round)
-                )
+                ForEach(0..<3, id: \.self) { row in
+                    ForEach(0..<3, id: \.self) { col in
+                        let rect = CGRect(
+                            x: Self.cellOffsets[col] * scale,
+                            y: Self.cellOffsets[row] * scale,
+                            width: cellSize,
+                            height: cellSize
+                        )
+                        let baseOpacity = Self.cellOpacities[row][col]
+                        let effectiveOpacity = isActive ? baseOpacity : max(0.32, baseOpacity * 0.92)
 
-                // Left cadence pillar (medium luminance)
-                Path { path in
-                    path.addRoundedRect(in: leftBar, cornerSize: CGSize(width: barRadius, height: barRadius), style: .continuous)
+                        Path { path in
+                            path.addRoundedRect(
+                                in: rect,
+                                cornerSize: CGSize(width: corner, height: corner),
+                                style: .continuous
+                            )
+                        }
+                        .fill(.primary.opacity(effectiveOpacity))
+                    }
                 }
-                .fill(.primary.opacity(isActive ? 0.64 : 0.58))
-
-                // Center hero pillar (full luminance)
-                Path { path in
-                    path.addRoundedRect(in: midBar, cornerSize: CGSize(width: barRadius, height: barRadius), style: .continuous)
-                }
-                .fill(.primary.opacity(1.0))
-
-                // Right cadence pillar (high luminance)
-                Path { path in
-                    path.addRoundedRect(in: rightBar, cornerSize: CGSize(width: barRadius, height: barRadius), style: .continuous)
-                }
-                .fill(.primary.opacity(isActive ? 0.84 : 0.76))
             }
         }
         .frame(width: size, height: size)
@@ -73,7 +64,7 @@ public struct DashboardIconGlyph: View {
 
 // MARK: - Bespoke Dashboard Backlit Icon Badge
 
-/// Drop-in Main Menu badge for the Dashboard route using the chosen Horizon Bars vector glyph
+/// Drop-in Main Menu badge for the Dashboard route using the chosen Cadence Grid vector glyph
 /// inside Taskaty's outward-fading backlit matte squircle tile (matching `BacklitIconBadge` 1:1).
 public struct DashboardBacklitIconBadge: View {
     public let size: CGFloat
