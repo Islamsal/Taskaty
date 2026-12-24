@@ -8,6 +8,7 @@ public struct PersistedState: Codable, Equatable, Sendable {
     public var tasks: [TaskItem]
     public var archivedTasks: [TaskItem]
     public var settings: AppSettings
+    public var titleHistory: [TaskTitleHistoryEntry]
     public var lastSavedAt: Date
 
     public init(
@@ -15,12 +16,14 @@ public struct PersistedState: Codable, Equatable, Sendable {
         tasks: [TaskItem] = [],
         archivedTasks: [TaskItem] = [],
         settings: AppSettings = AppSettings(),
+        titleHistory: [TaskTitleHistoryEntry] = [],
         lastSavedAt: Date = Date()
     ) {
         self.schemaVersion = schemaVersion
         self.tasks = tasks
         self.archivedTasks = archivedTasks
         self.settings = settings
+        self.titleHistory = titleHistory
         self.lastSavedAt = lastSavedAt
     }
 
@@ -29,6 +32,7 @@ public struct PersistedState: Codable, Equatable, Sendable {
         case tasks
         case archivedTasks
         case settings
+        case titleHistory
         case lastSavedAt
     }
 
@@ -39,6 +43,7 @@ public struct PersistedState: Codable, Equatable, Sendable {
         self.tasks = try container.decodeIfPresent([TaskItem].self, forKey: .tasks) ?? []
         self.archivedTasks = try container.decodeIfPresent([TaskItem].self, forKey: .archivedTasks) ?? []
         self.settings = try container.decodeIfPresent(AppSettings.self, forKey: .settings) ?? AppSettings()
+        self.titleHistory = try container.decodeIfPresent([TaskTitleHistoryEntry].self, forKey: .titleHistory) ?? []
         self.lastSavedAt = try container.decodeIfPresent(Date.self, forKey: .lastSavedAt) ?? Date()
     }
 }

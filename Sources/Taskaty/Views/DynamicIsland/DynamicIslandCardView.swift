@@ -36,7 +36,8 @@ public struct DynamicIslandCardView: View {
     public let forceExpandForSnapshot: Bool
 
     @ViewState private var quickAddText: String
-    @FocusState private var isQuickAddFocused: Bool
+    @ViewState private var isQuickAddFocused: Bool = false
+    @ViewState private var dismissedPredictionDraft: String?
 
     public init(
         store: TaskStore,
@@ -162,9 +163,15 @@ public struct DynamicIslandCardView: View {
                 }
             } else {
                 isQuickAddFocused = false
+                dismissedPredictionDraft = nil
                 if !forceExpandForSnapshot {
                     quickAddText = ""
                 }
+            }
+        }
+        .onChange(of: quickAddText) { _, newValue in
+            if let dismissed = dismissedPredictionDraft, dismissed != newValue {
+                dismissedPredictionDraft = nil
             }
         }
     }
@@ -642,23 +649,66 @@ public struct DynamicIslandCardView: View {
         }
     }
 
-    // MARK: - Inline Quick-Add Field
+    // MARK: - Inline Quick-Add Field (Predictive Ghost Completion + Tab Accept)
+
+    private var activeQuickAddPrediction: TaskTitlePrediction? {
+        if dismissedPredictionDraft == quickAddText {
+            return nil
+        }
+        return store.predictTaskTitle(for: quickAddText)
+    }
 
     private var inlineQuickAddBar: some View {
         let trimmed = quickAddText.trimmingCharacters(in: .whitespacesAndNewlines)
+        let prediction = activeQuickAddPrediction
+        let textNSColor = palette.isDark
+            ? NSColor(srgbRed: 0.96, green: 0.96, blue: 0.97, alpha: 1.0)
+            : NSColor(srgbRed: 0.11, green: 0.10, blue: 0.09, alpha: 1.0)
+        let placeholderNSColor = palette.isDark
+            ? NSColor(srgbRed: 0.55, green: 0.55, blue: 0.58, alpha: 0.85)
+            : NSColor(srgbRed: 0.44, green: 0.41, blue: 0.38, alpha: 0.80)
+        let ghostNSColor = palette.isDark
+            ? NSColor(srgbRed: 0.96, green: 0.96, blue: 0.97, alpha: 0.34)
+            : NSColor(srgbRed: 0.11, green: 0.10, blue: 0.09, alpha: 0.34)
 
         return HStack(spacing: 8) {
-            TextField("New task for today...", text: $quickAddText)
-                .textFieldStyle(.plain)
-                .font(TaskatyTypography.taskTitle)
-                .foregroundStyle(palette.textPrimary)
-                .focused($isQuickAddFocused)
-                .onSubmit {
+            PredictiveTaskTextField(
+                text: $quickAddText,
+                placeholder: "New task for today...",
+                prediction: prediction,
+                font: NSFont.systemFont(ofSize: 13.5, weight: .regular),
+                textColor: textNSColor,
+                placeholderColor: placeholderNSColor,
+                ghostColor: ghostNSColor,
+                isFocused: $isQuickAddFocused,
+                onSubmit: {
                     submitCurrentDraft()
-                }
-                .onExitCommand {
+                },
+                onAcceptPrediction: { accepted in
+                    quickAddText = accepted.canonicalTitle
+                    dismissedPredictionDraft = nil
+                },
+                onDismissPrediction: {
+                    dismissedPredictionDraft = quickAddText
+                },
+                onEscape: {
                     onSetQuickAddVisible(false)
                 }
+            )
+            .frame(height: 22)
+
+            if let prediction {
+                Button {
+                    quickAddText = prediction.canonicalTitle
+                    dismissedPredictionDraft = nil
+                    isQuickAddFocused = true
+                } label: {
+                    KeycapBadge("Tab", palette: palette)
+                }
+                .buttonStyle(.plain)
+                .help("Accept \"\(prediction.canonicalTitle)\" (Tab)")
+                .transition(.opacity.combined(with: .scale(scale: 0.92)))
+            }
 
             Button {
                 submitCurrentDraft()
@@ -686,11 +736,13 @@ public struct DynamicIslandCardView: View {
                         .strokeBorder(palette.hairlineStrong, lineWidth: 0.9)
                 }
         }
+        .animation(TaskatyMetrics.easeHover, value: prediction != nil)
     }
 
     private func submitCurrentDraft() {
         let submitted = quickAddText
         quickAddText = ""
+        dismissedPredictionDraft = nil
         onSubmitQuickAdd(submitted)
     }
 

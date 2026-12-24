@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 import TaskatyCore
 
@@ -20,7 +21,8 @@ public struct TodayTasksView: View {
     @ViewState private var createAs24Hours = false
     @ViewState private var isArchivedExpanded = false
     @ViewState private var hoveredStarter: StarterIntent?
-    @FocusState private var isComposerFocused: Bool
+    @ViewState private var isComposerFocused = false
+    @ViewState private var dismissedPredictionKey: String?
 
     private enum StarterIntent: Equatable {
         case priority
@@ -145,6 +147,14 @@ public struct TodayTasksView: View {
                 onComposerFocusChanged(false)
             }
         }
+    }
+
+    private var activePrediction: TaskTitlePrediction? {
+        guard !newTaskTitle.isEmpty,
+              dismissedPredictionKey != newTaskTitle else {
+            return nil
+        }
+        return store.predictTaskTitle(for: newTaskTitle)
     }
 
     private func consumePendingComposerFocusIfNeeded() {
@@ -311,16 +321,44 @@ public struct TodayTasksView: View {
                 .foregroundStyle(isComposerFocused ? palette.textPrimary : palette.textSecondary)
                 .frame(width: 24, height: 24)
 
-            TextField(
-                composerPlaceholder,
-                text: $newTaskTitle
+            PredictiveTaskTextField(
+                text: $newTaskTitle,
+                placeholder: composerPlaceholder,
+                prediction: activePrediction,
+                font: .systemFont(ofSize: 13.5, weight: .regular),
+                textColor: NSColor(palette.textPrimary),
+                placeholderColor: NSColor(palette.textTertiary),
+                ghostColor: NSColor(palette.textSecondary.opacity(palette.isDark ? 0.42 : 0.48)),
+                isFocused: $isComposerFocused,
+                onSubmit: {
+                    submitNewTask()
+                },
+                onAcceptPrediction: { _ in
+                    dismissedPredictionKey = nil
+                },
+                onDismissPrediction: {
+                    dismissedPredictionKey = newTaskTitle
+                }
             )
-            .textFieldStyle(.plain)
-            .font(TaskatyTypography.taskTitle)
-            .foregroundStyle(palette.textPrimary)
-            .focused($isComposerFocused)
-            .onSubmit {
-                submitNewTask()
+            .frame(height: 22)
+            .onChange(of: newTaskTitle) { _, _ in
+                if dismissedPredictionKey != nil && dismissedPredictionKey != newTaskTitle {
+                    dismissedPredictionKey = nil
+                }
+            }
+
+            // Whisper-subtle clickable Tab badge shown ONLY while a ghost prediction is active
+            if let prediction = activePrediction {
+                Button {
+                    newTaskTitle = prediction.canonicalTitle
+                    dismissedPredictionKey = nil
+                    isComposerFocused = true
+                } label: {
+                    KeycapBadge("Tab")
+                }
+                .buttonStyle(.plain)
+                .help("Press Tab or tap to complete “\(prediction.canonicalTitle)”")
+                .transition(.opacity.combined(with: .scale(scale: 0.90)))
             }
 
             // Compact removable 24h mode pill (only visible when toggled via starter or shortcut)
@@ -441,7 +479,7 @@ public struct TodayTasksView: View {
             starterChip(
                 id: .progression,
                 icon: "point.topleft.down.to.point.bottomright.curvepath",
-                title: "Create a 3-step progression",
+                title: "Start a progression",
                 subtitle: "Interactive milestone track"
             ) {
                 withAnimation(layoutTransition) {
@@ -686,6 +724,7 @@ public struct TodayTasksView: View {
             )
         }
         newTaskTitle = ""
+        dismissedPredictionKey = nil
         isComposerFocused = true
     }
 }

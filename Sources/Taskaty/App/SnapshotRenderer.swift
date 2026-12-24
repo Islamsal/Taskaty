@@ -314,6 +314,99 @@ enum SnapshotRenderer {
             .environment(\.colorScheme, palette.colorScheme)
             try renderHostedPNG(view, size: NSSize(width: 720, height: 600), appearance: .darkAqua, to: outputDir.appendingPathComponent("profile_icon_picker_expanded_dark.png"))
         }
+
+        // 16. Predictive Ghost-Text Composer + Crisp Outward-Glow Icon Badges (Dark)
+        do {
+            let store = makeDemoStore(theme: .dark, accent: .white, includePreMidnight: false)
+            store.addTask(title: "Review pull requests", period: .thisDay)
+            let palette = TaskatyPalette.resolve(from: store.settings)
+            let prediction = store.predictTaskTitle(for: "Rev")
+            let cardHeight = DynamicIslandCardView.estimatedCardHeight(for: store, showsQuickAdd: true)
+            let frame = m5Geometry.expandedFrame(cardHeight: cardHeight + 16)
+            let view = ZStack(alignment: .top) {
+                LinearGradient(
+                    colors: [Color(hex: 0x1D2534), Color(hex: 0x141822)],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+                VStack(spacing: 18) {
+                    // Crisp outward-glow icon badges row (verifying zero center washout)
+                    HStack(spacing: 18) {
+                        HStack(spacing: 10) {
+                            BacklitIconBadge(systemName: "plus", size: 28, isActive: true, palette: palette)
+                            Text("New task")
+                                .font(TaskatyTypography.sidebarItem)
+                                .foregroundStyle(palette.textPrimary)
+                        }
+                        HStack(spacing: 10) {
+                            BacklitIconBadge(systemName: "point.3.connected.trianglepath.dotted", size: 28, isActive: true, palette: palette)
+                            Text("Connections")
+                                .font(TaskatyTypography.sidebarItem)
+                                .foregroundStyle(palette.textPrimary)
+                        }
+                        HStack(spacing: 10) {
+                            BacklitIconBadge(systemName: "person", size: 28, isActive: false, palette: palette)
+                            Text("Profile")
+                                .font(TaskatyTypography.sidebarItem)
+                                .foregroundStyle(palette.textSecondary)
+                        }
+                    }
+                    .padding(.horizontal, 18)
+                    .padding(.vertical, 12)
+                    .smokedGlassSurface(cornerRadius: 12, palette: palette)
+
+                    // Predictive ghost-text composer preview showing typed prefix + shadow suffix + Tab badge
+                    HStack(spacing: 10) {
+                        Image(systemName: "plus")
+                            .font(.system(size: 13.5, weight: .medium))
+                            .foregroundStyle(palette.textSecondary)
+
+                        PredictiveTaskTextField(
+                            text: .constant("Rev"),
+                            placeholder: "Add a task for today...",
+                            prediction: prediction,
+                            font: NSFont.systemFont(ofSize: 13.5, weight: .regular),
+                            textColor: NSColor(srgbRed: 0.96, green: 0.96, blue: 0.97, alpha: 1.0),
+                            placeholderColor: NSColor(srgbRed: 0.55, green: 0.55, blue: 0.58, alpha: 0.85),
+                            ghostColor: NSColor(srgbRed: 0.96, green: 0.96, blue: 0.97, alpha: 0.34),
+                            onSubmit: {}
+                        )
+                        .frame(height: 22)
+
+                        if prediction != nil {
+                            KeycapBadge("Tab", palette: palette)
+                        }
+                    }
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 12)
+                    .background {
+                        RoundedRectangle(cornerRadius: 12, style: .continuous)
+                            .fill(palette.card)
+                            .overlay {
+                                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                    .strokeBorder(palette.hairlineStrong, lineWidth: 1)
+                            }
+                    }
+                    .frame(width: 520)
+
+                    // Also verify Dynamic Island quick-add with predictive ghost completion
+                    DynamicIslandCardView(
+                        store: store,
+                        geometry: nonNotchGeometry,
+                        isExpanded: true,
+                        showsQuickAdd: true,
+                        initialQuickAddText: "Rev",
+                        forceExpandForSnapshot: true
+                    )
+                    .frame(width: frame.width, height: frame.height - 28)
+                }
+                .padding(.top, 28)
+            }
+            .frame(width: 680, height: 640)
+            .taskatyPalette(palette)
+            .environment(\.colorScheme, palette.colorScheme)
+            try renderHostedPNG(view, size: NSSize(width: 680, height: 640), appearance: .darkAqua, to: outputDir.appendingPathComponent("main_window_predictive_dark.png"))
+        }
     }
 
     private static func makeEmptyStore(

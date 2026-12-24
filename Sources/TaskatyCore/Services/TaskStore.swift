@@ -20,6 +20,9 @@ public final class TaskStore {
     /// Persistent application preferences.
     public private(set) var settings: AppSettings
 
+    /// Learned task title history retained across midnight resets for local predictive input.
+    public private(set) var titleHistory: [TaskTitleHistoryEntry]
+
     /// Pending alert when a `.thisDay` task is created within the pre-midnight window.
     public var activePreMidnightPrompt: PreMidnightPrompt?
 
@@ -60,6 +63,9 @@ public final class TaskStore {
     private let timersEnabled: Bool
 
     @ObservationIgnored
+    private var isSeedingDemoTasks: Bool = false
+
+    @ObservationIgnored
     nonisolated(unsafe) private var periodicTimer: Timer?
 
     @ObservationIgnored
@@ -95,6 +101,7 @@ public final class TaskStore {
             calendar: calendar
         )
         self.settings = loaded.settings
+        self.titleHistory = loaded.titleHistory
         self.dayProgress = DayProgressCalculator.dayProgress(for: now, calendar: calendar)
         self.lastSweepDate = now
 
@@ -229,6 +236,9 @@ public final class TaskStore {
         )
 
         tasks.append(item)
+        if !isSeedingDemoTasks {
+            TaskPredictionEngine.record(title: item.title, at: timestamp, into: &titleHistory)
+        }
         saveState(now: timestamp)
 
         if item.period == .thisDay,
@@ -617,12 +627,28 @@ public final class TaskStore {
         saveState()
     }
 
+    // MARK: - Predictive Task Input
+
+    /// Returns the best inline ghost-text prediction learned from past tasks, or `nil` on cold start.
+    public func predictTaskTitle(for input: String) -> TaskTitlePrediction? {
+        TaskPredictionEngine.predict(for: input, history: titleHistory, now: nowProvider())
+    }
+
+    /// Clears all learned task title predictions from memory and disk.
+    public func clearTitleHistory() {
+        guard !titleHistory.isEmpty else { return }
+        titleHistory.removeAll()
+        saveState()
+    }
+
     // MARK: - Demo Seed (Explicit Opt-In Only)
 
     /// Seeds clean sample tasks for `--demo` mode, SwiftUI Previews, or verification screenshots.
     /// Never called automatically on normal first launch.
     public func seedDemoTasks() {
         guard tasks.isEmpty else { return }
+        isSeedingDemoTasks = true
+        defer { isSeedingDemoTasks = false }
         let now = nowProvider()
 
         _ = addTask(
@@ -686,6 +712,7 @@ public final class TaskStore {
             tasks: tasks,
             archivedTasks: archivedTasks,
             settings: settings,
+            titleHistory: titleHistory,
             lastSavedAt: now ?? nowProvider()
         )
         try? persistence.save(snapshot)

@@ -14,6 +14,7 @@ A minimalist, pure-Swift check-circle task manager for macOS with Dynamic Island
 - **Dynamic Island Panel** — Native floating check-in surface that tucks cleanly beneath the MacBook notch / camera area and wraps active tasks in a continuous perimeter day-progress ring.
 - **Flexible Task Periods** — Set tasks to **This Day** (resets at local `12:00 AM`), **24 Hours** (rolls cleanly across midnight), or **Custom Hours** (`1–168h`), with pre-midnight handling for unfinished daily tasks.
 - **Multi-Step Progressions** — Break larger outcomes into ordered check-circle milestones with live completion fraction tracking.
+- **Local Predictive Input** — Learns privately on-device from tasks you create across days (never guesses on cold start) and displays pixel-aligned ghost-text completions accepted with `Tab` or `→` in both the main window and Dynamic Island quick-add.
 - **Appearance & Lighting** — **Dark** (Obsidian) and **Light** (Warm Ivory) themes with **Pure White** or **Ice Blue** accent illumination, plus collapsible sidebar positioning (right or left).
 - **Custom App Icon & Dock Themes** — 5 built-in icon geometries (`Perimeter Halo`, `Eclipse Disc`, `Progression Monolith`, `Horizon Island`, `Horology Aperture`) × 6 themes applied live to the macOS Dock.
 - **Profile & Local Persistence** — Editable display name, lossless profile avatar with non-destructive crop/zoom framing, optional launch at login, and 100% local JSON persistence.

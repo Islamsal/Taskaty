@@ -94,8 +94,9 @@ public extension View {
 
 // MARK: - Backlit Icon Badge
 
-/// Squircle icon badge where a concentrated directional light emitter sits BEHIND
-/// a matte dark-charcoal glyph silhouette inside a dark smoked-glass container.
+/// Squircle icon badge with a calm matte obsidian/ivory interior for 100% crisp glyph legibility
+/// and a delicate outward-fading white (or ice-blue) ambient halo + perimeter rim catchlight
+/// blooming softly from the tile's edges outward — never obscuring the icon strokes.
 public struct BacklitIconBadge: View {
     @Environment(\.taskatyPalette) private var envPalette
 
@@ -133,134 +134,120 @@ public struct BacklitIconBadge: View {
     public var body: some View {
         let cornerRadius = size * 0.27
         let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-        let glyphSize = size * 0.48
+        let glyphSize = size * 0.46
 
         ZStack {
-            // Smoked-glass container base
+            // 1. Calm matte container tile (central 70% stays clean dark obsidian / warm ivory so glyph pops crisply)
             shape
                 .fill(
                     LinearGradient(
                         colors: palette.isDark
-                            ? [Color(hex: 0x0A0A0D), Color(hex: 0x141418)]
-                            : [Color(hex: 0xF5F1E9), Color(hex: 0xEAE4D9)],
+                            ? (isActive
+                                ? [Color(hex: 0x17171C), Color(hex: 0x131317)]
+                                : [Color(hex: 0x121216), Color(hex: 0x15151A)])
+                            : (isActive
+                                ? [Color(hex: 0xFDFBF7), Color(hex: 0xF3EFE6)]
+                                : [Color(hex: 0xF5F1E9), Color(hex: 0xECE6DB)]),
                         startPoint: .top,
                         endPoint: .bottom
                     )
                 )
 
-            // Concentrated physical light emitter tucked BEHIND the foreground glyph
-            if isActive {
-                if palette.isDark {
-                    // Tight floor scatter inside the smoked glass
-                    RadialGradient(
-                        stops: [
-                            .init(color: palette.lightEmitter.opacity(0.62), location: 0.0),
-                            .init(color: palette.lightBloom.opacity(0.24), location: 0.34),
-                            .init(color: palette.lightBloom.opacity(0.06), location: 0.65),
-                            .init(color: .clear, location: 1.0)
-                        ],
-                        center: emitterAlignment,
-                        startRadius: 0,
-                        endRadius: size * 0.62
-                    )
-                    .clipShape(shape)
-
-                    // Concentrated hot LED core peeking past the glyph edge
-                    Circle()
-                        .fill(
-                            RadialGradient(
-                                colors: [
-                                    palette.lightCore.opacity(0.95),
-                                    palette.lightEmitter.opacity(0.45),
-                                    .clear
-                                ],
-                                center: .center,
-                                startRadius: 0,
-                                endRadius: size * 0.24
-                            )
+            // 2. Whisper-faint edge-only top perimeter sheen (strictly near rim, zero center orb)
+            if isActive && palette.isDark {
+                shape
+                    .fill(
+                        LinearGradient(
+                            stops: [
+                                .init(color: palette.lightBloom.opacity(0.10), location: 0.0),
+                                .init(color: palette.lightBloom.opacity(0.03), location: 0.22),
+                                .init(color: .clear, location: 0.48)
+                            ],
+                            startPoint: .top,
+                            endPoint: .bottom
                         )
-                        .frame(width: size * 0.46, height: size * 0.46)
-                        .offset(
-                            x: (emitterAlignment.x - 0.5) * size * 0.55,
-                            y: (emitterAlignment.y - 0.5) * size * 0.55
-                        )
-                        .blur(radius: size * 0.04)
-                        .clipShape(shape)
-                } else {
-                    // Light mode: subtle warm porcelain highlight glow behind crisp charcoal glyph
-                    RadialGradient(
-                        colors: [
-                            palette.lightCore.opacity(0.10),
-                            .clear
-                        ],
-                        center: emitterAlignment,
-                        startRadius: 0,
-                        endRadius: size * 0.58
                     )
-                    .clipShape(shape)
-                }
             }
 
-            // Matte dark-charcoal glyph silhouette occluding the emitter with crisp edge catchlight
+            // 3. Razor-crisp, unobstructed icon glyph foreground
             if palette.isDark {
-                if isActive {
-                    // Tight specular back-rim catchlight hugging the glyph silhouette
-                    Image(systemName: systemName)
-                        .font(.system(size: glyphSize, weight: .semibold))
-                        .foregroundStyle(palette.lightCore.opacity(0.82))
-                        .offset(
-                            x: (emitterAlignment.x - 0.5) * 1.1,
-                            y: (emitterAlignment.y - 0.5) * 1.1 - 0.35
-                        )
-                        .blur(radius: 0.45)
-
-                    // Foreground charcoal-gunmetal glyph silhouette with luminous top rim legibility
-                    Image(systemName: systemName)
-                        .font(.system(size: glyphSize, weight: .semibold))
-                        .foregroundStyle(
-                            LinearGradient(
-                                stops: [
-                                    .init(color: Color(hex: 0xD6DAE2), location: 0.0),
-                                    .init(color: Color(hex: 0x52525C), location: 0.38),
-                                    .init(color: Color(hex: 0x26262E), location: 1.0)
-                                ],
-                                startPoint: .top,
-                                endPoint: .bottom
-                            )
-                        )
-                        .shadow(color: Color.black.opacity(0.75), radius: 1.4, x: 0, y: 1.1)
-                } else {
-                    Image(systemName: systemName)
-                        .font(.system(size: glyphSize, weight: .medium))
-                        .foregroundStyle(palette.textSecondary.opacity(0.85))
-                }
+                Image(systemName: systemName)
+                    .font(.system(size: glyphSize, weight: isActive ? .semibold : .medium))
+                    .foregroundStyle(isActive ? palette.textPrimary : palette.textSecondary.opacity(0.84))
             } else {
                 Image(systemName: systemName)
                     .font(.system(size: glyphSize, weight: isActive ? .semibold : .medium))
                     .foregroundStyle(isActive ? palette.lightCore : palette.textSecondary)
             }
 
-            // Top-and-bottom specular rim catchlight
+            // 4. Delicate luminous perimeter rim catchlight along the squircle edge
             shape
                 .strokeBorder(
                     LinearGradient(
                         stops: [
-                            .init(color: palette.isDark
-                                  ? Color.white.opacity(isActive ? 0.28 : 0.16)
-                                  : Color.white.opacity(0.85), location: 0.0),
-                            .init(color: palette.specularSide, location: 0.45),
-                            .init(color: palette.specularSide, location: 0.55),
-                            .init(color: palette.isDark
-                                  ? Color.white.opacity(isActive ? 0.18 : 0.09)
-                                  : Color.black.opacity(0.10), location: 1.0)
+                            .init(
+                                color: palette.isDark
+                                    ? (isActive ? palette.lightCore.opacity(0.42) : Color.white.opacity(0.14))
+                                    : (isActive ? palette.lightCore.opacity(0.24) : Color.white.opacity(0.85)),
+                                location: 0.0
+                            ),
+                            .init(
+                                color: palette.isDark
+                                    ? (isActive ? palette.lightBloom.opacity(0.15) : palette.specularSide)
+                                    : (isActive ? palette.lightCore.opacity(0.10) : Color.black.opacity(0.04)),
+                                location: 0.44
+                            ),
+                            .init(
+                                color: palette.isDark
+                                    ? (isActive ? palette.lightBloom.opacity(0.13) : palette.specularSide)
+                                    : (isActive ? palette.lightCore.opacity(0.08) : Color.black.opacity(0.04)),
+                                location: 0.56
+                            ),
+                            .init(
+                                color: palette.isDark
+                                    ? (isActive ? palette.lightCore.opacity(0.24) : Color.white.opacity(0.08))
+                                    : (isActive ? palette.lightCore.opacity(0.16) : Color.black.opacity(0.10)),
+                                location: 1.0
+                            )
                         ],
                         startPoint: .top,
                         endPoint: .bottom
                     ),
-                    lineWidth: 1
+                    lineWidth: isActive ? 0.95 : 0.85
                 )
         }
         .frame(width: size, height: size)
+        // 5. Soft outward-fading ambient halo blooming seamlessly from the tile's edges outward
+        //    (strictly feathered to 0% well inside its bounds — zero outer box or clipped edge!)
+        .shadow(
+            color: isActive
+                ? (palette.isDark ? palette.lightBloom.opacity(0.26) : palette.lightBloom.opacity(0.12))
+                : .clear,
+            radius: palette.isDark ? size * 0.24 : size * 0.14,
+            x: 0,
+            y: 0
+        )
+        .background {
+            if isActive && palette.isDark {
+                Circle()
+                    .fill(
+                        RadialGradient(
+                            stops: [
+                                .init(color: palette.lightBloom.opacity(0.20), location: 0.28),
+                                .init(color: palette.lightBloom.opacity(0.08), location: 0.56),
+                                .init(color: palette.lightBloom.opacity(0.02), location: 0.80),
+                                .init(color: .clear, location: 1.0)
+                            ],
+                            center: .center,
+                            startRadius: size * 0.16,
+                            endRadius: size * 0.82
+                        )
+                    )
+                    .frame(width: size * 1.68, height: size * 1.68)
+                    .allowsHitTesting(false)
+                    .transition(.opacity)
+            }
+        }
         .animation(TaskatyMetrics.easeHover, value: isActive)
     }
 }

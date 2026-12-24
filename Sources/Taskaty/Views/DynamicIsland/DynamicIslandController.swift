@@ -31,12 +31,12 @@ public final class DynamicIslandController {
     private var measuredCardHeight: CGFloat = 0
     private weak var previousFrontmostApp: NSRunningApplication?
 
-    private var collapseTimer: Timer?
-    private var peekDismissTimer: Timer?
-    private var periodicPopupTimer: Timer?
-    private var globalClickMonitor: Any?
-    private var screenObserver: NSObjectProtocol?
-    private var wakeObserver: NSObjectProtocol?
+    nonisolated(unsafe) private var collapseTimer: Timer?
+    nonisolated(unsafe) private var peekDismissTimer: Timer?
+    nonisolated(unsafe) private var periodicPopupTimer: Timer?
+    nonisolated(unsafe) private var globalClickMonitor: Any?
+    nonisolated(unsafe) private var screenObserver: NSObjectProtocol?
+    nonisolated(unsafe) private var wakeObserver: NSObjectProtocol?
 
     private var lastObservedPopupInterval: Double = -1
     private var isObservingStore = false
