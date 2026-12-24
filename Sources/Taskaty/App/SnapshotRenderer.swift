@@ -1,0 +1,432 @@
+import AppKit
+import SwiftUI
+import TaskatyCore
+
+/// Renders deterministic 2x Retina PNG snapshots of all key Taskaty UI states
+/// when invoked with `--render-snapshots <output-dir>`.
+@MainActor
+enum SnapshotRenderer {
+    static func renderAll(to directoryPath: String) throws {
+        let outputDir = URL(fileURLWithPath: directoryPath, isDirectory: true)
+        try FileManager.default.createDirectory(at: outputDir, withIntermediateDirectories: true)
+
+        let m5Geometry = NotchGeometry.compute(
+            screenFrame: NSRect(x: 0, y: 0, width: 1512, height: 993),
+            safeAreaTop: 40,
+            auxiliaryTopLeft: NSRect(x: 0, y: 953, width: 726.5, height: 40),
+            auxiliaryTopRight: NSRect(x: 785.5, y: 953, width: 726.5, height: 40)
+        )
+
+        let nonNotchGeometry = NotchGeometry.compute(
+            screenFrame: NSRect(x: 0, y: 0, width: 1440, height: 900),
+            safeAreaTop: 0,
+            auxiliaryTopLeft: nil,
+            auxiliaryTopRight: nil
+        )
+
+        // 1. Dynamic Island — Dark (Default), Floating Box over simulated desktop wallpaper + M5 Pro camera pill
+        do {
+            let store = makeDemoStore(theme: .dark, accent: .white, includePreMidnight: false)
+            let cardHeight = DynamicIslandCardView.estimatedCardHeight(for: store, showsQuickAdd: false)
+            let frame = m5Geometry.expandedFrame(cardHeight: cardHeight + 16)
+            let view = ZStack(alignment: .top) {
+                // Simulated macOS desktop wallpaper (soft dark slate & sapphire bloom)
+                LinearGradient(
+                    colors: [Color(hex: 0x222938), Color(hex: 0x161B26), Color(hex: 0x12151E)],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                )
+                // Mock physical M5 Pro top-bar strip & hardware camera pill (for visual context only)
+                VStack(spacing: 0) {
+                    ZStack {
+                        Color.white.opacity(0.06)
+                            .frame(height: m5Geometry.safeAreaTop)
+                        Capsule(style: .continuous)
+                            .fill(Color.black)
+                            .frame(width: m5Geometry.cutoutRect.width, height: 26)
+                    }
+                    Spacer()
+                }
+                DynamicIslandCardView(
+                    store: store,
+                    geometry: m5Geometry,
+                    isExpanded: true,
+                    showsQuickAdd: false,
+                    forceExpandForSnapshot: true
+                )
+                .frame(width: frame.width, height: frame.height)
+            }
+            .frame(width: frame.width + 64, height: frame.height + 18)
+            try renderPNG(view, to: outputDir.appendingPathComponent("island_dark_expanded.png"))
+        }
+
+        // 2. Dynamic Island — Light (Warm Ivory Floating Box over light macOS wallpaper)
+        do {
+            let store = makeDemoStore(theme: .light, accent: .white, includePreMidnight: false)
+            let cardHeight = DynamicIslandCardView.estimatedCardHeight(for: store, showsQuickAdd: false)
+            let frame = m5Geometry.expandedFrame(cardHeight: cardHeight + 16)
+            let view = ZStack(alignment: .top) {
+                LinearGradient(
+                    colors: [Color(hex: 0xDCE3EC), Color(hex: 0xECE8E1), Color(hex: 0xD7D2C9)],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                )
+                VStack(spacing: 0) {
+                    ZStack {
+                        Color.white.opacity(0.35)
+                            .frame(height: m5Geometry.safeAreaTop)
+                        Capsule(style: .continuous)
+                            .fill(Color.black)
+                            .frame(width: m5Geometry.cutoutRect.width, height: 26)
+                    }
+                    Spacer()
+                }
+                DynamicIslandCardView(
+                    store: store,
+                    geometry: m5Geometry,
+                    isExpanded: true,
+                    showsQuickAdd: false,
+                    forceExpandForSnapshot: true
+                )
+                .frame(width: frame.width, height: frame.height)
+            }
+            .frame(width: frame.width + 64, height: frame.height + 18)
+            try renderPNG(view, to: outputDir.appendingPathComponent("island_light_expanded.png"))
+        }
+
+        // 3. Dynamic Island — Pre-Midnight 3h Prompt + Quick-Add Open (Dark + Ice Blue Floating Box)
+        do {
+            let store = makeDemoStore(theme: .dark, accent: .iceBlue, includePreMidnight: true)
+            let cardHeight = DynamicIslandCardView.estimatedCardHeight(for: store, showsQuickAdd: true)
+            let frame = m5Geometry.expandedFrame(cardHeight: cardHeight + 16)
+            let view = ZStack(alignment: .top) {
+                LinearGradient(
+                    colors: [Color(hex: 0x1D2534), Color(hex: 0x141822)],
+                    startPoint: .top,
+                    endPoint: .bottom
+                )
+                VStack(spacing: 0) {
+                    ZStack {
+                        Color.white.opacity(0.05)
+                            .frame(height: m5Geometry.safeAreaTop)
+                        Capsule(style: .continuous)
+                            .fill(Color.black)
+                            .frame(width: m5Geometry.cutoutRect.width, height: 26)
+                    }
+                    Spacer()
+                }
+                DynamicIslandCardView(
+                    store: store,
+                    geometry: m5Geometry,
+                    isExpanded: true,
+                    showsQuickAdd: true,
+                    initialQuickAddText: "Review tomorrow's launch checklist",
+                    forceExpandForSnapshot: true
+                )
+                .frame(width: frame.width, height: frame.height)
+            }
+            .frame(width: frame.width + 64, height: frame.height + 18)
+            try renderHostedPNG(
+                view,
+                size: NSSize(width: frame.width + 64, height: frame.height + 18),
+                appearance: .darkAqua,
+                to: outputDir.appendingPathComponent("island_premidnight_iceblue.png")
+            )
+        }
+
+        // 4. Dynamic Island — Collapsed Whisper-Subtle Trigger Over M5 Pro Camera Pill
+        do {
+            let store = makeDemoStore(theme: .dark, accent: .white, includePreMidnight: false)
+            let collapsed = m5Geometry.collapsedFrame
+            let view = ZStack(alignment: .top) {
+                VStack(spacing: 0) {
+                    LinearGradient(
+                        colors: [Color(hex: 0xD8DCE3), Color(hex: 0xCBD1DA)],
+                        startPoint: .leading,
+                        endPoint: .trailing
+                    )
+                    .frame(height: 40)
+                    LinearGradient(
+                        colors: [Color(hex: 0x20242C), Color(hex: 0x14171D)],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                }
+                // Simulated physical M5 Pro camera pill
+                Capsule(style: .continuous)
+                    .fill(Color.black)
+                    .frame(width: m5Geometry.cutoutRect.width, height: 26)
+                    .padding(.top, 7)
+
+                DynamicIslandCardView(
+                    store: store,
+                    geometry: m5Geometry,
+                    isExpanded: false,
+                    isHoveringCollapsed: false,
+                    showsQuickAdd: false
+                )
+                .frame(width: collapsed.width, height: collapsed.height)
+            }
+            .frame(width: 320, height: 96)
+            try renderPNG(view, to: outputDir.appendingPathComponent("island_dark_collapsed.png"))
+        }
+
+        // 5. Dynamic Island — Non-Notch Display Floating Box
+        do {
+            let store = makeDemoStore(theme: .dark, accent: .white, includePreMidnight: false)
+            let cardHeight = DynamicIslandCardView.estimatedCardHeight(for: store, showsQuickAdd: false)
+            let frame = nonNotchGeometry.expandedFrame(cardHeight: cardHeight + 16)
+            let view = ZStack(alignment: .top) {
+                LinearGradient(
+                    colors: [Color(hex: 0x232936), Color(hex: 0x161922)],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                )
+                DynamicIslandCardView(
+                    store: store,
+                    geometry: nonNotchGeometry,
+                    isExpanded: true,
+                    showsQuickAdd: false,
+                    forceExpandForSnapshot: true
+                )
+                .frame(width: frame.width, height: frame.height)
+            }
+            .frame(width: frame.width + 64, height: frame.height + 18)
+            try renderPNG(view, to: outputDir.appendingPathComponent("island_nonnotch_expanded.png"))
+        }
+
+        // 6. Main Window — Dark Theme (White Light Default)
+        do {
+            let store = makeDemoStore(theme: .dark, accent: .white, includePreMidnight: false)
+            let view = MainWindowView(store: store)
+                .frame(width: 960, height: 660)
+            try renderHostedPNG(view, size: NSSize(width: 960, height: 660), appearance: .darkAqua, to: outputDir.appendingPathComponent("main_window_dark.png"))
+        }
+
+        // 7. Main Window — Dark Theme (Ice Blue Accent + Pre-Midnight Banner)
+        do {
+            let store = makeDemoStore(theme: .dark, accent: .iceBlue, includePreMidnight: true)
+            let view = MainWindowView(store: store)
+                .frame(width: 960, height: 660)
+            try renderHostedPNG(view, size: NSSize(width: 960, height: 660), appearance: .darkAqua, to: outputDir.appendingPathComponent("main_window_iceblue_premidnight.png"))
+        }
+
+        // 8. Main Window — Light Theme (Warm Ivory)
+        do {
+            let store = makeDemoStore(theme: .light, accent: .white, includePreMidnight: false)
+            let view = MainWindowView(store: store)
+                .frame(width: 960, height: 660)
+            try renderHostedPNG(view, size: NSSize(width: 960, height: 660), appearance: .aqua, to: outputDir.appendingPathComponent("main_window_light.png"))
+        }
+
+        // 9. Connections — Dark Theme
+        do {
+            let store = makeDemoStore(theme: .dark, accent: .white, includePreMidnight: false)
+            let palette = TaskatyPalette.resolve(from: store.settings)
+            let view = ConnectionsView(store: store)
+                .frame(width: 732, height: 660)
+                .background(palette.canvas)
+                .taskatyPalette(palette)
+                .environment(\.colorScheme, palette.colorScheme)
+            try renderHostedPNG(view, size: NSSize(width: 732, height: 660), appearance: .darkAqua, to: outputDir.appendingPathComponent("connections_dark.png"))
+        }
+
+        // 10. Profile & Settings — Dark Theme
+        do {
+            let store = makeDemoStore(theme: .dark, accent: .white, includePreMidnight: false)
+            let palette = TaskatyPalette.resolve(from: store.settings)
+            let view = ProfileSettingsView(store: store, onPreviewDynamicIsland: {})
+                .frame(width: 732, height: 820)
+                .background(palette.canvas)
+                .taskatyPalette(palette)
+                .environment(\.colorScheme, palette.colorScheme)
+            try renderHostedPNG(view, size: NSSize(width: 732, height: 820), appearance: .darkAqua, to: outputDir.appendingPathComponent("profile_settings_dark.png"))
+        }
+
+        // 11. Task Customization Popover — Dark Theme
+        do {
+            let store = makeDemoStore(theme: .dark, accent: .white, includePreMidnight: false)
+            let palette = TaskatyPalette.resolve(from: store.settings)
+            if let task = store.activeTasks.first {
+                let view = ZStack {
+                    palette.canvas
+                    TaskCustomizationPopover(task: task, store: store, onRequestAddStep: {}, onDismiss: {})
+                        .padding(20)
+                }
+                .frame(width: 340, height: 460)
+                .taskatyPalette(palette)
+                .environment(\.colorScheme, palette.colorScheme)
+                try renderHostedPNG(view, size: NSSize(width: 340, height: 460), appearance: .darkAqua, to: outputDir.appendingPathComponent("task_popover_dark.png"))
+            }
+        }
+
+        // 12. Progression Card Expanded — Dark Theme
+        do {
+            let store = makeDemoStore(theme: .dark, accent: .white, includePreMidnight: false)
+            let palette = TaskatyPalette.resolve(from: store.settings)
+            if let progression = store.activeProgressionTask {
+                let view = ZStack {
+                    palette.canvas
+                    ProgressionCardView(task: progression, store: store, startsExpanded: true)
+                        .padding(24)
+                }
+                .frame(width: 680, height: 430)
+                .taskatyPalette(palette)
+                .environment(\.colorScheme, palette.colorScheme)
+                try renderHostedPNG(view, size: NSSize(width: 680, height: 430), appearance: .darkAqua, to: outputDir.appendingPathComponent("progression_expanded_dark.png"))
+            }
+        }
+
+        // 13. Main Window — First Launch (0 Tasks, Dark — Prototype #1 Obsidian Zen Anchor)
+        do {
+            let store = makeEmptyStore(theme: .dark, accent: .white)
+            let view = MainWindowView(store: store)
+                .frame(width: 960, height: 660)
+            try renderHostedPNG(view, size: NSSize(width: 960, height: 660), appearance: .darkAqua, to: outputDir.appendingPathComponent("main_window_first_launch_dark.png"))
+        }
+
+        // 14. Main Window — First Launch (0 Tasks, Warm Ivory Light Theme)
+        do {
+            let store = makeEmptyStore(theme: .light, accent: .white)
+            let view = MainWindowView(store: store)
+                .frame(width: 960, height: 660)
+            try renderHostedPNG(view, size: NSSize(width: 960, height: 660), appearance: .aqua, to: outputDir.appendingPathComponent("main_window_first_launch_light.png"))
+        }
+
+        // 15. App Icon Picker Expanded — Dark Theme (visual Dock stage, 5 icons, 6 themes, zero "Preview")
+        do {
+            let store = makeDemoStore(theme: .dark, accent: .white, includePreMidnight: false)
+            let palette = TaskatyPalette.resolve(from: store.settings)
+            let view = ZStack(alignment: .top) {
+                palette.canvas
+                VStack(alignment: .leading, spacing: 14) {
+                    Text("Appearance & Layout")
+                        .taskatySectionLabel(palette: palette)
+                        .padding(.horizontal, 4)
+
+                    AppIconPickerSection(store: store, initiallyExpanded: true)
+                        .smokedGlassSurface(cornerRadius: TaskatyMetrics.radiusCard, palette: palette)
+                }
+                .padding(24)
+            }
+            .frame(width: 720, height: 600)
+            .taskatyPalette(palette)
+            .environment(\.colorScheme, palette.colorScheme)
+            try renderHostedPNG(view, size: NSSize(width: 720, height: 600), appearance: .darkAqua, to: outputDir.appendingPathComponent("profile_icon_picker_expanded_dark.png"))
+        }
+    }
+
+    private static func makeEmptyStore(
+        theme: ThemeMode,
+        accent: AccentLight
+    ) -> TaskStore {
+        let tempDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("taskaty-empty-snapshot-\(UUID().uuidString)", isDirectory: true)
+        let persistence = PersistenceManager(baseDirectoryURL: tempDir)
+        let store = TaskStore(persistence: persistence, startTimers: false)
+        store.updateSettings { settings in
+            settings.themeMode = theme
+            settings.accentLight = accent
+            settings.userDisplayName = "Eso"
+        }
+        return store
+    }
+
+    private static func makeDemoStore(
+        theme: ThemeMode,
+        accent: AccentLight,
+        includePreMidnight: Bool
+    ) -> TaskStore {
+        let tempDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("taskaty-snapshot-\(UUID().uuidString)", isDirectory: true)
+        let persistence = PersistenceManager(baseDirectoryURL: tempDir)
+        let store = TaskStore(persistence: persistence, startTimers: false)
+        store.updateSettings { settings in
+            settings.themeMode = theme
+            settings.accentLight = accent
+        }
+        store.seedDemoTasks()
+        if includePreMidnight, let first = store.activeTasks.first {
+            store.activePreMidnightPrompt = PreMidnightPrompt(
+                taskId: first.id,
+                taskTitle: first.title,
+                timeUntilMidnight: 2 * 3600 + 14 * 60
+            )
+        }
+        return store
+    }
+
+    private static func renderPNG<V: View>(_ view: V, to url: URL) throws {
+        let renderer = ImageRenderer(content: view)
+        renderer.scale = 2.0
+        guard let nsImage = renderer.nsImage,
+              let tiff = nsImage.tiffRepresentation,
+              let rep = NSBitmapImageRep(data: tiff),
+              let pngData = rep.representation(using: .png, properties: [:]) else {
+            throw NSError(
+                domain: "TaskatySnapshotRenderer",
+                code: 1,
+                userInfo: [NSLocalizedDescriptionKey: "Failed to encode PNG for \(url.lastPathComponent)"]
+            )
+        }
+        try pngData.write(to: url, options: .atomic)
+    }
+
+    /// Renders SwiftUI views containing `ScrollView` / AppKit controls via an offscreen `NSHostingView`
+    /// so scroll content and native text fields match the live running macOS app identically.
+    private static func renderHostedPNG<V: View>(
+        _ view: V,
+        size: NSSize,
+        appearance: NSAppearance.Name,
+        to url: URL
+    ) throws {
+        let hosting = NSHostingView(rootView: view)
+        hosting.frame = NSRect(origin: .zero, size: size)
+        hosting.appearance = NSAppearance(named: appearance)
+
+        let window = NSWindow(
+            contentRect: NSRect(origin: NSPoint(x: -10000, y: -10000), size: size),
+            styleMask: [.borderless],
+            backing: .buffered,
+            defer: false
+        )
+        window.appearance = NSAppearance(named: appearance)
+        window.isOpaque = true
+        window.contentView = hosting
+        window.orderBack(nil)
+
+        // Allow SwiftUI layout pass to settle.
+        hosting.layoutSubtreeIfNeeded()
+        RunLoop.main.run(until: Date().addingTimeInterval(0.08))
+        hosting.layoutSubtreeIfNeeded()
+
+        let scale: CGFloat = 2.0
+        guard let rep = NSBitmapImageRep(
+            bitmapDataPlanes: nil,
+            pixelsWide: Int(size.width * scale),
+            pixelsHigh: Int(size.height * scale),
+            bitsPerSample: 8,
+            samplesPerPixel: 4,
+            hasAlpha: true,
+            isPlanar: false,
+            colorSpaceName: .deviceRGB,
+            bytesPerRow: 0,
+            bitsPerPixel: 0
+        ) else {
+            window.close()
+            throw NSError(domain: "TaskatySnapshotRenderer", code: 2, userInfo: [NSLocalizedDescriptionKey: "Bitmap allocation failed"])
+        }
+        rep.size = size
+        hosting.cacheDisplay(in: hosting.bounds, to: rep)
+        window.close()
+
+        guard let pngData = rep.representation(using: .png, properties: [:]) else {
+            throw NSError(
+                domain: "TaskatySnapshotRenderer",
+                code: 3,
+                userInfo: [NSLocalizedDescriptionKey: "Failed to encode hosted PNG for \(url.lastPathComponent)"]
+            )
+        }
+        try pngData.write(to: url, options: .atomic)
+    }
+}

@@ -1,0 +1,214 @@
+import AppKit
+import CoreGraphics
+
+/// Computes exact physical notch / Dynamic Island cutout metrics and transparent floating panel
+/// frames for any Mac display — including MacBook Pro M5 Pro (`59pt × 40pt` Dynamic Island),
+/// M1–M4 MacBook Pros (`~180–200pt` notch), and non-notch / external displays.
+public struct NotchGeometry: Equatable, Sendable {
+    public let screenFrame: NSRect
+    public let safeAreaTop: CGFloat
+    public let cutoutRect: NSRect
+    public let hasHardwareCutout: Bool
+    /// `true` when the cutout is a compact Dynamic Island (e.g. M5 Pro's `59pt` width)
+    /// rather than a wide M1–M4 notch (`~180–200pt`).
+    public let isDynamicIslandStyle: Bool
+    /// Corner radius for the floating card housing.
+    public let bottomCornerRadius: CGFloat
+    /// Exact visual width of the floating `"Tasks for Today"` card (excluding transparent shadow gutter).
+    public let expandedCardWidth: CGFloat
+    /// Transparent left/right margin reserved inside the panel for floating drop shadow & ring bloom.
+    public let horizontalShadowGutter: CGFloat
+    /// Transparent bottom margin reserved inside the panel so the bottom edge, ring & shadow never clip.
+    public let bottomShadowGutter: CGFloat
+
+    /// Center X of the physical cutout (or screen center on non-notch displays).
+    public var anchorCenterX: CGFloat {
+        hasHardwareCutout ? cutoutRect.midX : screenFrame.midX
+    }
+
+    /// Top Y edge where the panel anchors (flush to `screenFrame.maxY` on ALL displays
+    /// so the transparent mouse-tracking bridge starts right over the physical camera pill).
+    public var anchorTopY: CGFloat {
+        screenFrame.maxY
+    }
+
+    /// Invisible top bridge height between `screenFrame.maxY` and the top edge of the floating card.
+    /// Allows the cursor to move seamlessly from the hardware camera pill into the floating box
+    /// without firing `mouseExited`.
+    public var topBridgeHeight: CGFloat {
+        hasHardwareCutout ? (safeAreaTop + 10) : 16
+    }
+
+    /// Collapsed invisible hover/tap trigger frame aligned tightly right over the hardware
+    /// Dynamic Island / camera pill (no bulky black slab sticking out around the camera).
+    public var collapsedFrame: NSRect {
+        let width: CGFloat = hasHardwareCutout ? max(cutoutRect.width + 24, 96) : 116
+        let height: CGFloat = hasHardwareCutout ? max(safeAreaTop + 6, 40) : 34
+        let originX = anchorCenterX - (width * 0.5)
+        let originY = anchorTopY - height
+        return NSRect(x: round(originX), y: round(originY), width: round(width), height: round(height))
+    }
+
+    /// Total width of the expanded transparent `NSPanel` (floating card + left/right shadow gutters).
+    public var expandedPanelWidth: CGFloat {
+        let maxAvailableWidth = max(280, screenFrame.width - 16)
+        return min(expandedCardWidth + (horizontalShadowGutter * 2), maxAvailableWidth)
+    }
+
+    /// Expanded transparent `NSPanel` frame anchored flush to `screenFrame.maxY`.
+    /// `cardHeight` is the actual measured height of the floating card (NOT including top bridge or bottom gutter).
+    public func expandedFrame(cardHeight: CGFloat) -> NSRect {
+        let totalWidth = expandedPanelWidth
+        let desiredHeight = topBridgeHeight + cardHeight + bottomShadowGutter
+        let maxAvailableHeight = max(200, screenFrame.height - 24)
+        let clampedHeight = min(max(desiredHeight, topBridgeHeight + 120 + bottomShadowGutter), maxAvailableHeight)
+
+        let idealOriginX = anchorCenterX - (totalWidth * 0.5)
+        let minOriginX = screenFrame.minX + 8
+        let maxOriginX = screenFrame.maxX - totalWidth - 8
+        let originX = min(max(idealOriginX, minOriginX), max(minOriginX, maxOriginX))
+        let originY = anchorTopY - clampedHeight
+
+        return NSRect(
+            x: round(originX),
+            y: round(originY),
+            width: round(totalWidth),
+            height: round(clampedHeight)
+        )
+    }
+
+    /// Back-compatible helper expecting full content height including top bridge + shadow gutter.
+    public func expandedFrame(contentHeight: CGFloat) -> NSRect {
+        let cardHeight = max(120, contentHeight - topBridgeHeight - bottomShadowGutter)
+        return expandedFrame(cardHeight: cardHeight)
+    }
+
+    /// Legacy ear-radius shim kept for source compatibility (`0` — true floating box has no black ears).
+    public var earRadius: CGFloat { 0 }
+
+    /// Top inset shim matching `topBridgeHeight`.
+    public var expandedTopContentInset: CGFloat { topBridgeHeight }
+
+    /// Pure factory for computing geometry from raw `NSScreen` metrics (unit-testable).
+    public static func compute(
+        screenFrame: NSRect,
+        safeAreaTop: CGFloat,
+        auxiliaryTopLeft: NSRect?,
+        auxiliaryTopRight: NSRect?,
+        expandedCardWidth: CGFloat = 356,
+        horizontalShadowGutter: CGFloat = 24,
+        bottomShadowGutter: CGFloat = 28,
+        bottomCornerRadius: CGFloat = 21
+    ) -> NotchGeometry {
+        let hasTopInset = safeAreaTop > 0
+
+        if hasTopInset, let left = auxiliaryTopLeft, let right = auxiliaryTopRight {
+            let cutoutMinX = left.maxX
+            let cutoutMaxX = right.minX
+            let rawWidth = cutoutMaxX - cutoutMinX
+
+            if rawWidth > 8 {
+                let cutoutRect = NSRect(
+                    x: cutoutMinX,
+                    y: screenFrame.maxY - safeAreaTop,
+                    width: rawWidth,
+                    height: safeAreaTop
+                )
+                return NotchGeometry(
+                    screenFrame: screenFrame,
+                    safeAreaTop: safeAreaTop,
+                    cutoutRect: cutoutRect,
+                    hasHardwareCutout: true,
+                    isDynamicIslandStyle: rawWidth < 120,
+                    bottomCornerRadius: bottomCornerRadius,
+                    expandedCardWidth: expandedCardWidth,
+                    horizontalShadowGutter: horizontalShadowGutter,
+                    bottomShadowGutter: bottomShadowGutter
+                )
+            }
+        }
+
+        if hasTopInset {
+            let estimatedWidth: CGFloat = 180
+            let cutoutRect = NSRect(
+                x: screenFrame.midX - estimatedWidth * 0.5,
+                y: screenFrame.maxY - safeAreaTop,
+                width: estimatedWidth,
+                height: safeAreaTop
+            )
+            return NotchGeometry(
+                screenFrame: screenFrame,
+                safeAreaTop: safeAreaTop,
+                cutoutRect: cutoutRect,
+                hasHardwareCutout: true,
+                isDynamicIslandStyle: false,
+                bottomCornerRadius: bottomCornerRadius,
+                expandedCardWidth: expandedCardWidth,
+                horizontalShadowGutter: horizontalShadowGutter,
+                bottomShadowGutter: bottomShadowGutter
+            )
+        }
+
+        // Non-notch MacBook or external display: graceful floating top-center trigger & card.
+        return NotchGeometry(
+            screenFrame: screenFrame,
+            safeAreaTop: 0,
+            cutoutRect: .zero,
+            hasHardwareCutout: false,
+            isDynamicIslandStyle: false,
+            bottomCornerRadius: bottomCornerRadius,
+            expandedCardWidth: expandedCardWidth,
+            horizontalShadowGutter: horizontalShadowGutter,
+            bottomShadowGutter: bottomShadowGutter
+        )
+    }
+
+    /// Computes geometry for the given `NSScreen` (or the best available active screen).
+    @MainActor
+    public static func current(for screen: NSScreen? = nil) -> NotchGeometry {
+        guard let target = screen ?? preferredScreen() else {
+            return compute(
+                screenFrame: NSRect(x: 0, y: 0, width: 1512, height: 993),
+                safeAreaTop: 40,
+                auxiliaryTopLeft: NSRect(x: 0, y: 953, width: 726.5, height: 40),
+                auxiliaryTopRight: NSRect(x: 785.5, y: 953, width: 726.5, height: 40)
+            )
+        }
+
+        if #available(macOS 12.0, *) {
+            return compute(
+                screenFrame: target.frame,
+                safeAreaTop: target.safeAreaInsets.top,
+                auxiliaryTopLeft: target.auxiliaryTopLeftArea,
+                auxiliaryTopRight: target.auxiliaryTopRightArea
+            )
+        } else {
+            return compute(
+                screenFrame: target.frame,
+                safeAreaTop: 0,
+                auxiliaryTopLeft: nil,
+                auxiliaryTopRight: nil
+            )
+        }
+    }
+
+    /// Chooses the built-in notch/island display if present, otherwise the screen under
+    /// the mouse cursor, `NSScreen.main`, or the first connected display.
+    @MainActor
+    public static func preferredScreen() -> NSScreen? {
+        let screens = NSScreen.screens
+        guard !screens.isEmpty else { return nil }
+
+        if #available(macOS 12.0, *),
+           let cutoutScreen = screens.first(where: { $0.safeAreaInsets.top > 0 }) {
+            return cutoutScreen
+        }
+
+        let mouseLocation = NSEvent.mouseLocation
+        if let pointerScreen = screens.first(where: { $0.frame.contains(mouseLocation) }) {
+            return pointerScreen
+        }
+
+        return NSScreen.main ?? screens.first
+    }
+}

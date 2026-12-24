@@ -1,0 +1,24 @@
+# Swift Package Manager & Build Artifacts
+.build/
+.swiftpm/
+DerivedData/
+dist/
+
+# Xcode / macOS
+.DS_Store
+*.xcuserstate
+*.xcodeproj/xcuserdata/
+*.xcworkspace/xcuserdata/
+*.dSYM
+*.dSYM.zip
+
+# Editor & Temporary Files
+*.swp
+*.swo
+*~
+/tmp/
+*.log
+
+# Local Environment / Secrets
+.env
+.env.*

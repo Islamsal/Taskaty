@@ -1,0 +1,782 @@
+import Foundation
+import Observation
+#if canImport(AppKit)
+import AppKit
+#endif
+
+/// Single source of truth for tasks, progression steps, midnight expiration, day progress,
+/// and user preferences — shared across Main Window, Dynamic Island, and Menu Bar.
+@MainActor
+@Observable
+public final class TaskStore {
+    // MARK: - Observable State
+
+    /// Active, non-archived tasks ordered by `sortOrder`.
+    public private(set) var tasks: [TaskItem]
+
+    /// Recently expired/reset tasks (retained for 7 days, newest first).
+    public private(set) var archivedTasks: [TaskItem]
+
+    /// Persistent application preferences.
+    public private(set) var settings: AppSettings
+
+    /// Pending alert when a `.thisDay` task is created within the pre-midnight window.
+    public var activePreMidnightPrompt: PreMidnightPrompt?
+
+    /// Exact fraction (`0.0 ... 1.0`) of the current local day elapsed (`00:00` to `24:00`).
+    public private(set) var dayProgress: Double
+
+    /// Timestamp of the last expiration sweep.
+    public private(set) var lastSweepDate: Date
+
+    /// Number of tasks archived during the most recent non-empty expiration sweep.
+    public private(set) var lastMidnightResetCount: Int = 0
+
+    // MARK: - Callbacks
+
+    /// Invoked immediately when a new `.thisDay` task triggers the pre-midnight alert window.
+    @ObservationIgnored
+    public var onPreMidnightPrompt: ((PreMidnightPrompt) -> Void)?
+
+    /// Invoked whenever one or more tasks expire and move to `archivedTasks`.
+    @ObservationIgnored
+    public var onTasksExpired: (([TaskItem]) -> Void)?
+
+    // MARK: - Dependencies & Lifecycle
+
+    @ObservationIgnored
+    private let persistence: PersistenceManager
+
+    @ObservationIgnored
+    private let avatarStorage: AvatarStorageManager
+
+    @ObservationIgnored
+    private let calendar: Calendar
+
+    @ObservationIgnored
+    private let nowProvider: @Sendable () -> Date
+
+    @ObservationIgnored
+    private let timersEnabled: Bool
+
+    @ObservationIgnored
+    nonisolated(unsafe) private var periodicTimer: Timer?
+
+    @ObservationIgnored
+    nonisolated(unsafe) private var midnightTimer: Timer?
+
+    @ObservationIgnored
+    nonisolated(unsafe) private var defaultNotificationTokens: [NSObjectProtocol] = []
+
+    @ObservationIgnored
+    nonisolated(unsafe) private var workspaceNotificationTokens: [NSObjectProtocol] = []
+
+    // MARK: - Init / Deinit
+
+    public init(
+        persistence: PersistenceManager = PersistenceManager(),
+        avatarStorage: AvatarStorageManager? = nil,
+        calendar: Calendar = .current,
+        nowProvider: @escaping @Sendable () -> Date = { Date() },
+        startTimers: Bool = true
+    ) {
+        self.persistence = persistence
+        self.avatarStorage = avatarStorage ?? AvatarStorageManager(baseDirectoryURL: persistence.storageDirectoryURL)
+        self.calendar = calendar
+        self.nowProvider = nowProvider
+        self.timersEnabled = startTimers
+
+        let loaded = persistence.load()
+        let now = nowProvider()
+        self.tasks = loaded.tasks.sorted { $0.sortOrder < $1.sortOrder }
+        self.archivedTasks = persistence.pruneOldArchivedTasks(
+            loaded.archivedTasks,
+            referenceDate: now,
+            calendar: calendar
+        )
+        self.settings = loaded.settings
+        self.dayProgress = DayProgressCalculator.dayProgress(for: now, calendar: calendar)
+        self.lastSweepDate = now
+
+        // Reconcile any tasks that expired while the app was closed.
+        _ = performExpirationSweep(now: now)
+
+        if startTimers {
+            startLifecycleMonitoring()
+        }
+    }
+
+    deinit {
+        periodicTimer?.invalidate()
+        midnightTimer?.invalidate()
+        for token in defaultNotificationTokens {
+            NotificationCenter.default.removeObserver(token)
+        }
+        #if canImport(AppKit)
+        for token in workspaceNotificationTokens {
+            NSWorkspace.shared.notificationCenter.removeObserver(token)
+        }
+        #endif
+    }
+
+    // MARK: - Computed Helpers for UI
+
+    /// All active tasks sorted by `sortOrder`.
+    public var activeTasks: [TaskItem] {
+        tasks
+    }
+
+    /// Active tasks not yet marked complete.
+    public var incompleteTasks: [TaskItem] {
+        tasks.filter { !$0.isCompleted }
+    }
+
+    /// Active tasks marked complete (still visible until expiration/reset).
+    public var completedTasks: [TaskItem] {
+        tasks.filter { $0.isCompleted }
+    }
+
+    /// Active progression tasks.
+    public var progressionTasks: [TaskItem] {
+        tasks.filter { $0.isProgression }
+    }
+
+    /// Active standard (non-progression) tasks.
+    public var standardTasks: [TaskItem] {
+        tasks.filter { !$0.isProgression }
+    }
+
+    public var totalTaskCount: Int {
+        tasks.count
+    }
+
+    public var completedTaskCount: Int {
+        tasks.reduce(0) { $0 + ($1.isCompleted ? 1 : 0) }
+    }
+
+    /// Fraction (`0.0 ... 1.0`) of active tasks currently completed.
+    public var completionFraction: Double {
+        guard !tasks.isEmpty else { return 0.0 }
+        return Double(completedTaskCount) / Double(tasks.count)
+    }
+
+    /// First incomplete task (ideal for compact Dynamic Island display).
+    public var primaryActiveTask: TaskItem? {
+        tasks.first { !$0.isCompleted }
+    }
+
+    /// First incomplete progression task, falling back to the first progression task if all are done.
+    public var activeProgressionTask: TaskItem? {
+        tasks.first { $0.isProgression && !$0.isCompleted }
+            ?? tasks.first { $0.isProgression }
+    }
+
+    /// Remaining seconds until the next local 12:00 AM.
+    public var timeUntilMidnight: TimeInterval {
+        DayProgressCalculator.timeUntilMidnight(from: nowProvider(), calendar: calendar)
+    }
+
+    /// Formatted string of remaining time until next local 12:00 AM (e.g. `"5h 12m"`).
+    public var formattedTimeUntilMidnight: String {
+        DayProgressCalculator.formattedTimeUntilMidnight(from: nowProvider(), calendar: calendar)
+    }
+
+    /// File URL of the user's original, unmodified profile avatar image, if configured and present on disk.
+    public var profileAvatarURL: URL? {
+        avatarStorage.avatarURL(for: settings.profileAvatar)
+    }
+
+    /// Trimmed display name, falling back to `AppSettings.defaultUserDisplayName` if empty.
+    public var effectiveDisplayName: String {
+        let trimmed = settings.userDisplayName.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? AppSettings.defaultUserDisplayName : trimmed
+    }
+
+    // MARK: - Task CRUD & Period Management
+
+    /// Creates and immediately starts a new task (no explicit "Start" step required).
+    /// Defaults to `.thisDay` (expires at next local 12:00 AM).
+    /// If created within the pre-midnight alert window (default 3 hours before 12:00 AM),
+    /// populates `activePreMidnightPrompt` and fires `onPreMidnightPrompt`.
+    @discardableResult
+    public func addTask(
+        title: String,
+        period: TaskPeriod = .thisDay,
+        isProgression: Bool = false,
+        steps: [String] = [],
+        createdAt: Date? = nil
+    ) -> TaskItem? {
+        let trimmedTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmedTitle.isEmpty else { return nil }
+
+        let timestamp = createdAt ?? nowProvider()
+        let cleanedSteps = steps
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+            .map { ProgressionStep(title: $0) }
+
+        let nextOrder = (tasks.map(\.sortOrder).max() ?? -1) + 1
+        let item = TaskItem(
+            title: trimmedTitle,
+            isCompleted: false,
+            completedAt: nil,
+            createdAt: timestamp,
+            period: period.normalized,
+            isProgression: isProgression || !cleanedSteps.isEmpty,
+            steps: cleanedSteps,
+            sortOrder: nextOrder,
+            archivedAt: nil
+        )
+
+        tasks.append(item)
+        saveState(now: timestamp)
+
+        if item.period == .thisDay,
+           settings.preMidnightAlertEnabled,
+           DayProgressCalculator.isWithinPreMidnightWindow(
+               date: timestamp,
+               thresholdHours: settings.preMidnightThresholdHours,
+               calendar: calendar
+           ) {
+            let remaining = DayProgressCalculator.timeUntilMidnight(from: timestamp, calendar: calendar)
+            let prompt = PreMidnightPrompt(
+                taskId: item.id,
+                taskTitle: item.title,
+                timeUntilMidnight: remaining,
+                createdAt: timestamp
+            )
+            activePreMidnightPrompt = prompt
+            onPreMidnightPrompt?(prompt)
+        }
+
+        return item
+    }
+
+    /// Toggles overall completion for a task.
+    /// For progression tasks with steps, toggling completion synchronizes steps so state stays consistent,
+    /// while individual steps remain independently toggleable via `toggleProgressionStep`.
+    public func toggleTaskCompletion(taskId: UUID) {
+        guard let index = tasks.firstIndex(where: { $0.id == taskId }) else { return }
+        let now = nowProvider()
+        let newCompleted = !tasks[index].isCompleted
+        tasks[index].isCompleted = newCompleted
+        tasks[index].completedAt = newCompleted ? now : nil
+
+        if tasks[index].isProgression && !tasks[index].steps.isEmpty {
+            for stepIdx in tasks[index].steps.indices {
+                tasks[index].steps[stepIdx].isCompleted = newCompleted
+                tasks[index].steps[stepIdx].completedAt = newCompleted ? now : nil
+            }
+        }
+        saveState(now: now)
+    }
+
+    /// Updates a task's title (ignores whitespace-only input).
+    public func updateTaskTitle(taskId: UUID, title: String) {
+        let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty,
+              let index = tasks.firstIndex(where: { $0.id == taskId }) else { return }
+        tasks[index].title = trimmed
+        if let prompt = activePreMidnightPrompt, prompt.taskId == taskId {
+            activePreMidnightPrompt = PreMidnightPrompt(
+                taskId: prompt.taskId,
+                taskTitle: trimmed,
+                timeUntilMidnight: prompt.timeUntilMidnight,
+                formattedRemaining: prompt.formattedRemaining,
+                createdAt: prompt.createdAt
+            )
+        }
+        saveState()
+    }
+
+    /// Changes a task's active period (`.thisDay`, `.twentyFourHours`, or `.customHours(Int)`).
+    public func updateTaskPeriod(taskId: UUID, period: TaskPeriod) {
+        guard let index = tasks.firstIndex(where: { $0.id == taskId }) else { return }
+        let normalized = period.normalized
+        tasks[index].period = normalized
+        if activePreMidnightPrompt?.taskId == taskId, normalized != .thisDay {
+            activePreMidnightPrompt = nil
+        }
+        saveState()
+    }
+
+    /// Reorders active tasks and updates their `sortOrder`.
+    public func reorderTasks(fromOffsets source: IndexSet, toOffset destination: Int) {
+        moveElements(in: &tasks, fromOffsets: source, toOffset: destination)
+        reindexSortOrder()
+        saveState()
+    }
+
+    /// Permanently deletes an active task.
+    public func deleteTask(taskId: UUID) {
+        guard let index = tasks.firstIndex(where: { $0.id == taskId }) else { return }
+        tasks.remove(at: index)
+        if activePreMidnightPrompt?.taskId == taskId {
+            activePreMidnightPrompt = nil
+        }
+        reindexSortOrder()
+        saveState()
+    }
+
+    // MARK: - Progression Task Management
+
+    /// Converts a normal task into a progression task, optionally seeding initial milestone steps.
+    public func convertToProgression(taskId: UUID, initialSteps: [String] = []) {
+        guard let index = tasks.firstIndex(where: { $0.id == taskId }) else { return }
+        let now = nowProvider()
+        tasks[index].isProgression = true
+
+        let cleaned = initialSteps
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
+            .map { ProgressionStep(title: $0) }
+
+        if !cleaned.isEmpty {
+            tasks[index].steps.append(contentsOf: cleaned)
+            syncProgressionCompletion(at: index, now: now)
+        }
+        saveState(now: now)
+    }
+
+    /// Converts a progression task back to a standard task.
+    public func convertToNormalTask(taskId: UUID) {
+        guard let index = tasks.firstIndex(where: { $0.id == taskId }) else { return }
+        tasks[index].isProgression = false
+        saveState()
+    }
+
+    /// Appends a new milestone step to a task (automatically promoting it to a progression task).
+    @discardableResult
+    public func addProgressionStep(
+        taskId: UUID,
+        title: String,
+        iconName: String? = nil
+    ) -> ProgressionStep? {
+        let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty,
+              let index = tasks.firstIndex(where: { $0.id == taskId }) else { return nil }
+
+        let now = nowProvider()
+        let step = ProgressionStep(title: trimmed, iconName: iconName)
+        tasks[index].isProgression = true
+        tasks[index].steps.append(step)
+        syncProgressionCompletion(at: index, now: now)
+        saveState(now: now)
+        return step
+    }
+
+    /// Manually toggles any individual progression step in any order.
+    /// Completing all steps marks the parent progression task complete; unchecking any step unmarks it.
+    public func toggleProgressionStep(taskId: UUID, stepId: UUID) {
+        guard let taskIndex = tasks.firstIndex(where: { $0.id == taskId }),
+              let stepIndex = tasks[taskIndex].steps.firstIndex(where: { $0.id == stepId }) else {
+            return
+        }
+        let now = nowProvider()
+        let newCompleted = !tasks[taskIndex].steps[stepIndex].isCompleted
+        tasks[taskIndex].steps[stepIndex].isCompleted = newCompleted
+        tasks[taskIndex].steps[stepIndex].completedAt = newCompleted ? now : nil
+        syncProgressionCompletion(at: taskIndex, now: now)
+        saveState(now: now)
+    }
+
+    /// Updates a progression step's title (and optionally its SF Symbol `iconName`).
+    public func updateProgressionStep(
+        taskId: UUID,
+        stepId: UUID,
+        title: String,
+        iconName: String? = nil
+    ) {
+        let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty,
+              let taskIndex = tasks.firstIndex(where: { $0.id == taskId }),
+              let stepIndex = tasks[taskIndex].steps.firstIndex(where: { $0.id == stepId }) else {
+            return
+        }
+        tasks[taskIndex].steps[stepIndex].title = trimmed
+        if let iconName {
+            tasks[taskIndex].steps[stepIndex].iconName = iconName
+        }
+        saveState()
+    }
+
+    /// Removes a milestone step from a progression task and recalculates overall completion.
+    public func deleteProgressionStep(taskId: UUID, stepId: UUID) {
+        guard let taskIndex = tasks.firstIndex(where: { $0.id == taskId }),
+              let stepIndex = tasks[taskIndex].steps.firstIndex(where: { $0.id == stepId }) else {
+            return
+        }
+        let now = nowProvider()
+        tasks[taskIndex].steps.remove(at: stepIndex)
+        if !tasks[taskIndex].steps.isEmpty {
+            syncProgressionCompletion(at: taskIndex, now: now)
+        }
+        saveState(now: now)
+    }
+
+    /// Reorders milestone steps within a progression task.
+    public func reorderProgressionSteps(taskId: UUID, fromOffsets source: IndexSet, toOffset destination: Int) {
+        guard let taskIndex = tasks.firstIndex(where: { $0.id == taskId }) else { return }
+        moveElements(in: &tasks[taskIndex].steps, fromOffsets: source, toOffset: destination)
+        saveState()
+    }
+
+    // MARK: - Pre-Midnight Prompt Actions
+
+    /// One-tap action switching a task to `.twentyFourHours`, preserving its original `createdAt`
+    /// and dismissing any active pre-midnight prompt for that task.
+    public func switchTaskTo24h(taskId: UUID) {
+        guard let index = tasks.firstIndex(where: { $0.id == taskId }) else {
+            if activePreMidnightPrompt?.taskId == taskId {
+                activePreMidnightPrompt = nil
+            }
+            return
+        }
+        tasks[index].period = .twentyFourHours
+        if activePreMidnightPrompt?.taskId == taskId {
+            activePreMidnightPrompt = nil
+        }
+        saveState()
+    }
+
+    /// Dismisses the active pre-midnight prompt (keeping the task on `.thisDay`).
+    public func dismissPreMidnightPrompt() {
+        activePreMidnightPrompt = nil
+    }
+
+    // MARK: - Expiration Sweep & Archived History
+
+    /// Evaluates all active tasks against `now` (defaulting to `nowProvider()`), archiving expired tasks,
+    /// pruning archived history older than 7 days, and updating `dayProgress`.
+    @discardableResult
+    public func performExpirationSweep(now: Date? = nil) -> [TaskItem] {
+        let currentNow = now ?? nowProvider()
+        dayProgress = DayProgressCalculator.dayProgress(for: currentNow, calendar: calendar)
+        lastSweepDate = currentNow
+
+        var remaining: [TaskItem] = []
+        var expired: [TaskItem] = []
+        remaining.reserveCapacity(tasks.count)
+
+        for var task in tasks {
+            if task.isExpired(at: currentNow, calendar: calendar) {
+                task.archivedAt = currentNow
+                expired.append(task)
+            } else {
+                remaining.append(task)
+            }
+        }
+
+        let prunedArchived = persistence.pruneOldArchivedTasks(
+            expired + archivedTasks,
+            referenceDate: currentNow,
+            calendar: calendar
+        )
+        let archivedChanged = prunedArchived != archivedTasks
+
+        if !expired.isEmpty {
+            tasks = remaining
+            reindexSortOrder()
+            archivedTasks = prunedArchived
+            lastMidnightResetCount = expired.count
+
+            if let prompt = activePreMidnightPrompt,
+               expired.contains(where: { $0.id == prompt.taskId }) {
+                activePreMidnightPrompt = nil
+            }
+
+            saveState(now: currentNow)
+            onTasksExpired?(expired)
+        } else if archivedChanged {
+            archivedTasks = prunedArchived
+            saveState(now: currentNow)
+        }
+
+        return expired
+    }
+
+    /// Recomputes `dayProgress` for the perimeter progress ring.
+    public func refreshDayProgress(now: Date? = nil) {
+        let currentNow = now ?? nowProvider()
+        dayProgress = DayProgressCalculator.dayProgress(for: currentNow, calendar: calendar)
+    }
+
+    /// Restores an archived task back into the active list with a fresh start timestamp.
+    @discardableResult
+    public func restoreArchivedTask(taskId: UUID, period: TaskPeriod = .thisDay) -> TaskItem? {
+        guard let index = archivedTasks.firstIndex(where: { $0.id == taskId }) else { return nil }
+        let now = nowProvider()
+        var restored = archivedTasks.remove(at: index)
+        restored.createdAt = now
+        restored.period = period.normalized
+        restored.archivedAt = nil
+        restored.isCompleted = false
+        restored.completedAt = nil
+        for stepIdx in restored.steps.indices {
+            restored.steps[stepIdx].isCompleted = false
+            restored.steps[stepIdx].completedAt = nil
+        }
+        restored.sortOrder = (tasks.map(\.sortOrder).max() ?? -1) + 1
+        tasks.append(restored)
+        saveState(now: now)
+        return restored
+    }
+
+    /// Deletes a single item from archived history.
+    public func deleteArchivedTask(taskId: UUID) {
+        archivedTasks.removeAll { $0.id == taskId }
+        saveState()
+    }
+
+    /// Clears all archived history.
+    public func clearArchivedTasks() {
+        archivedTasks.removeAll()
+        saveState()
+    }
+
+    // MARK: - Settings
+
+    /// Updates user preferences via an inout closure and persists immediately.
+    public func updateSettings(_ transform: (inout AppSettings) -> Void) {
+        var updated = settings
+        transform(&updated)
+        updateSettings(updated)
+    }
+
+    /// Replaces user preferences, syncing Launch at Login if changed, and persists immediately.
+    public func updateSettings(_ newSettings: AppSettings) {
+        var sanitized = newSettings
+        sanitized.islandPopupIntervalHours = max(0, sanitized.islandPopupIntervalHours)
+        sanitized.preMidnightThresholdHours = max(0.5, sanitized.preMidnightThresholdHours)
+        sanitized.profileAvatar.cropOffsetX = ProfileAvatarConfig.clampOffset(sanitized.profileAvatar.cropOffsetX)
+        sanitized.profileAvatar.cropOffsetY = ProfileAvatarConfig.clampOffset(sanitized.profileAvatar.cropOffsetY)
+        sanitized.profileAvatar.cropScale = ProfileAvatarConfig.clampScale(sanitized.profileAvatar.cropScale)
+
+        if sanitized.launchAtLogin != settings.launchAtLogin {
+            _ = LaunchAtLoginManager.setEnabled(sanitized.launchAtLogin)
+        }
+
+        settings = sanitized
+        saveState()
+    }
+
+    /// Updates the selected app icon concept and theme and persists immediately.
+    public func updateAppIcon(_ config: AppIconConfig) {
+        guard settings.appIcon != config else { return }
+        settings.appIcon = config
+        saveState()
+    }
+
+    /// Updates the user's display name (trims whitespace, clamps to `AppSettings.maxUserDisplayNameLength`)
+    /// and persists immediately.
+    public func updateUserDisplayName(_ rawName: String) {
+        let trimmed = rawName.trimmingCharacters(in: .whitespacesAndNewlines)
+        let clamped = String(trimmed.prefix(AppSettings.maxUserDisplayNameLength))
+        guard settings.userDisplayName != clamped else { return }
+        settings.userDisplayName = clamped
+        saveState()
+    }
+
+    // MARK: - Profile Avatar Management (Lossless)
+
+    /// Persists the selected profile image verbatim (byte-for-byte, zero re-encoding) alongside
+    /// non-destructive circular crop metadata.
+    public func setProfileAvatar(
+        from sourceURL: URL,
+        cropOffsetX: Double = 0.0,
+        cropOffsetY: Double = 0.0,
+        cropScale: Double = 1.0
+    ) throws {
+        let saved = try avatarStorage.saveOriginalImage(from: sourceURL)
+        settings.profileAvatar = ProfileAvatarConfig(
+            filename: saved.filename,
+            cropOffsetX: cropOffsetX,
+            cropOffsetY: cropOffsetY,
+            cropScale: cropScale,
+            pixelWidth: saved.pixelWidth,
+            pixelHeight: saved.pixelHeight,
+            fileSizeBytes: saved.fileSizeBytes
+        )
+        saveState()
+    }
+
+    /// Updates only the non-destructive crop framing metadata without touching or rewriting
+    /// the original stored image bytes on disk.
+    public func updateProfileAvatarCrop(offsetX: Double, offsetY: Double, scale: Double) {
+        guard settings.profileAvatar.hasImage else { return }
+        settings.profileAvatar.cropOffsetX = ProfileAvatarConfig.clampOffset(offsetX)
+        settings.profileAvatar.cropOffsetY = ProfileAvatarConfig.clampOffset(offsetY)
+        settings.profileAvatar.cropScale = ProfileAvatarConfig.clampScale(scale)
+        saveState()
+    }
+
+    /// Removes the stored profile avatar image from disk and clears avatar metadata.
+    public func removeProfileAvatar() {
+        avatarStorage.removeAvatar(filename: settings.profileAvatar.filename)
+        settings.profileAvatar = ProfileAvatarConfig()
+        saveState()
+    }
+
+    // MARK: - Demo Seed (Explicit Opt-In Only)
+
+    /// Seeds clean sample tasks for `--demo` mode, SwiftUI Previews, or verification screenshots.
+    /// Never called automatically on normal first launch.
+    public func seedDemoTasks() {
+        guard tasks.isEmpty else { return }
+        let now = nowProvider()
+
+        _ = addTask(
+            title: "Finalize Q2 architecture review",
+            period: .thisDay,
+            createdAt: now.addingTimeInterval(-3600)
+        )
+        if let completedTask = addTask(
+            title: "Ship Dynamic Island spring polish",
+            period: .thisDay,
+            createdAt: now.addingTimeInterval(-5400)
+        ) {
+            toggleTaskCompletion(taskId: completedTask.id)
+        }
+        _ = addTask(
+            title: "Prepare keynote prototype deck",
+            period: .twentyFourHours,
+            createdAt: now.addingTimeInterval(-1800)
+        )
+
+        if let progression = addTask(
+            title: "Launch Taskaty v1.0",
+            period: .thisDay,
+            isProgression: true,
+            steps: [
+                "Design obsidian & glass tokens",
+                "Build Core store & midnight engine",
+                "Wire Dynamic Island & menu bar",
+                "Run full verification & package .app"
+            ],
+            createdAt: now.addingTimeInterval(-7200)
+        ) {
+            if progression.steps.count >= 2 {
+                toggleProgressionStep(taskId: progression.id, stepId: progression.steps[0].id)
+                toggleProgressionStep(taskId: progression.id, stepId: progression.steps[1].id)
+            }
+        }
+        // Clear any pre-midnight prompt that demo seeding might trigger late at night
+        activePreMidnightPrompt = nil
+    }
+
+    // MARK: - Private Helpers
+
+    private func syncProgressionCompletion(at taskIndex: Int, now: Date) {
+        let steps = tasks[taskIndex].steps
+        guard !steps.isEmpty else { return }
+        let allCompleted = steps.allSatisfy(\.isCompleted)
+        tasks[taskIndex].isCompleted = allCompleted
+        tasks[taskIndex].completedAt = allCompleted ? (tasks[taskIndex].completedAt ?? now) : nil
+    }
+
+    private func reindexSortOrder() {
+        for idx in tasks.indices {
+            tasks[idx].sortOrder = idx
+        }
+    }
+
+    private func saveState(now: Date? = nil) {
+        let snapshot = PersistedState(
+            schemaVersion: PersistedState.currentSchemaVersion,
+            tasks: tasks,
+            archivedTasks: archivedTasks,
+            settings: settings,
+            lastSavedAt: now ?? nowProvider()
+        )
+        try? persistence.save(snapshot)
+    }
+
+    private func moveElements<T>(in array: inout [T], fromOffsets source: IndexSet, toOffset destination: Int) {
+        let validSource = source.filter { $0 >= 0 && $0 < array.count }.sorted()
+        guard !validSource.isEmpty else { return }
+        let clampedDest = min(max(destination, 0), array.count)
+        let movedItems = validSource.map { array[$0] }
+        let removedBeforeDest = validSource.filter { $0 < clampedDest }.count
+        for index in validSource.reversed() {
+            array.remove(at: index)
+        }
+        let insertionIndex = max(0, min(clampedDest - removedBeforeDest, array.count))
+        array.insert(contentsOf: movedItems, at: insertionIndex)
+    }
+
+    // MARK: - Timers & System Observers
+
+    private func startLifecycleMonitoring() {
+        // 30-second periodic sweep + day progress update (near-zero CPU).
+        let periodic = Timer(timeInterval: 30.0, repeats: true) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                self.performExpirationSweep()
+            }
+        }
+        periodic.tolerance = 3.0
+        RunLoop.main.add(periodic, forMode: .common)
+        self.periodicTimer = periodic
+
+        scheduleNextMidnightTimer()
+
+        let dayChangedToken = NotificationCenter.default.addObserver(
+            forName: .NSCalendarDayChanged,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                self?.handleSystemTimeBoundaryEvent()
+            }
+        }
+        let tzChangedToken = NotificationCenter.default.addObserver(
+            forName: .NSSystemTimeZoneDidChange,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                self?.handleSystemTimeBoundaryEvent()
+            }
+        }
+        defaultNotificationTokens = [dayChangedToken, tzChangedToken]
+
+        #if canImport(AppKit)
+        let wakeToken = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didWakeNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                self?.handleSystemTimeBoundaryEvent()
+            }
+        }
+        workspaceNotificationTokens = [wakeToken]
+        #endif
+    }
+
+    private func scheduleNextMidnightTimer() {
+        midnightTimer?.invalidate()
+        guard timersEnabled else { return }
+
+        let now = nowProvider()
+        let nextMidnight = DayProgressCalculator.nextMidnight(after: now, calendar: calendar)
+        // Fire 50ms after exact midnight so `now >= expirationDate` is guaranteed.
+        let delay = max(0.1, nextMidnight.timeIntervalSince(now) + 0.05)
+
+        let timer = Timer(timeInterval: delay, repeats: false) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                self.performExpirationSweep()
+                self.scheduleNextMidnightTimer()
+            }
+        }
+        timer.tolerance = 0.2
+        RunLoop.main.add(timer, forMode: .common)
+        self.midnightTimer = timer
+    }
+
+    private func handleSystemTimeBoundaryEvent() {
+        performExpirationSweep()
+        scheduleNextMidnightTimer()
+    }
+}
