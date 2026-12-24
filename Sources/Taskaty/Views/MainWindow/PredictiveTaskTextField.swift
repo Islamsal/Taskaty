@@ -110,7 +110,7 @@ public struct PredictiveTaskTextField: NSViewRepresentable {
             context.coordinator.isUpdatingFromSwiftUI = true
             textField.stringValue = text
             if let editor = textField.currentEditor() as? NSTextView {
-                let end = (text as NSString).length
+                let end = max(0, (editor.string as NSString).length)
                 editor.setSelectedRange(NSRange(location: end, length: 0))
             }
             context.coordinator.isUpdatingFromSwiftUI = false
@@ -122,16 +122,20 @@ public struct PredictiveTaskTextField: NSViewRepresentable {
             if requestedFocus && !currentlyFocused {
                 DispatchQueue.main.async {
                     guard let win = textField.window,
+                          win.attachedSheet == nil,
+                          NSApp.modalWindow == nil,
                           self.isFocused?.wrappedValue == true else { return }
                     win.makeFirstResponder(textField)
                     if let editor = textField.currentEditor() as? NSTextView {
-                        let end = (textField.stringValue as NSString).length
+                        let end = max(0, (editor.string as NSString).length)
                         editor.setSelectedRange(NSRange(location: end, length: 0))
                     }
                 }
             } else if !requestedFocus && currentlyFocused {
                 DispatchQueue.main.async {
                     guard let win = textField.window,
+                          win.attachedSheet == nil,
+                          NSApp.modalWindow == nil,
                           self.isFocused?.wrappedValue == false,
                           self.isTextFieldFocused(textField, in: win) else { return }
                     win.makeFirstResponder(nil)

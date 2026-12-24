@@ -443,6 +443,120 @@ enum SnapshotRenderer {
                 .environment(\.colorScheme, palette.colorScheme)
             try renderHostedPNG(view, size: NSSize(width: 732, height: 680), appearance: .darkAqua, to: outputDir.appendingPathComponent("dashboard_empty_dark.png"))
         }
+
+        // 20. Dynamic Island — Perimeter Ring Hover (Halved Rounded Outward-Only Glow, Un-glowing Head Circle)
+        do {
+            let store = makeDemoStore(theme: .dark, accent: .white, includePreMidnight: false)
+            let cardHeight = DynamicIslandCardView.estimatedCardHeight(for: store, showsQuickAdd: false)
+            let frame = m5Geometry.expandedFrame(cardHeight: cardHeight + 16)
+            let view = ZStack(alignment: .top) {
+                LinearGradient(
+                    colors: [Color(hex: 0x1E2534), Color(hex: 0x121620)],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                )
+                VStack(spacing: 0) {
+                    ZStack {
+                        Color.white.opacity(0.05).frame(height: m5Geometry.safeAreaTop)
+                        Capsule(style: .continuous)
+                            .fill(Color.black)
+                            .frame(width: m5Geometry.cutoutRect.width, height: 26)
+                    }
+                    Spacer()
+                }
+                DynamicIslandCardView(
+                    store: store,
+                    geometry: m5Geometry,
+                    isExpanded: true,
+                    showsQuickAdd: false,
+                    forceExpandForSnapshot: true,
+                    forceRingHoverForSnapshot: true
+                )
+                .frame(width: frame.width, height: frame.height)
+            }
+            .frame(width: frame.width + 48, height: frame.height + 16)
+            try renderPNG(view, to: outputDir.appendingPathComponent("island_ring_hover_dark.png"))
+        }
+
+        // 21. Dynamic Island — Single-Slot Cycle Lens (All Same Time — Pure Air, Zero Pagination)
+        do {
+            let store = makeEmptyStore(theme: .dark, accent: .white)
+            store.addTask(title: "Finalize Q2 architecture review", period: .thisDay)
+            store.addTask(title: "Ship Dynamic Island polish", period: .thisDay)
+            let cardHeight = DynamicIslandCardView.estimatedCardHeight(for: store, showsQuickAdd: false) + 92
+            let frame = m5Geometry.expandedFrame(cardHeight: cardHeight)
+            let view = ZStack(alignment: .top) {
+                LinearGradient(
+                    colors: [Color(hex: 0x1E2534), Color(hex: 0x121620)],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                )
+                DynamicIslandCardView(
+                    store: store,
+                    geometry: m5Geometry,
+                    isExpanded: true,
+                    showsQuickAdd: false,
+                    initialShowsTimerLens: true,
+                    forceExpandForSnapshot: true
+                )
+                .frame(width: frame.width, height: frame.height)
+            }
+            .frame(width: frame.width + 48, height: frame.height + 16)
+            try renderPNG(view, to: outputDir.appendingPathComponent("island_timer_lens_same_dark.png"))
+        }
+
+        // 22. Dynamic Island — Single-Slot Cycle Lens (Mixed Timers — Whisper Dot Pager)
+        do {
+            let store = makeDemoStore(theme: .dark, accent: .iceBlue, includePreMidnight: false)
+            store.addTask(title: "Deep work sprint", period: .customHours(6))
+            let cardHeight = DynamicIslandCardView.estimatedCardHeight(for: store, showsQuickAdd: false)
+            let frame = m5Geometry.expandedFrame(cardHeight: cardHeight + 16)
+            let view = ZStack(alignment: .top) {
+                LinearGradient(
+                    colors: [Color(hex: 0x182130), Color(hex: 0x10151F)],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                )
+                DynamicIslandCardView(
+                    store: store,
+                    geometry: m5Geometry,
+                    isExpanded: true,
+                    showsQuickAdd: false,
+                    initialShowsTimerLens: true,
+                    forceExpandForSnapshot: true
+                )
+                .frame(width: frame.width, height: frame.height)
+            }
+            .frame(width: frame.width + 48, height: frame.height + 16)
+            try renderPNG(view, to: outputDir.appendingPathComponent("island_timer_lens_mixed_dark.png"))
+        }
+
+        // 23. Dynamic Island — Single-Slot Cycle Lens (Warm Ivory Light Theme)
+        do {
+            let store = makeEmptyStore(theme: .light, accent: .white)
+            store.addTask(title: "Prepare keynote deck", period: .thisDay)
+            store.addTask(title: "Review design notes", period: .thisDay)
+            let cardHeight = DynamicIslandCardView.estimatedCardHeight(for: store, showsQuickAdd: false) + 92
+            let frame = m5Geometry.expandedFrame(cardHeight: cardHeight)
+            let view = ZStack(alignment: .top) {
+                LinearGradient(
+                    colors: [Color(hex: 0xDCE3EC), Color(hex: 0xECE8E1)],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                )
+                DynamicIslandCardView(
+                    store: store,
+                    geometry: m5Geometry,
+                    isExpanded: true,
+                    showsQuickAdd: false,
+                    initialShowsTimerLens: true,
+                    forceExpandForSnapshot: true
+                )
+                .frame(width: frame.width, height: frame.height)
+            }
+            .frame(width: frame.width + 48, height: frame.height + 16)
+            try renderPNG(view, to: outputDir.appendingPathComponent("island_timer_lens_light.png"))
+        }
     }
 
     private static func makeEmptyStore(

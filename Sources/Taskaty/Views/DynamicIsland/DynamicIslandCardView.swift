@@ -33,11 +33,16 @@ public struct DynamicIslandCardView: View {
     public let onSubmitQuickAdd: (String) -> Void
     public let onTaskInteraction: () -> Void
     public let onMeasuredHeightChange: (CGFloat) -> Void
+    public let onTimerLensChanged: (Bool) -> Void
     public let forceExpandForSnapshot: Bool
+    public let forceRingHoverForSnapshot: Bool
 
     @ViewState private var quickAddText: String
     @ViewState private var isQuickAddFocused: Bool = false
     @ViewState private var dismissedPredictionDraft: String?
+    @ViewState private var isRingHovered: Bool = false
+    @ViewState private var showsTimerLens: Bool
+    @ViewState private var selectedTimerSlotIndex: Int = 0
 
     public init(
         store: TaskStore,
@@ -46,13 +51,16 @@ public struct DynamicIslandCardView: View {
         isHoveringCollapsed: Bool = false,
         showsQuickAdd: Bool,
         initialQuickAddText: String = "",
+        initialShowsTimerLens: Bool = false,
         onToggleExpand: @escaping () -> Void = {},
         onOpenMainWindow: @escaping () -> Void = {},
         onSetQuickAddVisible: @escaping (Bool) -> Void = { _ in },
         onSubmitQuickAdd: @escaping (String) -> Void = { _ in },
         onTaskInteraction: @escaping () -> Void = {},
         onMeasuredHeightChange: @escaping (CGFloat) -> Void = { _ in },
-        forceExpandForSnapshot: Bool = false
+        onTimerLensChanged: @escaping (Bool) -> Void = { _ in },
+        forceExpandForSnapshot: Bool = false,
+        forceRingHoverForSnapshot: Bool = false
     ) {
         self.store = store
         self.geometry = geometry
@@ -65,8 +73,11 @@ public struct DynamicIslandCardView: View {
         self.onSubmitQuickAdd = onSubmitQuickAdd
         self.onTaskInteraction = onTaskInteraction
         self.onMeasuredHeightChange = onMeasuredHeightChange
+        self.onTimerLensChanged = onTimerLensChanged
         self.forceExpandForSnapshot = forceExpandForSnapshot
+        self.forceRingHoverForSnapshot = forceRingHoverForSnapshot
         self._quickAddText = State(initialValue: initialQuickAddText)
+        self._showsTimerLens = State(initialValue: initialShowsTimerLens)
     }
 
     private var palette: TaskatyPalette {
@@ -174,6 +185,22 @@ public struct DynamicIslandCardView: View {
                 dismissedPredictionDraft = nil
             }
         }
+        .onChange(of: isExpanded) { _, expanded in
+            if !expanded && !forceExpandForSnapshot {
+                isRingHovered = false
+                if showsTimerLens {
+                    showsTimerLens = false
+                    selectedTimerSlotIndex = 0
+                    onTimerLensChanged(false)
+                }
+            }
+        }
+        .onChange(of: showsQuickAdd) { _, quickAddOpen in
+            if quickAddOpen && showsTimerLens {
+                showsTimerLens = false
+                onTimerLensChanged(false)
+            }
+        }
     }
 
     // MARK: - Collapsed State (Transparent Trigger Over Camera Pill + Whisper-Subtle Indicator)
@@ -246,11 +273,92 @@ public struct DynamicIslandCardView: View {
         .accessibilityValue("\(incompleteCount) tasks remaining")
     }
 
-    // MARK: - Floating Expanded Box ("Tasks for Today" + Surrounding Perimeter Day-Progress Ring)
+    // MARK: - Floating Expanded Box ("Tasks for Today" + Interactive Perimeter Ring + Single-Slot Cycle Lens)
+
+    private struct TimerSlot: Identifiable, Equatable {
+        let id: String
+        let eyebrow: String
+        let pagerLabel: String
+        let remaining: TimeInterval
+        let totalHours: Double
+        let subtitleDetail: String
+    }
+
+    private func buildTimerSlots(at now: Date) -> [TimerSlot] {
+        var slots: [TimerSlot] = []
+        let todayRemaining = max(0, DayProgressCalculator.timeUntilMidnight(from: now))
+        slots.append(
+            TimerSlot(
+                id: "today",
+                eyebrow: "TODAY",
+                pagerLabel: "Today",
+                remaining: todayRemaining,
+                totalHours: 24.0,
+                subtitleDetail: "ends 12:00 AM"
+            )
+        )
+
+        for task in store.activeTasks where task.period != .thisDay {
+            let totalHours: Double
+            switch task.period {
+            case .twentyFourHours:
+                totalHours = 24.0
+            case .customHours(let hours):
+                totalHours = Double(max(1, hours))
+            case .thisDay:
+                continue
+            }
+
+            let trimmed = task.title.trimmingCharacters(in: .whitespacesAndNewlines)
+            let shortWords = trimmed.split(separator: " ").prefix(2).joined(separator: " ")
+            let pager = shortWords.count > 12 ? String(shortWords.prefix(11)) + "…" : (shortWords.isEmpty ? task.period.shortLabel : shortWords)
+
+            slots.append(
+                TimerSlot(
+                    id: task.id.uuidString,
+                    eyebrow: task.period.shortLabel.uppercased() + " TASK",
+                    pagerLabel: pager,
+                    remaining: max(0, task.remainingTime(at: now)),
+                    totalHours: totalHours,
+                    subtitleDetail: trimmed
+                )
+            )
+        }
+        return slots
+    }
+
+    private func formattedHeroDuration(_ interval: TimeInterval) -> String {
+        let totalSeconds = max(0, Int(interval.rounded(.down)))
+        let hours = totalSeconds / 3600
+        let minutes = (totalSeconds % 3600) / 60
+        let seconds = totalSeconds % 60
+        if hours >= 1 {
+            return "\(hours)h \(minutes)m"
+        }
+        if minutes >= 1 {
+            return String(format: "%dm %02ds", minutes, seconds)
+        }
+        return "\(seconds)s"
+    }
+
+    private func setTimerLensVisible(_ visible: Bool) {
+        if visible && showsQuickAdd {
+            onSetQuickAddVisible(false)
+        }
+        withAnimation(TaskatyMetrics.springSnappy) {
+            showsTimerLens = visible
+            if !visible {
+                selectedTimerSlotIndex = 0
+            }
+        }
+        onTimerLensChanged(visible)
+    }
 
     private var floatingExpandedCard: some View {
         let outerRadius: CGFloat = geometry.bottomCornerRadius
         let outerShape = RoundedRectangle(cornerRadius: outerRadius, style: .continuous)
+        let innerShape = RoundedRectangle(cornerRadius: outerRadius - 4, style: .continuous)
+        let effectiveRingHover = forceRingHoverForSnapshot || isRingHovered || showsTimerLens
 
         return PerimeterProgressRing(
             progress: store.dayProgress,
@@ -258,34 +366,52 @@ public struct DynamicIslandCardView: View {
             lineWidth: 2.75,
             ringPadding: 4.5,
             showsLeadingTip: true,
-            showsGlow: palette.isDark,
+            showsGlow: palette.isDark || effectiveRingHover,
             forceDarkRing: false,
+            isHoverHighlighted: effectiveRingHover,
+            onRingHover: { hovering in
+                isRingHovered = hovering
+            },
+            onRingTap: {
+                onTaskInteraction()
+                setTimerLensVisible(!showsTimerLens)
+            },
             palette: palette
         ) {
-            VStack(alignment: .leading, spacing: 10) {
-                headerRow
+            ZStack {
+                VStack(alignment: .leading, spacing: 10) {
+                    headerRow
 
-                if let prompt = store.activePreMidnightPrompt {
-                    preMidnightBanner(prompt: prompt)
+                    if let prompt = store.activePreMidnightPrompt {
+                        preMidnightBanner(prompt: prompt)
+                    }
+
+                    taskListSection
+
+                    if showsQuickAdd {
+                        inlineQuickAddBar
+                            .transition(.opacity.combined(with: .move(edge: .bottom)))
+                    }
+
+                    footerRow
                 }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 14)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .blur(radius: showsTimerLens ? 12 : 0)
+                .opacity(showsTimerLens ? 0.14 : 1.0)
+                .allowsHitTesting(!showsTimerLens)
 
-                taskListSection
-
-                if showsQuickAdd {
-                    inlineQuickAddBar
-                        .transition(.opacity.combined(with: .move(edge: .bottom)))
+                if showsTimerLens {
+                    timerLensOverlay
+                        .transition(.opacity.combined(with: .scale(scale: 0.97)))
                 }
-
-                footerRow
             }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 14)
-            .frame(maxWidth: .infinity, alignment: .leading)
             .background {
-                RoundedRectangle(cornerRadius: outerRadius - 4, style: .continuous)
+                innerShape
                     .fill(palette.islandCard)
                     .overlay {
-                        RoundedRectangle(cornerRadius: outerRadius - 4, style: .continuous)
+                        innerShape
                             .strokeBorder(
                                 palette.isDark
                                     ? Color.white.opacity(0.08)
@@ -294,7 +420,7 @@ public struct DynamicIslandCardView: View {
                             )
                     }
             }
-            .clipShape(RoundedRectangle(cornerRadius: outerRadius - 4, style: .continuous))
+            .clipShape(innerShape)
         }
         .background {
             // Crisp floating backdrop fitted tightly to the perimeter ring — NO giant black outer slab!
@@ -316,9 +442,133 @@ public struct DynamicIslandCardView: View {
             x: 0,
             y: 9
         )
-        .help("\(store.formattedTimeUntilMidnight) until 12:00 AM reset")
         .animation(TaskatyMetrics.springSnappy, value: showsQuickAdd)
+        .animation(TaskatyMetrics.springSnappy, value: showsTimerLens)
         .animation(TaskatyMetrics.springSnappy, value: store.activePreMidnightPrompt != nil)
+    }
+
+    // MARK: - Single-Slot Cycle Lens (2C — Pure Air / Zero Clutter)
+
+    @ViewBuilder
+    private var timerLensOverlay: some View {
+        if forceExpandForSnapshot {
+            timerLensContent(at: Date())
+        } else {
+            TimelineView(.periodic(from: .now, by: 1.0)) { context in
+                timerLensContent(at: context.date)
+            }
+        }
+    }
+
+    private func timerLensContent(at now: Date) -> some View {
+        let slots = buildTimerSlots(at: now)
+        let safeIndex = min(max(selectedTimerSlotIndex, 0), max(0, slots.count - 1))
+        let slot = slots[safeIndex]
+        let elapsedHours = max(0, min(slot.totalHours, slot.totalHours - (slot.remaining / 3600.0)))
+
+        return ZStack {
+            // Background frosted lens fill (tap anywhere in open air to cycle when mixed, or close when single)
+            Color.clear
+                .contentShape(Rectangle())
+                .onTapGesture {
+                    onTaskInteraction()
+                    if slots.count > 1 {
+                        withAnimation(TaskatyMetrics.springSnappy) {
+                            selectedTimerSlotIndex = (safeIndex + 1) % slots.count
+                        }
+                    } else {
+                        setTimerLensVisible(false)
+                    }
+                }
+
+            VStack(spacing: 0) {
+                // Top row: quiet eyebrow + subtle close button
+                HStack(alignment: .center) {
+                    Spacer(minLength: 28)
+
+                    Text(slot.eyebrow)
+                        .font(.system(size: 10.5, weight: .semibold))
+                        .tracking(1.3)
+                        .foregroundStyle(palette.textTertiary)
+                        .lineLimit(1)
+
+                    Spacer()
+
+                    Button {
+                        onTaskInteraction()
+                        setTimerLensVisible(false)
+                    } label: {
+                        Image(systemName: "xmark")
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(palette.textTertiary)
+                            .frame(width: 26, height: 26)
+                            .contentShape(Circle())
+                    }
+                    .buttonStyle(.plain)
+                    .help("Back to tasks")
+                    .accessibilityLabel("Close timer lens")
+                }
+                .padding(.horizontal, 14)
+                .padding(.top, 12)
+
+                Spacer(minLength: 16)
+
+                // Strictly ONE centered hero numeral in generous negative space
+                VStack(spacing: 6) {
+                    Text(formattedHeroDuration(slot.remaining))
+                        .font(.system(size: 42, weight: .semibold, design: .default).monospacedDigit())
+                        .tracking(-1.0)
+                        .foregroundStyle(palette.textPrimary)
+                        .contentTransition(.numericText())
+
+                    Text(String(format: "%.1fh of %.0fh · %@", elapsedHours, slot.totalHours, slot.subtitleDetail))
+                        .font(.system(size: 12, weight: .medium).monospacedDigit())
+                        .foregroundStyle(palette.textSecondary)
+                        .lineLimit(1)
+                        .truncationMode(.tail)
+                        .padding(.horizontal, 22)
+                }
+                .allowsHitTesting(false)
+
+                Spacer(minLength: 16)
+
+                // Mixed timers ONLY: whisper-subtle bottom dot/label switcher. Zero clutter when all share midnight!
+                if slots.count > 1 {
+                    HStack(spacing: 14) {
+                        ForEach(Array(slots.enumerated()), id: \.element.id) { idx, item in
+                            let isSelected = idx == safeIndex
+                            Button {
+                                onTaskInteraction()
+                                withAnimation(TaskatyMetrics.springSnappy) {
+                                    selectedTimerSlotIndex = idx
+                                }
+                            } label: {
+                                HStack(spacing: 5) {
+                                    Circle()
+                                        .fill(isSelected ? palette.textPrimary : palette.textMuted.opacity(0.65))
+                                        .frame(width: 5, height: 5)
+                                    Text(item.pagerLabel)
+                                        .font(.system(size: 11, weight: isSelected ? .semibold : .medium))
+                                        .foregroundStyle(isSelected ? palette.textPrimary : palette.textTertiary)
+                                        .lineLimit(1)
+                                }
+                                .padding(.vertical, 4)
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.bottom, 14)
+                } else {
+                    Color.clear.frame(height: 22)
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .onExitCommand {
+            setTimerLensVisible(false)
+        }
     }
 
     // MARK: - Card Header (Starts Directly With "Tasks for Today")
@@ -754,6 +1004,10 @@ public struct DynamicIslandCardView: View {
 
             Button {
                 onTaskInteraction()
+                if !showsQuickAdd && showsTimerLens {
+                    showsTimerLens = false
+                    onTimerLensChanged(false)
+                }
                 onSetQuickAddVisible(!showsQuickAdd)
             } label: {
                 Image(systemName: showsQuickAdd ? "xmark" : "plus")

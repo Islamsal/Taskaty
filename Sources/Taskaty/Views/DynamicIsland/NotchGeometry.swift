@@ -96,8 +96,8 @@ public struct NotchGeometry: Equatable, Sendable {
         auxiliaryTopLeft: NSRect?,
         auxiliaryTopRight: NSRect?,
         expandedCardWidth: CGFloat = 356,
-        horizontalShadowGutter: CGFloat = 24,
-        bottomShadowGutter: CGFloat = 28,
+        horizontalShadowGutter: CGFloat = 34,
+        bottomShadowGutter: CGFloat = 36,
         bottomCornerRadius: CGFloat = 21
     ) -> NotchGeometry {
         let hasTopInset = safeAreaTop > 0

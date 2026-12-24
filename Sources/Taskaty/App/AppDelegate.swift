@@ -112,11 +112,26 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     public func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        // Allow explicit quits (menu bar "Quit Taskaty", app menu Quit, ⌘Q, or SIGTERM/logout).
+        // Ensure no open sheet, file panel, or modal loop can ever block macOS quit/logout.
+        prepareForTermination()
         if allowTermination {
             return .terminateNow
         }
         return .terminateNow
+    }
+
+    private func prepareForTermination() {
+        for window in NSApp.windows {
+            for sheet in window.sheets {
+                window.endSheet(sheet, returnCode: .cancel)
+            }
+        }
+        for window in NSApp.windows where window is NSPanel && window.isVisible {
+            window.orderOut(nil)
+        }
+        if NSApp.modalWindow != nil {
+            NSApp.abortModal()
+        }
     }
 
     // MARK: - Setup
@@ -299,6 +314,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func quitApp() {
         allowTermination = true
+        prepareForTermination()
         NSApp.terminate(nil)
     }
 }

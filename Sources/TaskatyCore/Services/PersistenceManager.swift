@@ -82,7 +82,9 @@ public final class PersistenceManager: Sendable {
         self.stateFileURL = directory.appendingPathComponent(Self.stateFileName, isDirectory: false)
     }
 
-    /// Loads persisted state from disk. Returns a clean default state if the file does not exist or cannot be decoded.
+    /// Loads persisted state from disk.
+    /// If `state.json` exists but is corrupted or unreadable JSON, preserves a timestamped backup
+    /// (`state.corrupt.<timestamp>.json`) before falling back cleanly to a default `PersistedState()`.
     public func load() -> PersistedState {
         guard FileManager.default.fileExists(atPath: stateFileURL.path) else {
             return PersistedState()
@@ -92,8 +94,25 @@ public final class PersistenceManager: Sendable {
             let decoder = makeDecoder()
             return try decoder.decode(PersistedState.self, from: data)
         } catch {
+            preserveCorruptedStateBackup()
             return PersistedState()
         }
+    }
+
+    /// Saves a forensic backup of an undecodable `state.json` so subsequent saves never silently erase user data.
+    private func preserveCorruptedStateBackup() {
+        let formatter = DateFormatter()
+        formatter.calendar = Calendar(identifier: .gregorian)
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = TimeZone(secondsFromGMT: 0)
+        formatter.dateFormat = "yyyyMMdd-HHmmss"
+        let stamp = formatter.string(from: Date())
+        let suffix = String(UUID().uuidString.prefix(6)).lowercased()
+        let backupURL = storageDirectoryURL.appendingPathComponent(
+            "state.corrupt.\(stamp)-\(suffix).json",
+            isDirectory: false
+        )
+        try? FileManager.default.copyItem(at: stateFileURL, to: backupURL)
     }
 
     /// Atomically persists the state snapshot to disk.

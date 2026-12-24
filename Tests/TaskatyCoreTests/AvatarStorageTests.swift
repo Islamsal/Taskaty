@@ -108,7 +108,7 @@ struct AvatarStorageTests {
         #expect(!FileManager.default.fileExists(atPath: storedSmallURL.path))
     }
 
-    @Test("Preserves arbitrary image extensions like .heic and .tiff verbatim")
+    @Test("Preserves real TIFF/PNG image formats with arbitrary extensions verbatim")
     func preservesOriginalFileExtensionVerbatim() throws {
         let tempDir = makeTempDir()
         defer { try? FileManager.default.removeItem(at: tempDir) }
@@ -116,24 +116,57 @@ struct AvatarStorageTests {
 
         let manager = AvatarStorageManager(baseDirectoryURL: tempDir)
 
-        let heicURL = tempDir.appendingPathComponent("IMG_0042.HEIC")
-        let fakeHeicBytes = Data([0x00, 0x00, 0x00, 0x18, 0x66, 0x74, 0x79, 0x70, 0x68, 0x65, 0x69, 0x63])
-        try fakeHeicBytes.write(to: heicURL)
-
-        let savedHeic = try manager.saveOriginalImage(from: heicURL)
-        #expect(savedHeic.filename.hasSuffix(".heic"))
-        #expect(savedHeic.fileSizeBytes == fakeHeicBytes.count)
-        let storedHeic = try #require(manager.avatarURL(for: ProfileAvatarConfig(filename: savedHeic.filename)))
-        #expect(try Data(contentsOf: storedHeic) == fakeHeicBytes)
+        // Real PNG payload stored under uppercase extension & extensionless file -> still verbatim!
+        let customExtURL = tempDir.appendingPathComponent("IMG_0042.CUSTOM")
+        let pngBytes = try writePNG(to: customExtURL, width: 32, height: 32)
+        let savedCustom = try manager.saveOriginalImage(from: customExtURL)
+        #expect(savedCustom.filename.hasSuffix(".custom"))
+        #expect(savedCustom.pixelWidth == 32)
+        #expect(savedCustom.pixelHeight == 32)
+        #expect(savedCustom.fileSizeBytes == pngBytes.count)
+        let storedCustom = try #require(manager.avatarURL(for: ProfileAvatarConfig(filename: savedCustom.filename)))
+        #expect(try Data(contentsOf: storedCustom) == pngBytes)
 
         let noExtURL = tempDir.appendingPathComponent("raw_avatar")
-        let rawBytes = Data([0xDE, 0xAD, 0xBE, 0xEF, 0x01, 0x02])
-        try rawBytes.write(to: noExtURL)
+        try pngBytes.write(to: noExtURL)
 
         let savedNoExt = try manager.saveOriginalImage(from: noExtURL)
         #expect(savedNoExt.filename.hasSuffix(".img"))
         let storedNoExt = try #require(manager.avatarURL(for: ProfileAvatarConfig(filename: savedNoExt.filename)))
-        #expect(try Data(contentsOf: storedNoExt) == rawBytes)
+        #expect(try Data(contentsOf: storedNoExt) == pngBytes)
+    }
+
+    @Test("Rejects directories, empty files, and non-image files cleanly")
+    func rejectsInvalidAvatarInputs() throws {
+        let tempDir = makeTempDir()
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+        try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
+
+        let manager = AvatarStorageManager(baseDirectoryURL: tempDir)
+
+        // Directory
+        let folder = tempDir.appendingPathComponent("folder.png", isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        #expect(throws: AvatarStorageError.isDirectory) {
+            try manager.saveOriginalImage(from: folder)
+        }
+
+        // Empty file
+        let empty = tempDir.appendingPathComponent("empty.png")
+        try Data().write(to: empty)
+        #expect(throws: AvatarStorageError.emptyFile) {
+            try manager.saveOriginalImage(from: empty)
+        }
+
+        // Non-image garbage bytes
+        let garbage = tempDir.appendingPathComponent("not_an_image.png")
+        try Data("definitely not a png image".utf8).write(to: garbage)
+        #expect(throws: AvatarStorageError.unreadableImage) {
+            try manager.saveOriginalImage(from: garbage)
+        }
+
+        // Missing file on disk returns nil safely
+        #expect(manager.avatarURL(for: ProfileAvatarConfig(filename: "profile_avatar_missing.png")) == nil)
     }
 
     @Test("Respects EXIF orientation 5-8 when reporting pixel width and height")

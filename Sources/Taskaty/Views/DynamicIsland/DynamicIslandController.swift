@@ -27,6 +27,8 @@ public final class DynamicIslandController {
     public private(set) var isExpanded: Bool = false
     private var isPointerInside: Bool = false
     private var showsQuickAdd: Bool = false
+    private var isTimerLensOpen: Bool = false
+    private var isShuttingDown: Bool = false
     private var expandReason: DynamicIslandExpandReason = .hover
     private var measuredCardHeight: CGFloat = 0
     private weak var previousFrontmostApp: NSRunningApplication?
@@ -51,6 +53,7 @@ public final class DynamicIslandController {
     }
 
     deinit {
+        isShuttingDown = true
         collapseTimer?.invalidate()
         peekDismissTimer?.invalidate()
         periodicPopupTimer?.invalidate()
@@ -118,6 +121,7 @@ public final class DynamicIslandController {
         }
 
         measuredCardHeight = 0
+        isTimerLensOpen = false
         guard isExpanded else { return }
         isExpanded = false
         refreshHostedView()
@@ -225,6 +229,15 @@ public final class DynamicIslandController {
             },
             onMeasuredHeightChange: { [weak self] measured in
                 self?.handleMeasuredCardHeight(measured)
+            },
+            onTimerLensChanged: { [weak self] open in
+                guard let self else { return }
+                self.isTimerLensOpen = open
+                if open {
+                    self.cancelCollapseTimer()
+                    self.cancelPeekDismissTimer()
+                    self.installGlobalClickMonitor()
+                }
             }
         )
     }
@@ -363,8 +376,9 @@ public final class DynamicIslandController {
             return
         }
 
-        // Keep open while typing a new task or showing an unanswered pre-midnight prompt.
+        // Keep open while typing a new task, inspecting timers, or showing an unanswered pre-midnight prompt.
         guard !showsQuickAdd else { return }
+        guard !isTimerLensOpen else { return }
         guard !(expandReason == .preMidnightPrompt && store.activePreMidnightPrompt != nil) else { return }
 
         scheduleCollapseAfterGrace()
@@ -435,6 +449,7 @@ public final class DynamicIslandController {
     }
 
     private func observeStoreChanges() {
+        guard !isShuttingDown else { return }
         withObservationTracking { [weak self] in
             guard let self else { return }
             _ = self.store.tasks
@@ -442,7 +457,7 @@ public final class DynamicIslandController {
             _ = self.store.activePreMidnightPrompt
         } onChange: { [weak self] in
             Task { @MainActor [weak self] in
-                guard let self else { return }
+                guard let self, !self.isShuttingDown else { return }
                 if self.store.settings.islandPopupIntervalHours != self.lastObservedPopupInterval {
                     self.reschedulePeriodicPopup()
                 }

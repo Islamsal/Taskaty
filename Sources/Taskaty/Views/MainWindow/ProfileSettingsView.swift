@@ -1,4 +1,5 @@
 import AppKit
+import ImageIO
 import SwiftUI
 import TaskatyCore
 import UniformTypeIdentifiers
@@ -23,6 +24,8 @@ public struct ProfileSettingsView: View {
     @ViewState private var activeAvatarSheet: AvatarSheetMode?
     @ViewState private var pendingAvatarAction: PendingAvatarAction?
     @ViewState private var avatarErrorMessage: String?
+    @ViewState private var isOpenPanelActive = false
+    @ViewState private var activeOpenPanel: NSOpenPanel?
 
     private enum PendingAvatarAction {
         case adjustExisting(URL)
@@ -92,14 +95,31 @@ public struct ProfileSettingsView: View {
                 displayNameDraft = newValue
             }
         }
+        .onDisappear {
+            pendingAvatarAction = nil
+            if let panel = activeOpenPanel {
+                activeOpenPanel = nil
+                isOpenPanelActive = false
+                panel.close()
+            } else {
+                isOpenPanelActive = false
+            }
+        }
         .sheet(item: $activeAvatarSheet, onDismiss: {
             guard let nextAction = pendingAvatarAction else { return }
             pendingAvatarAction = nil
-            switch nextAction {
-            case .adjustExisting(let url):
-                activeAvatarSheet = .adjustExisting(url)
-            case .openPicker:
-                openImagePicker()
+            // Defer briefly so AppKit completes sheet window teardown before presenting the next panel/sheet
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) {
+                switch nextAction {
+                case .adjustExisting(let url):
+                    guard FileManager.default.isReadableFile(atPath: url.path) else {
+                        avatarErrorMessage = "The stored photo is no longer available on disk."
+                        return
+                    }
+                    activeAvatarSheet = .adjustExisting(url)
+                case .openPicker:
+                    openImagePicker()
+                }
             }
         }) { mode in
             switch mode {
@@ -531,6 +551,11 @@ public struct ProfileSettingsView: View {
     }
 
     private func openImagePicker() {
+        // Re-entrancy guard: never allow two overlapping file panels
+        guard !isOpenPanelActive else { return }
+        isOpenPanelActive = true
+        avatarErrorMessage = nil
+
         let panel = NSOpenPanel()
         panel.title = "Choose Profile Photo"
         panel.message = "Taskaty preserves your image in its exact original quality."
@@ -538,11 +563,46 @@ public struct ProfileSettingsView: View {
         panel.allowsMultipleSelection = false
         panel.canChooseDirectories = false
         panel.canChooseFiles = true
+        panel.resolvesAliases = true
+        activeOpenPanel = panel
 
-        if panel.runModal() == .OK, let selectedURL = panel.url {
-            avatarErrorMessage = nil
-            activeAvatarSheet = .cropNew(selectedURL)
+        // Asynchronous non-blocking presentation — NEVER use synchronous panel.runModal()!
+        panel.begin { response in
+            Task { @MainActor in
+                self.isOpenPanelActive = false
+                self.activeOpenPanel = nil
+
+                guard response == .OK, let selectedURL = panel.url else {
+                    return
+                }
+
+                guard Self.isValidReadableImage(at: selectedURL) else {
+                    self.avatarErrorMessage = "Selected file is not a valid readable image."
+                    return
+                }
+
+                self.avatarErrorMessage = nil
+                self.activeAvatarSheet = .cropNew(selectedURL)
+            }
         }
+    }
+
+    private static func isValidReadableImage(at url: URL) -> Bool {
+        let accessed = url.startAccessingSecurityScopedResource()
+        defer {
+            if accessed { url.stopAccessingSecurityScopedResource() }
+        }
+        var isDir: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: url.path, isDirectory: &isDir),
+              !isDir.boolValue,
+              let attrs = try? FileManager.default.attributesOfItem(atPath: url.path),
+              let fileSize = attrs[.size] as? NSNumber,
+              fileSize.int64Value > 0,
+              let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+              CGImageSourceGetCount(source) >= 1 else {
+            return false
+        }
+        return true
     }
 
     private func saveNewAvatar(from sourceURL: URL, offsetX: Double, offsetY: Double, scale: Double) {

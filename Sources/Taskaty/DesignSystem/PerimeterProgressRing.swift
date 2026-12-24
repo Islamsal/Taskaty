@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 import TaskatyCore
 
@@ -74,8 +75,17 @@ public struct TopCenterRoundedRectPath: Shape {
         return path
     }
 
+    /// Exact total arc length of the perimeter for pixel-accurate trim offsets.
+    public static func perimeterLength(in rect: CGRect, cornerRadius: CGFloat) -> CGFloat {
+        let r = clampedRadius(cornerRadius, in: rect)
+        let horiz = max(0, rect.width - 2 * r)
+        let vert = max(0, rect.height - 2 * r)
+        let quarterArc = CGFloat.pi * 0.5 * r
+        return 2 * horiz + 2 * vert + 4 * quarterArc
+    }
+
     /// Computes the exact point along the perimeter at `fraction` (`0...1`) by arc length,
-    /// matching SwiftUI's `trim(from: 0, to: fraction)` for placing the specular leading tip.
+    /// matching SwiftUI's `trim(from: 0, to: fraction)` for placing the crisp leading tip.
     public static func point(at fraction: Double, in rect: CGRect, cornerRadius: CGFloat) -> CGPoint {
         let clamped = min(max(fraction, 0.0), 1.0)
         let r = clampedRadius(cornerRadius, in: rect)
@@ -161,10 +171,53 @@ public struct TopCenterRoundedRectPath: Shape {
     }
 }
 
+// MARK: - Hollow Perimeter Hit-Band & Exterior Mask Shapes
+
+/// Hollow stroked band matching the perimeter border ONLY so interactive hover/tap never blocks
+/// controls inside the card.
+private struct PerimeterHitBandShape: Shape {
+    let cornerRadius: CGFloat
+    let inset: CGFloat
+    let bandWidth: CGFloat
+
+    func path(in rect: CGRect) -> Path {
+        let ringRect = rect.insetBy(dx: inset, dy: inset)
+        guard ringRect.width > 0, ringRect.height > 0 else { return Path() }
+        let base = TopCenterRoundedRectPath(cornerRadius: cornerRadius).path(in: ringRect)
+        return base.strokedPath(StrokeStyle(lineWidth: bandWidth, lineCap: .round, lineJoin: .round))
+    }
+}
+
+/// Even-odd exterior cutout shape: fills the entire expanded glow canvas EXCEPT the interior
+/// of the rounded-rectangle card, enforcing 100% strictly outward-only glow with zero inward bleed.
+private struct ExteriorOnlyRingMaskShape: Shape {
+    let innerInset: CGFloat
+    let innerCornerRadius: CGFloat
+
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        path.addRect(rect)
+        let innerRect = rect.insetBy(dx: innerInset, dy: innerInset)
+        if innerRect.width > 0, innerRect.height > 0 {
+            path.addPath(TopCenterRoundedRectPath(cornerRadius: innerCornerRadius).path(in: innerRect))
+        }
+        return path
+    }
+}
+
 // MARK: - Perimeter Progress Ring Overlay
 
 /// Surrounding continuous rounded-rectangle perimeter timer ring (inspired by the `20 Seconds`
-/// perimeter capsule reference). Visualizes elapsed day progress cleanly without cluttered text.
+/// perimeter capsule reference).
+///
+/// Lighting physics:
+/// - Expanded `32pt` transparent bleed canvas prevents Gaussian blur clipping (zero squared corners).
+/// - Even-odd exterior mask restricts glow 100% strictly OUTWARD from ONLY the elapsed white/ice-blue
+///   arc (zero inward bleed, zero glow on the unlit remaining-time track).
+/// - Leading head circle is strictly excluded from all glow layers and renders cleanly on its own
+///   unfiltered top layer with zero halo or shadow.
+/// - Optional hollow perimeter hit-band supports hover highlight + click trigger without blocking
+///   interior task checkboxes or inputs.
 public struct PerimeterProgressRingOverlay: View {
     @Environment(\.taskatyPalette) private var envPalette
 
@@ -175,7 +228,14 @@ public struct PerimeterProgressRingOverlay: View {
     public let showsLeadingTip: Bool
     public let showsGlow: Bool
     public let forceDarkRing: Bool
+    public let isHoverHighlighted: Bool
+    public let onRingHover: ((Bool) -> Void)?
+    public let onRingTap: (() -> Void)?
     private let overridePalette: TaskatyPalette?
+
+    @ViewState private var hasPushedCursor = false
+
+    private static let glowBleed: CGFloat = 32
 
     public init(
         progress: Double,
@@ -185,6 +245,9 @@ public struct PerimeterProgressRingOverlay: View {
         showsLeadingTip: Bool = true,
         showsGlow: Bool = true,
         forceDarkRing: Bool = false,
+        isHoverHighlighted: Bool = false,
+        onRingHover: ((Bool) -> Void)? = nil,
+        onRingTap: (() -> Void)? = nil,
         palette: TaskatyPalette? = nil
     ) {
         self.progress = progress
@@ -194,6 +257,9 @@ public struct PerimeterProgressRingOverlay: View {
         self.showsLeadingTip = showsLeadingTip
         self.showsGlow = showsGlow
         self.forceDarkRing = forceDarkRing
+        self.isHoverHighlighted = isHoverHighlighted
+        self.onRingHover = onRingHover
+        self.onRingTap = onRingTap
         self.overridePalette = palette
     }
 
@@ -205,6 +271,10 @@ public struct PerimeterProgressRingOverlay: View {
         return base
     }
 
+    private var isInteractive: Bool {
+        onRingHover != nil || onRingTap != nil
+    }
+
     public var body: some View {
         let palette = activePalette
         let clamped = min(max(progress, 0.0), 1.0)
@@ -212,27 +282,113 @@ public struct PerimeterProgressRingOverlay: View {
         let effectiveRadius = max(2, cornerRadius - effectiveInset)
         let ringShape = TopCenterRoundedRectPath(cornerRadius: effectiveRadius)
         let strokeStyle = StrokeStyle(lineWidth: lineWidth, lineCap: .round, lineJoin: .round)
+        let bleed = Self.glowBleed
 
         GeometryReader { proxy in
             let rect = CGRect(origin: .zero, size: proxy.size).insetBy(dx: effectiveInset, dy: effectiveInset)
+            let perimeter = max(1, TopCenterRoundedRectPath.perimeterLength(in: rect, cornerRadius: effectiveRadius))
+            let showTip = showsLeadingTip && palette.isDark && clamped > 0.006 && clamped < 0.996
+            let tipDiameter = lineWidth + 1.6
+            let tipPoint = TopCenterRoundedRectPath.point(at: clamped, in: rect, cornerRadius: effectiveRadius)
+
+            // Trim the glow stroke slightly short of the leading head circle so the circle itself has ZERO glow halo.
+            let headExclusionPx: CGFloat = showTip ? (tipDiameter * 0.5 + 5.0) : 0
+            let glowEndFraction = max(0.0, clamped - Double(headExclusionPx / perimeter))
+
+            let outerOpacity: Double = {
+                if palette.isDark {
+                    return isHoverHighlighted ? 0.38 : 0.13
+                } else {
+                    return isHoverHighlighted ? 0.16 : 0.0
+                }
+            }()
+
+            let rimOpacity: Double = {
+                if palette.isDark {
+                    return isHoverHighlighted ? 0.48 : 0.18
+                } else {
+                    return isHoverHighlighted ? 0.22 : 0.0
+                }
+            }()
 
             ZStack {
-                // 1. Recessed muted full-perimeter track (100% loop)
+                // 1. Outward-only rounded atmospheric glow on an expanded bleed canvas (ZERO squared corners!)
+                if showsGlow && glowEndFraction > 0.002 && (outerOpacity > 0 || rimOpacity > 0) {
+                    ZStack {
+                        // Soft wide outward halo
+                        ringShape
+                            .trim(from: 0, to: glowEndFraction)
+                            .stroke(
+                                palette.ringBloom.opacity(outerOpacity),
+                                style: StrokeStyle(
+                                    lineWidth: lineWidth + (isHoverHighlighted ? 5.0 : 3.2),
+                                    lineCap: .butt,
+                                    lineJoin: .round
+                                )
+                            )
+                            .padding(bleed + effectiveInset)
+                            .blur(radius: isHoverHighlighted ? 6.5 : 4.8)
+
+                        // Tight crisp outer rim sheen
+                        ringShape
+                            .trim(from: 0, to: glowEndFraction)
+                            .stroke(
+                                palette.ringBloom.opacity(rimOpacity),
+                                style: StrokeStyle(
+                                    lineWidth: lineWidth + (isHoverHighlighted ? 2.2 : 1.4),
+                                    lineCap: .butt,
+                                    lineJoin: .round
+                                )
+                            )
+                            .padding(bleed + effectiveInset)
+                            .blur(radius: isHoverHighlighted ? 2.4 : 1.8)
+                    }
+                    .frame(
+                        width: proxy.size.width + bleed * 2,
+                        height: proxy.size.height + bleed * 2
+                    )
+                    .mask {
+                        // Exterior-only mask + smooth feathered radial exclusion over the leading head circle
+                        ZStack {
+                            ExteriorOnlyRingMaskShape(
+                                innerInset: bleed + effectiveInset,
+                                innerCornerRadius: effectiveRadius
+                            )
+                            .fill(Color.white, style: FillStyle(eoFill: true))
+
+                            if showTip {
+                                Circle()
+                                    .fill(
+                                        RadialGradient(
+                                            stops: [
+                                                .init(color: .black, location: 0.0),
+                                                .init(color: .black, location: 0.56),
+                                                .init(color: .clear, location: 1.0)
+                                            ],
+                                            center: .center,
+                                            startRadius: 0,
+                                            endRadius: tipDiameter * 0.5 + 11.0
+                                        )
+                                    )
+                                    .frame(
+                                        width: (tipDiameter * 0.5 + 11.0) * 2,
+                                        height: (tipDiameter * 0.5 + 11.0) * 2
+                                    )
+                                    .position(x: tipPoint.x + bleed, y: tipPoint.y + bleed)
+                                    .blendMode(.destinationOut)
+                            }
+                        }
+                        .compositingGroup()
+                    }
+                    .position(x: proxy.size.width * 0.5, y: proxy.size.height * 0.5)
+                    .allowsHitTesting(false)
+                }
+
+                // 2. Recessed muted full-perimeter track (100% loop, zero glow)
                 ringShape
                     .stroke(palette.ringTrack, style: strokeStyle)
                     .padding(effectiveInset)
-
-                // 2. Subtle physical luminous bloom hugging the active progress arc (dark surfaces)
-                if showsGlow && palette.isDark && clamped > 0.002 {
-                    ringShape
-                        .trim(from: 0, to: clamped)
-                        .stroke(
-                            palette.ringBloom.opacity(0.32),
-                            style: StrokeStyle(lineWidth: lineWidth + 3.0, lineCap: .round, lineJoin: .round)
-                        )
-                        .padding(effectiveInset)
-                        .blur(radius: 4.5)
-                }
+                    .allowsHitTesting(false)
 
                 // 3. Crisp active progress arc sweeping clockwise from 12 o'clock
                 if clamped > 0.001 {
@@ -243,29 +399,58 @@ public struct PerimeterProgressRingOverlay: View {
                             style: strokeStyle
                         )
                         .padding(effectiveInset)
+                        .allowsHitTesting(false)
                 }
 
-                // 4. Delicate specular bright catchlight at the exact leading edge (dark luminous mode)
-                if showsLeadingTip && palette.isDark && clamped > 0.006 && clamped < 0.996 {
-                    let tip = TopCenterRoundedRectPath.point(
-                        at: clamped,
-                        in: rect,
-                        cornerRadius: effectiveRadius
-                    )
-
+                // 4. Razor-crisp leading head circle on its own unfiltered top layer (ZERO glow/shadow!)
+                if showTip {
                     Circle()
                         .fill(palette.ringTip)
-                        .frame(width: lineWidth + 1.4, height: lineWidth + 1.4)
-                        .shadow(
-                            color: palette.ringTip.opacity(0.92),
-                            radius: 3.5
-                        )
-                        .position(tip)
+                        .frame(width: tipDiameter, height: tipDiameter)
+                        .position(tipPoint)
+                        .allowsHitTesting(false)
+                }
+
+                // 5. Optional hollow perimeter hit-band (never blocks interior checkboxes/inputs)
+                if isInteractive {
+                    let hitBand = PerimeterHitBandShape(
+                        cornerRadius: effectiveRadius,
+                        inset: effectiveInset,
+                        bandWidth: 20
+                    )
+                    Color.clear
+                        .contentShape(hitBand)
+                        .onHover { hovering in
+                            if hovering {
+                                if !hasPushedCursor {
+                                    NSCursor.pointingHand.push()
+                                    hasPushedCursor = true
+                                }
+                                onRingHover?(true)
+                            } else {
+                                if hasPushedCursor {
+                                    NSCursor.pop()
+                                    hasPushedCursor = false
+                                }
+                                onRingHover?(false)
+                            }
+                        }
+                        .onTapGesture {
+                            onRingTap?()
+                        }
+                        .onDisappear {
+                            if hasPushedCursor {
+                                NSCursor.pop()
+                                hasPushedCursor = false
+                            }
+                            onRingHover?(false)
+                        }
                 }
             }
         }
-        .allowsHitTesting(false)
+        .allowsHitTesting(isInteractive)
         .animation(.easeInOut(duration: 0.45), value: clamped)
+        .animation(.easeOut(duration: 0.22), value: isHoverHighlighted)
     }
 }
 
@@ -281,6 +466,9 @@ public struct PerimeterProgressRing<Content: View>: View {
     public let showsLeadingTip: Bool
     public let showsGlow: Bool
     public let forceDarkRing: Bool
+    public let isHoverHighlighted: Bool
+    public let onRingHover: ((Bool) -> Void)?
+    public let onRingTap: (() -> Void)?
     private let palette: TaskatyPalette?
     private let content: Content
 
@@ -292,6 +480,9 @@ public struct PerimeterProgressRing<Content: View>: View {
         showsLeadingTip: Bool = true,
         showsGlow: Bool = true,
         forceDarkRing: Bool = false,
+        isHoverHighlighted: Bool = false,
+        onRingHover: ((Bool) -> Void)? = nil,
+        onRingTap: (() -> Void)? = nil,
         palette: TaskatyPalette? = nil,
         @ViewBuilder content: () -> Content
     ) {
@@ -302,6 +493,9 @@ public struct PerimeterProgressRing<Content: View>: View {
         self.showsLeadingTip = showsLeadingTip
         self.showsGlow = showsGlow
         self.forceDarkRing = forceDarkRing
+        self.isHoverHighlighted = isHoverHighlighted
+        self.onRingHover = onRingHover
+        self.onRingTap = onRingTap
         self.palette = palette
         self.content = content()
     }
@@ -318,6 +512,9 @@ public struct PerimeterProgressRing<Content: View>: View {
                     showsLeadingTip: showsLeadingTip,
                     showsGlow: showsGlow,
                     forceDarkRing: forceDarkRing,
+                    isHoverHighlighted: isHoverHighlighted,
+                    onRingHover: onRingHover,
+                    onRingTap: onRingTap,
                     palette: palette
                 )
             }
@@ -334,6 +531,9 @@ public extension View {
         showsLeadingTip: Bool = true,
         showsGlow: Bool = true,
         forceDarkRing: Bool = false,
+        isHoverHighlighted: Bool = false,
+        onRingHover: ((Bool) -> Void)? = nil,
+        onRingTap: (() -> Void)? = nil,
         palette: TaskatyPalette? = nil
     ) -> some View {
         overlay {
@@ -345,6 +545,9 @@ public extension View {
                 showsLeadingTip: showsLeadingTip,
                 showsGlow: showsGlow,
                 forceDarkRing: forceDarkRing,
+                isHoverHighlighted: isHoverHighlighted,
+                onRingHover: onRingHover,
+                onRingTap: onRingTap,
                 palette: palette
             )
         }

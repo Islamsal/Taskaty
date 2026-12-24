@@ -19,6 +19,7 @@ public struct AvatarFullPreviewSheet: View {
     public let onDone: () -> Void
 
     @ViewState private var nsImage: NSImage?
+    @ViewState private var loadFailed = false
 
     public init(
         imageURL: URL,
@@ -91,6 +92,15 @@ public struct AvatarFullPreviewSheet: View {
                         .interpolation(.high)
                         .aspectRatio(contentMode: .fit)
                         .padding(18)
+                } else if loadFailed {
+                    VStack(spacing: 6) {
+                        Image(systemName: "photo.badge.exclamationmark")
+                            .font(.system(size: 22, weight: .medium))
+                            .foregroundStyle(Color(hex: 0x8E8E93))
+                        Text("Original image could not be loaded")
+                            .font(TaskatyTypography.caption)
+                            .foregroundStyle(Color(hex: 0xB8B8C2))
+                    }
                 } else {
                     ProgressView()
                         .controlSize(.small)
@@ -138,6 +148,9 @@ public struct AvatarFullPreviewSheet: View {
         .onChange(of: imageURL) { _, _ in
             loadOriginalImage()
         }
+        .onExitCommand {
+            onDone()
+        }
     }
 
     private func toolbarButton(
@@ -173,11 +186,28 @@ public struct AvatarFullPreviewSheet: View {
     }
 
     private func loadOriginalImage() {
-        if let data = try? Data(contentsOf: imageURL),
-           let loaded = NSImage(data: data) {
-            nsImage = loaded
-        } else {
-            nsImage = NSImage(contentsOf: imageURL)
+        let targetURL = imageURL
+        loadFailed = false
+        nsImage = nil
+
+        Task.detached(priority: .userInitiated) {
+            let loaded: NSImage?
+            if let data = try? Data(contentsOf: targetURL),
+               let img = NSImage(data: data) {
+                loaded = img
+            } else {
+                loaded = NSImage(contentsOf: targetURL)
+            }
+
+            await MainActor.run {
+                guard self.imageURL == targetURL else { return }
+                if let loaded {
+                    self.nsImage = loaded
+                    self.loadFailed = false
+                } else {
+                    self.loadFailed = true
+                }
+            }
         }
     }
 }

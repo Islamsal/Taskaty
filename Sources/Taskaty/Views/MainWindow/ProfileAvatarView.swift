@@ -21,15 +21,15 @@ private final class ProfileAvatarImageCache {
         if let cached = entries[url] {
             return cached
         }
-        guard let data = try? Data(contentsOf: url),
-              let image = NSImage(data: data) else {
+        guard FileManager.default.isReadableFile(atPath: url.path),
+              let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+              CGImageSourceGetCount(source) >= 1 else {
             return nil
         }
 
         var width: Int?
         var height: Int?
-        if let source = CGImageSourceCreateWithURL(url as CFURL, nil),
-           let props = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+        if let props = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
            let rawW = props[kCGImagePropertyPixelWidth] as? Int,
            let rawH = props[kCGImagePropertyPixelHeight] as? Int {
             let tiffOrientation = (props[kCGImagePropertyTIFFDictionary] as? [CFString: Any])?[kCGImagePropertyTIFFOrientation] as? Int
@@ -42,6 +42,19 @@ private final class ProfileAvatarImageCache {
                 height = rawH
             }
         }
+
+        // Decode a crisp bounded Retina thumbnail for tiny circular avatars (avoids 100MB+ RAM spikes on 8K/RAW)
+        // while keeping the stored file on disk 100% lossless byte-for-byte!
+        let thumbOptions: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceShouldCacheImmediately: true,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+            kCGImageSourceThumbnailMaxPixelSize: 512
+        ]
+        guard let cgThumb = CGImageSourceCreateThumbnailAtIndex(source, 0, thumbOptions as CFDictionary) else {
+            return nil
+        }
+        let image = NSImage(cgImage: cgThumb, size: NSSize(width: cgThumb.width, height: cgThumb.height))
 
         // Keep cache bounded to recent avatar files (prevents stale memory growth on photo swaps)
         if entries.count > 4 {

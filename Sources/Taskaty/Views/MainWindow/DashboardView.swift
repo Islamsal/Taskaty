@@ -667,10 +667,11 @@ public struct DashboardView: View {
     // MARK: - Entrance Animation
 
     private func triggerRingAnimation(to target: Double) {
+        let clampedTarget = target.isFinite ? min(max(target, 0.0), 1.0) : 0.0
         animatedRatio = 0.0
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.04) {
             withAnimation(.spring(response: 0.72, dampingFraction: 0.86)) {
-                animatedRatio = target
+                animatedRatio = clampedTarget
             }
         }
     }

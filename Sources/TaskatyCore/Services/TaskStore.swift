@@ -100,7 +100,11 @@ public final class TaskStore {
 
         let loaded = persistence.load()
         let now = nowProvider()
-        self.tasks = loaded.tasks.sorted { $0.sortOrder < $1.sortOrder }
+        // Deduplicate by ID defensively in case a manually edited state.json contains duplicate task IDs.
+        var seenIDs = Set<UUID>()
+        self.tasks = loaded.tasks
+            .sorted { $0.sortOrder < $1.sortOrder }
+            .filter { seenIDs.insert($0.id).inserted }
         self.archivedTasks = persistence.pruneOldArchivedTasks(
             loaded.archivedTasks,
             referenceDate: now,
@@ -469,7 +473,7 @@ public final class TaskStore {
     @discardableResult
     public func performExpirationSweep(now: Date? = nil) -> [TaskItem] {
         let currentNow = now ?? nowProvider()
-        dayProgress = DayProgressCalculator.dayProgress(for: currentNow, calendar: calendar)
+        dayProgress = min(max(DayProgressCalculator.dayProgress(for: currentNow, calendar: calendar), 0.0), 1.0)
         lastSweepDate = currentNow
 
         var remaining: [TaskItem] = []
@@ -477,7 +481,10 @@ public final class TaskStore {
         remaining.reserveCapacity(tasks.count)
 
         for var task in tasks {
-            if task.isExpired(at: currentNow, calendar: calendar) {
+            // Backward clock-skew guard: never falsely expire a task if system clock jumped earlier than `createdAt`.
+            if currentNow < task.createdAt {
+                remaining.append(task)
+            } else if task.isExpired(at: currentNow, calendar: calendar) {
                 task.archivedAt = currentNow
                 expired.append(task)
             } else {
@@ -530,7 +537,7 @@ public final class TaskStore {
     /// Recomputes `dayProgress` for the perimeter progress ring.
     public func refreshDayProgress(now: Date? = nil) {
         let currentNow = now ?? nowProvider()
-        dayProgress = DayProgressCalculator.dayProgress(for: currentNow, calendar: calendar)
+        dayProgress = min(max(DayProgressCalculator.dayProgress(for: currentNow, calendar: calendar), 0.0), 1.0)
     }
 
     /// Restores an archived task back into the active list with a fresh start timestamp.

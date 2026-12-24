@@ -29,6 +29,7 @@ public struct AvatarCropSheetView: View {
 
     @ViewState private var nsImage: NSImage?
     @ViewState private var naturalPixelSize: CGSize = .zero
+    @ViewState private var loadFailed = false
     @ViewState private var scale: Double
     @ViewState private var offsetX: Double
     @ViewState private var offsetY: Double
@@ -120,6 +121,9 @@ public struct AvatarCropSheetView: View {
         .onChange(of: imageURL) { _, _ in
             loadImageMetadata()
         }
+        .onExitCommand {
+            onCancel()
+        }
     }
 
     // MARK: - Header
@@ -189,6 +193,15 @@ public struct AvatarCropSheetView: View {
                     .offset(x: currentTranslationX, y: currentTranslationY)
                     .frame(width: stageSize, height: stageSize)
                     .clipped()
+            } else if loadFailed {
+                VStack(spacing: 6) {
+                    Image(systemName: "photo.badge.exclamationmark")
+                        .font(.system(size: 20, weight: .medium))
+                        .foregroundStyle(palette.textTertiary)
+                    Text("Unable to read image")
+                        .font(TaskatyTypography.caption)
+                        .foregroundStyle(palette.textSecondary)
+                }
             } else {
                 ProgressView()
                     .controlSize(.small)
@@ -355,32 +368,63 @@ public struct AvatarCropSheetView: View {
         }
     }
 
-    // MARK: - Lossless Image Loading (Read-Only)
+    // MARK: - Asynchronous Lossless Image Loading (Read-Only, Non-Blocking)
 
     private func loadImageMetadata() {
-        let accessed = imageURL.startAccessingSecurityScopedResource()
-        defer {
-            if accessed { imageURL.stopAccessingSecurityScopedResource() }
-        }
+        let targetURL = imageURL
+        loadFailed = false
+        nsImage = nil
 
-        if let data = try? Data(contentsOf: imageURL),
-           let loaded = NSImage(data: data) {
-            nsImage = loaded
-        } else {
-            nsImage = NSImage(contentsOf: imageURL)
-        }
+        Task.detached(priority: .userInitiated) {
+            let accessed = targetURL.startAccessingSecurityScopedResource()
+            defer {
+                if accessed { targetURL.stopAccessingSecurityScopedResource() }
+            }
 
-        // Read oriented pixel dimensions without re-encoding
-        if let source = CGImageSourceCreateWithURL(imageURL as CFURL, nil),
-           let props = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
-           let width = props[kCGImagePropertyPixelWidth] as? Int,
-           let height = props[kCGImagePropertyPixelHeight] as? Int {
-            let tiffOrientation = (props[kCGImagePropertyTIFFDictionary] as? [CFString: Any])?[kCGImagePropertyTIFFOrientation] as? Int
-            let orientation = (props[kCGImagePropertyOrientation] as? Int) ?? tiffOrientation ?? 1
-            if (5...8).contains(orientation) {
-                naturalPixelSize = CGSize(width: height, height: width)
-            } else {
-                naturalPixelSize = CGSize(width: width, height: height)
+            guard let source = CGImageSourceCreateWithURL(targetURL as CFURL, nil),
+                  CGImageSourceGetCount(source) >= 1 else {
+                await MainActor.run {
+                    if self.imageURL == targetURL {
+                        self.loadFailed = true
+                    }
+                }
+                return
+            }
+
+            var resolvedSize: CGSize = .zero
+            if let props = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+               let width = props[kCGImagePropertyPixelWidth] as? Int,
+               let height = props[kCGImagePropertyPixelHeight] as? Int {
+                let tiffOrientation = (props[kCGImagePropertyTIFFDictionary] as? [CFString: Any])?[kCGImagePropertyTIFFOrientation] as? Int
+                let orientation = (props[kCGImagePropertyOrientation] as? Int) ?? tiffOrientation ?? 1
+                if (5...8).contains(orientation) {
+                    resolvedSize = CGSize(width: height, height: width)
+                } else {
+                    resolvedSize = CGSize(width: width, height: height)
+                }
+            }
+
+            // Bounded high-resolution preview keeps the crop stage smooth even for 50MB RAW/8K files;
+            // the original file itself is copied byte-for-byte on Save without touching pixels!
+            let thumbOptions: [CFString: Any] = [
+                kCGImageSourceCreateThumbnailFromImageAlways: true,
+                kCGImageSourceShouldCacheImmediately: true,
+                kCGImageSourceCreateThumbnailWithTransform: true,
+                kCGImageSourceThumbnailMaxPixelSize: 1600
+            ]
+            let decodedCG = CGImageSourceCreateThumbnailAtIndex(source, 0, thumbOptions as CFDictionary)
+            let decodedImage = decodedCG.map { NSImage(cgImage: $0, size: NSSize(width: $0.width, height: $0.height)) }
+
+            let finalSize = resolvedSize
+            await MainActor.run {
+                guard self.imageURL == targetURL else { return }
+                if let decodedImage {
+                    self.naturalPixelSize = finalSize
+                    self.nsImage = decodedImage
+                    self.loadFailed = false
+                } else {
+                    self.loadFailed = true
+                }
             }
         }
     }

@@ -171,8 +171,11 @@ public struct TaskCustomizationPopover: View {
                     icon: "trash",
                     tint: palette.danger
                 ) {
-                    store.deleteTask(taskId: task.id)
+                    let idToDelete = task.id
                     onDismiss()
+                    DispatchQueue.main.async {
+                        store.deleteTask(taskId: idToDelete)
+                    }
                 }
             }
         }

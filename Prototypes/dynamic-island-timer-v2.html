@@ -610,9 +610,9 @@
 
   .perimeter-svg {
     position: absolute;
-    inset: -18px;
-    width: calc(100% + 36px);
-    height: calc(100% + 36px);
+    inset: -44px;
+    width: calc(100% + 88px);
+    height: calc(100% + 88px);
     pointer-events: none;
     overflow: visible;
     z-index: 20;
@@ -637,6 +637,7 @@
     stroke: var(--ring-glow-outer);
     stroke-width: 4.5;
     stroke-linecap: butt;
+    stroke-linejoin: round;
     opacity: 0.11;
     transition: opacity 0.24s var(--ease-spring), stroke-width 0.24s var(--ease-spring);
   }
@@ -646,6 +647,7 @@
     stroke: var(--ring-glow-inner);
     stroke-width: 2.6;
     stroke-linecap: butt;
+    stroke-linejoin: round;
     opacity: 0.16;
     transition: opacity 0.22s var(--ease-spring), stroke-width 0.22s var(--ease-spring);
   }
@@ -2090,11 +2092,11 @@
 
     svg.innerHTML = `
       <defs>
-        <!-- Halved, refined atmospheric outward blur filters -->
-        <filter id="${filterOuter}" x="-35%" y="-35%" width="170%" height="170%">
+        <!-- Halved, refined atmospheric outward blur filters with generous userSpaceOnUse bounds (zero corner clipping!) -->
+        <filter id="${filterOuter}" class="js-filter-outer" filterUnits="userSpaceOnUse" x="-60" y="-60" width="800" height="800">
           <feGaussianBlur stdDeviation="6.2"/>
         </filter>
-        <filter id="${filterInner}" x="-25%" y="-25%" width="150%" height="150%">
+        <filter id="${filterInner}" class="js-filter-inner" filterUnits="userSpaceOnUse" x="-60" y="-60" width="800" height="800">
           <feGaussianBlur stdDeviation="2.4"/>
         </filter>
 
@@ -2105,9 +2107,9 @@
           <stop offset="100%" stop-color="black" stop-opacity="0"/>
         </radialGradient>
 
-        <!-- Outward-only mask: white outside, pure black inside card + feathered black exclusion around head circle -->
-        <mask id="${maskId}" maskUnits="userSpaceOnUse">
-          <rect class="mask-canvas" x="0" y="0" width="100%" height="100%" fill="white"/>
+        <!-- Outward-only mask: white across entire expanded canvas, pure black inside rounded card + feathered black exclusion around head circle -->
+        <mask id="${maskId}" class="js-outward-mask" maskUnits="userSpaceOnUse" x="-60" y="-60" width="800" height="800">
+          <rect class="mask-canvas" x="-60" y="-60" width="800" height="800" fill="white"/>
           <path class="mask-interior" fill="black"/>
           <circle class="mask-head-exclude" r="17" fill="url(#${headGradId})"/>
         </mask>
@@ -2117,7 +2119,9 @@
       <path class="ring-track" />
 
       <!-- Strictly outward-only glow group, masked away from card interior AND head circle -->
+      <!-- Transparent full-canvas bounds rect ensures WebKit never clips Gaussian blur to the stroke's tight bbox -->
       <g mask="url(#${maskId})">
+        <rect class="glow-bbox-expander" x="0" y="0" width="800" height="800" fill="white" fill-opacity="0"/>
         <path class="ring-glow-outer" filter="url(#${filterOuter})" />
         <path class="ring-glow-inner" filter="url(#${filterInner})" />
       </g>
@@ -2163,7 +2167,11 @@
     ringHandles[conceptId] = {
       svg,
       shell,
+      filterOuterEl: svg.querySelector('.js-filter-outer'),
+      filterInnerEl: svg.querySelector('.js-filter-inner'),
+      outwardMaskEl: svg.querySelector('.js-outward-mask'),
       maskCanvas: svg.querySelector('.mask-canvas'),
+      glowBboxExpander: svg.querySelector('.glow-bbox-expander'),
       maskInterior: svg.querySelector('.mask-interior'),
       maskHeadExclude: svg.querySelector('.mask-head-exclude'),
       outerFrame: svg.querySelector('.ring-outer-frame'),
@@ -2186,13 +2194,24 @@
     const rect = h.shell.getBoundingClientRect();
     if (rect.width < 10 || rect.height < 10) return;
 
-    const pad = 18;
+    const pad = 44;
     const svgW = rect.width + pad * 2;
     const svgH = rect.height + pad * 2;
     h.svg.setAttribute('viewBox', `0 0 ${svgW.toFixed(1)} ${svgH.toFixed(1)}`);
 
-    h.maskCanvas.setAttribute('width', svgW.toFixed(1));
-    h.maskCanvas.setAttribute('height', svgH.toFixed(1));
+    // Generous userSpaceOnUse filter & mask bounds (+60px beyond expanded SVG on all 4 sides)
+    const fx = -60;
+    const fy = -60;
+    const fw = (svgW + 120).toFixed(1);
+    const fh = (svgH + 120).toFixed(1);
+    for (const el of [h.filterOuterEl, h.filterInnerEl, h.outwardMaskEl, h.maskCanvas]) {
+      el.setAttribute('x', String(fx));
+      el.setAttribute('y', String(fy));
+      el.setAttribute('width', fw);
+      el.setAttribute('height', fh);
+    }
+    h.glowBboxExpander.setAttribute('width', svgW.toFixed(1));
+    h.glowBboxExpander.setAttribute('height', svgH.toFixed(1));
 
     const ringInset = 1.6;
     const dRing = buildClockworkRoundedRectPath(

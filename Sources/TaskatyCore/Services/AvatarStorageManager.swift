@@ -1,14 +1,20 @@
 import Foundation
 import ImageIO
 
-/// Errors thrown while persisting an original profile avatar file.
+/// Errors thrown while validating or persisting an original profile avatar file.
 public enum AvatarStorageError: Error, LocalizedError, Equatable, Sendable {
+    case isDirectory
     case emptyFile
+    case unreadableImage
 
     public var errorDescription: String? {
         switch self {
+        case .isDirectory:
+            return "Please choose an image file rather than a folder."
         case .emptyFile:
             return "The selected image file is empty."
+        case .unreadableImage:
+            return "The selected file is not a valid readable image."
         }
     }
 }
@@ -50,9 +56,23 @@ public final class AvatarStorageManager: Sendable {
             }
         }
 
+        var isDir: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: sourceURL.path, isDirectory: &isDir),
+              !isDir.boolValue else {
+            throw AvatarStorageError.isDirectory
+        }
+
         let rawData = try Data(contentsOf: sourceURL)
         guard !rawData.isEmpty else {
             throw AvatarStorageError.emptyFile
+        }
+
+        // Validate that the bytes represent a real image with at least 1 readable frame
+        // WITHOUT decoding pixel buffers or re-encoding the original file.
+        let validationOptions: [CFString: Any] = [kCGImageSourceShouldCache: false]
+        guard let imageSource = CGImageSourceCreateWithData(rawData as CFData, validationOptions as CFDictionary),
+              CGImageSourceGetCount(imageSource) >= 1 else {
+            throw AvatarStorageError.unreadableImage
         }
 
         let rawExt = sourceURL.pathExtension
@@ -71,7 +91,7 @@ public final class AvatarStorageManager: Sendable {
         let destinationURL = avatarsDirectoryURL.appendingPathComponent(filename, isDirectory: false)
         try rawData.write(to: destinationURL, options: [.atomic])
 
-        let dimensions = Self.readPixelDimensions(at: destinationURL)
+        let dimensions = Self.readPixelDimensions(from: imageSource)
         cleanupPreviousAvatars(keeping: filename)
 
         return (
@@ -82,13 +102,16 @@ public final class AvatarStorageManager: Sendable {
         )
     }
 
-    /// Resolves the on-disk file URL for `config` if a valid avatar file exists.
+    /// Resolves the on-disk file URL for `config` if a valid, readable regular avatar file exists.
     public func avatarURL(for config: ProfileAvatarConfig) -> URL? {
         guard let filename = config.filename, Self.isSafeFilename(filename) else {
             return nil
         }
         let candidate = avatarsDirectoryURL.appendingPathComponent(filename, isDirectory: false)
-        guard FileManager.default.fileExists(atPath: candidate.path) else {
+        var isDir: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: candidate.path, isDirectory: &isDir),
+              !isDir.boolValue,
+              FileManager.default.isReadableFile(atPath: candidate.path) else {
             return nil
         }
         return candidate
@@ -138,12 +161,8 @@ public final class AvatarStorageManager: Sendable {
 
     /// Read-only inspection of pixel dimensions using `CGImageSourceCopyPropertiesAtIndex`
     /// without decoding pixel buffers or re-encoding. Swaps width/height for EXIF orientations 5–8.
-    private static func readPixelDimensions(at url: URL) -> (width: Int, height: Int)? {
-        let sourceOptions: [CFString: Any] = [
-            kCGImageSourceShouldCache: false
-        ]
-        guard let imageSource = CGImageSourceCreateWithURL(url as CFURL, sourceOptions as CFDictionary),
-              let properties = CGImageSourceCopyPropertiesAtIndex(imageSource, 0, nil) as? [CFString: Any],
+    private static func readPixelDimensions(from imageSource: CGImageSource) -> (width: Int, height: Int)? {
+        guard let properties = CGImageSourceCopyPropertiesAtIndex(imageSource, 0, nil) as? [CFString: Any],
               let rawWidth = properties[kCGImagePropertyPixelWidth] as? NSNumber,
               let rawHeight = properties[kCGImagePropertyPixelHeight] as? NSNumber else {
             return nil
