@@ -1,4 +1,5 @@
 import AppKit
+import CoreServices
 import Foundation
 import TaskatyCore
 
@@ -38,15 +39,16 @@ public final class AppIconManager {
     ) -> ApplyResult {
         let image = AppIconRenderer.renderMultiRepNSImage(concept: config.concept, theme: config.theme)
 
-        // 1. Instant Bottom Dock Bar & ⌘Tab update
+        // 1. Instant Bottom Dock Bar & ⌘Tab update (explicitly flush Dock tile redraw)
         NSApplication.shared.applicationIconImage = image
+        NSApplication.shared.dockTile.display()
 
         guard persistToBundle else {
             return ApplyResult(dockUpdated: true, updatedBundlePaths: [], readOnlyFallbackNote: nil)
         }
 
         // 2. Persist onto installed/active .app bundle(s) via Finder custom icon metadata
-        //    (NEVER overwrites Contents/Resources/AppIcon.icns — preserves code signature 100%!)
+        //    (NEVER overwrites Contents/Resources/AppIcon.icns — preserves cryptographic code signature!)
         let candidates = candidateBundleURLs()
         if candidates.isEmpty {
             return ApplyResult(
@@ -60,6 +62,7 @@ public final class AppIconManager {
         var sawReadOnlyVolume = false
         var sawWriteFailure = false
         let workspace = NSWorkspace.shared
+        let fm = FileManager.default
 
         for url in candidates {
             if isVolumeReadOnly(url) {
@@ -69,7 +72,11 @@ public final class AppIconManager {
 
             let ok = workspace.setIcon(image, forFile: url.path, options: [])
             if ok {
+                // Signal Finder, IconServices, and LaunchServices for ONLY this Taskaty.app URL
+                // (never kills Dock/Finder and never touches global IconServices caches).
                 workspace.noteFileSystemChanged(url.path)
+                try? fm.setAttributes([.modificationDate: Date()], ofItemAtPath: url.path)
+                LSRegisterURL(url as CFURL, true)
                 updatedPaths.append(url.path)
             } else {
                 sawWriteFailure = true

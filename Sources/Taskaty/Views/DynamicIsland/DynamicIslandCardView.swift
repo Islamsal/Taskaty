@@ -175,12 +175,17 @@ public struct DynamicIslandCardView: View {
                 }
                 .padding(.horizontal, geometry.horizontalShadowGutter)
                 .frame(maxWidth: .infinity, alignment: .top)
-                .transition(.opacity.combined(with: .scale(scale: 0.96, anchor: .top)))
+                .transition(
+                    .opacity
+                        .combined(with: .scale(scale: 0.95, anchor: .top))
+                        .combined(with: .offset(y: -6))
+                )
             } else {
                 collapsedTrigger
                     .transition(.opacity)
             }
         }
+        .animation(TaskatyMetrics.springSnappy, value: effectivelyExpanded)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .coordinateSpace(name: "DynamicIslandPanelSpace")
         .onPreferenceChange(DynamicIslandCardHeightKey.self) { height in
@@ -226,43 +231,45 @@ public struct DynamicIslandCardView: View {
         }
     }
 
-    // MARK: - Collapsed State (Transparent Trigger Over Camera Pill + Whisper-Subtle Indicator)
+    // MARK: - Collapsed State (Generous Invisible Trigger + Whisper Dot Below Hardware Cutout)
 
     private var collapsedTrigger: some View {
         let incompleteCount = store.incompleteTasks.count
-        let indicatorOpacity: Double = isHoveringCollapsed
+        let showDot = incompleteCount > 0 || isHoveringCollapsed
+        let dotDiameter: CGFloat = isHoveringCollapsed ? 5.5 : 4.5
+        let dotOpacity: Double = isHoveringCollapsed
             ? 0.95
-            : (incompleteCount > 0 ? 0.56 : 0.22)
+            : (incompleteCount > 0 ? 0.56 : 0.0)
 
         return Button {
             onToggleExpand()
         } label: {
-            ZStack(alignment: .bottom) {
-                // Fully transparent hit target spanning the physical camera pill.
+            ZStack(alignment: .top) {
+                // Fully transparent generous hit target spanning the physical cutout & margins.
                 Color.clear
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .contentShape(Rectangle())
 
-                // Whisper-subtle luminous filament tucked directly along the bottom lip of the camera pill.
-                // On non-notch displays, show a tiny tasteful pill dot instead.
+                // Cutout displays (M5 Pro Dynamic Island / M1–M4 Notch): whisper pearl dot ONLY
+                // when tasks remain or on hover dwell — zero awkward floating horizontal line!
                 if geometry.hasHardwareCutout {
-                    Capsule(style: .continuous)
-                        .fill(
-                            incompleteCount > 0
-                                ? palette.lightEmitter.opacity(indicatorOpacity)
-                                : Color.white.opacity(indicatorOpacity)
-                        )
-                        .frame(
-                            width: isHoveringCollapsed ? 42 : 28,
-                            height: isHoveringCollapsed ? 3.0 : 2.2
-                        )
-                        .shadow(
-                            color: incompleteCount > 0
-                                ? palette.lightBloom.opacity(isHoveringCollapsed ? 0.85 : 0.55)
-                                : .clear,
-                            radius: isHoveringCollapsed ? 5 : 3
-                        )
-                        .padding(.bottom, 2)
+                    if showDot {
+                        Circle()
+                            .fill(
+                                incompleteCount > 0
+                                    ? palette.lightEmitter.opacity(dotOpacity)
+                                    : Color.white.opacity(dotOpacity)
+                            )
+                            .frame(width: dotDiameter, height: dotDiameter)
+                            .shadow(
+                                color: incompleteCount > 0
+                                    ? palette.lightBloom.opacity(isHoveringCollapsed ? 0.72 : 0.42)
+                                    : .clear,
+                                radius: isHoveringCollapsed ? 4 : 2.5
+                            )
+                            .padding(.top, geometry.safeAreaTop + 3)
+                            .transition(.opacity.combined(with: .scale(scale: 0.6)))
+                    }
                 } else {
                     Capsule(style: .continuous)
                         .fill(Color(hex: 0x0A0A0D).opacity(0.92))
@@ -284,7 +291,6 @@ public struct DynamicIslandCardView: View {
                             }
                         }
                         .padding(.top, 6)
-                        .frame(maxHeight: .infinity, alignment: .top)
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -292,6 +298,7 @@ public struct DynamicIslandCardView: View {
         }
         .buttonStyle(.plain)
         .animation(TaskatyMetrics.easeHover, value: isHoveringCollapsed)
+        .animation(TaskatyMetrics.easeHover, value: showDot)
         .accessibilityLabel("Expand Taskaty Dynamic Island")
         .accessibilityValue("\(incompleteCount) tasks remaining")
     }

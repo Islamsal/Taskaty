@@ -5,18 +5,22 @@ import TaskatyCore
 
 /// Manages the single desktop `NSWindow` hosting `MainWindowView`.
 ///
-/// Closing the window (`×` button or `⌘W`) ONLY hides it to the background so the Dynamic Island,
-/// midnight timers, and top menu bar item continue running uninterrupted.
+/// Closing the window (`×` button or `⌘W`) safely hides it to the background so the Dynamic Island,
+/// midnight timers, and top menu bar item continue running uninterrupted — cleanly exiting macOS
+/// native full-screen first and deferring `orderOut` out of AppKit's synchronous close transaction.
 @MainActor
 public final class MainWindowController: NSObject, NSWindowDelegate {
     private let store: TaskStore
     private let onPreviewDynamicIsland: () -> Void
+    private let bridge = MainWindowBridge()
 
     private var window: NSWindow?
     private var hostingView: NSHostingView<MainWindowView>?
-    private var newTaskTrigger: Int = 0
     private var isObservingTheme = false
     private var lastObservedTheme: ThemeMode?
+    private var pendingHideAfterExitFullScreen = false
+    private var isHidingScheduled = false
+    nonisolated(unsafe) private var isShuttingDown = false
 
     public init(store: TaskStore, onPreviewDynamicIsland: @escaping () -> Void) {
         self.store = store
@@ -24,11 +28,18 @@ public final class MainWindowController: NSObject, NSWindowDelegate {
         super.init()
     }
 
+    deinit {
+        isShuttingDown = true
+    }
+
     public var isVisible: Bool {
         window?.isVisible ?? false
     }
 
     public func showWindow(activating: Bool = true) {
+        pendingHideAfterExitFullScreen = false
+        isHidingScheduled = false
+
         ensureWindow()
         applyWindowAppearance()
         guard let window else { return }
@@ -43,13 +54,52 @@ public final class MainWindowController: NSObject, NSWindowDelegate {
     }
 
     public func hideWindow() {
-        window?.orderOut(nil)
+        guard let window else { return }
+        safelyHide(window)
     }
 
     public func triggerNewTask() {
         showWindow(activating: true)
-        newTaskTrigger &+= 1
-        hostingView?.rootView = makeRootView()
+        // Drive focus via observable bridge — never replace hostingView.rootView!
+        bridge.newTaskTrigger &+= 1
+    }
+
+    // MARK: - Safe Background Hide (Zero Black Screen, Zero Close Freeze)
+
+    private func safelyHide(_ targetWindow: NSWindow) {
+        guard !isShuttingDown else { return }
+
+        // 1. Cleanly cancel any attached sheets and relinquish first responder before hiding.
+        for sheet in targetWindow.sheets {
+            targetWindow.endSheet(sheet, returnCode: .cancel)
+        }
+        targetWindow.makeFirstResponder(nil)
+
+        // 2. If in native macOS Full-Screen, exit full-screen FIRST before calling orderOut;
+        //    hiding a full-screen window directly leaves the user trapped on an empty black Space!
+        if targetWindow.styleMask.contains(.fullScreen) {
+            pendingHideAfterExitFullScreen = true
+            targetWindow.toggleFullScreen(nil)
+            return
+        }
+
+        // 3. Defer orderOut off the synchronous windowShouldClose / AppKit close transaction.
+        guard !isHidingScheduled else { return }
+        isHidingScheduled = true
+        DispatchQueue.main.async { [weak self, weak targetWindow] in
+            guard let self else { return }
+            defer { self.isHidingScheduled = false }
+            guard !self.isShuttingDown,
+                  !self.pendingHideAfterExitFullScreen,
+                  let w = targetWindow,
+                  !w.styleMask.contains(.fullScreen) else {
+                return
+            }
+            if w.isMiniaturized {
+                w.deminiaturize(nil)
+            }
+            w.orderOut(nil)
+        }
     }
 
     // MARK: - Window Creation & Appearance
@@ -88,7 +138,7 @@ public final class MainWindowController: NSObject, NSWindowDelegate {
     private func makeRootView() -> MainWindowView {
         MainWindowView(
             store: store,
-            newTaskTrigger: newTaskTrigger,
+            bridge: bridge,
             onPreviewDynamicIsland: onPreviewDynamicIsland
         )
     }
@@ -104,18 +154,19 @@ public final class MainWindowController: NSObject, NSWindowDelegate {
     }
 
     private func startThemeObservation() {
-        guard !isObservingTheme else { return }
+        guard !isObservingTheme, !isShuttingDown else { return }
         isObservingTheme = true
         observeTheme()
     }
 
     private func observeTheme() {
+        guard !isShuttingDown else { return }
         withObservationTracking { [weak self] in
-            guard let self else { return }
+            guard let self, !self.isShuttingDown else { return }
             _ = self.store.settings.themeMode
         } onChange: { [weak self] in
             Task { @MainActor [weak self] in
-                guard let self else { return }
+                guard let self, !self.isShuttingDown else { return }
                 if self.store.settings.themeMode != self.lastObservedTheme {
                     self.applyWindowAppearance()
                 }
@@ -127,8 +178,28 @@ public final class MainWindowController: NSObject, NSWindowDelegate {
     // MARK: - NSWindowDelegate (Keep Running in Background on Close)
 
     public func windowShouldClose(_ sender: NSWindow) -> Bool {
-        // Hide window instead of destroying it or quitting the app.
-        sender.orderOut(nil)
+        safelyHide(sender)
         return false
+    }
+
+    public func windowDidExitFullScreen(_ notification: Notification) {
+        guard pendingHideAfterExitFullScreen else { return }
+        pendingHideAfterExitFullScreen = false
+        DispatchQueue.main.async { [weak self] in
+            guard let self,
+                  !self.isShuttingDown,
+                  let w = self.window,
+                  !w.styleMask.contains(.fullScreen) else {
+                return
+            }
+            if w.isMiniaturized {
+                w.deminiaturize(nil)
+            }
+            w.orderOut(nil)
+        }
+    }
+
+    public func windowDidFailToExitFullScreen(_ window: NSWindow) {
+        pendingHideAfterExitFullScreen = false
     }
 }

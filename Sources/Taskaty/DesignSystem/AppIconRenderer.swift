@@ -118,7 +118,7 @@ public final class AppIconRenderer {
     private static var previewCache: [CGImageCacheKey: NSImage] = [:]
     private static let grainImage: CGImage? = makeGrainImage(size: 256)
 
-    private static let multiRepPixelSizes: [Int] = [32, 64, 128, 256, 512, 1024]
+    private static let multiRepPixelSizes: [Int] = [16, 32, 64, 128, 256, 512, 1024]
 
     // MARK: - Public API
 
@@ -138,7 +138,7 @@ public final class AppIconRenderer {
         return image
     }
 
-    /// Renders a multi-representation `NSImage` (512×512pt) populated with 32, 64, 128, 256, 512, and 1024px
+    /// Renders a multi-representation `NSImage` (512×512pt) populated with 16, 32, 64, 128, 256, 512, and 1024px
     /// bitmap representations for razor-sharp output in the Dock, Finder, `/Applications`, Spotlight, and `⌘Tab`.
     public static func renderMultiRepNSImage(
         concept: AppIconConcept,

@@ -1,5 +1,18 @@
+import Observation
 import SwiftUI
 import TaskatyCore
+
+// MARK: - Main Window Event Bridge
+
+/// Lightweight observable bridge allowing `MainWindowController` to deliver `⌘N` / focus
+/// triggers without ever replacing `NSHostingView.rootView` (preserving all SwiftUI state & sheets).
+@MainActor
+@Observable
+public final class MainWindowBridge {
+    public var newTaskTrigger: Int = 0
+
+    public init() {}
+}
 
 // MARK: - Main Window Navigation Route
 
@@ -17,6 +30,7 @@ public enum MainWindowRoute: String, Equatable, Sendable {
 /// and connects global `⌘N` / `newTaskTrigger` directly to the inline task composer.
 public struct MainWindowView: View {
     @Bindable private var store: TaskStore
+    private let bridge: MainWindowBridge?
     private let newTaskTrigger: Int
     private let onPreviewDynamicIsland: (() -> Void)?
 
@@ -26,12 +40,18 @@ public struct MainWindowView: View {
 
     public init(
         store: TaskStore,
+        bridge: MainWindowBridge? = nil,
         newTaskTrigger: Int = 0,
         onPreviewDynamicIsland: (() -> Void)? = nil
     ) {
         self.store = store
+        self.bridge = bridge
         self.newTaskTrigger = newTaskTrigger
         self.onPreviewDynamicIsland = onPreviewDynamicIsland
+    }
+
+    private var effectiveNewTaskTrigger: Int {
+        bridge?.newTaskTrigger ?? newTaskTrigger
     }
 
     private var palette: TaskatyPalette {
@@ -57,7 +77,7 @@ public struct MainWindowView: View {
         .background(currentPalette.canvas.ignoresSafeArea())
         .taskatyPalette(currentPalette)
         .preferredColorScheme(currentPalette.colorScheme)
-        .onChange(of: newTaskTrigger) { _, _ in
+        .onChange(of: effectiveNewTaskTrigger) { _, _ in
             activateNewTaskComposer()
         }
         .animation(TaskatyMetrics.springSnappy, value: store.settings.sidebarPosition)

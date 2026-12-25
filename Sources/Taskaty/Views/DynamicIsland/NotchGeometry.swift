@@ -1,9 +1,19 @@
 import AppKit
 import CoreGraphics
 
-/// Computes exact physical notch / Dynamic Island cutout metrics and transparent floating panel
-/// frames for any Mac display — including MacBook Pro M5 Pro (`59pt × 40pt` Dynamic Island),
-/// M1–M4 MacBook Pros (`~180–200pt` notch), and non-notch / external displays.
+/// Identifies the physical top-edge cutout class of the active Mac display
+/// so hover triggers, collapsed cues, and safe zones feel native on every Mac.
+public enum DeviceCutoutProfile: String, Equatable, Sendable {
+    /// Compact Dynamic Island cutout (e.g. MacBook Pro M5 Pro: `59 × 40pt`).
+    case dynamicIsland
+    /// Wide camera housing notch (e.g. MacBook Pro M1–M4: `~180–200pt`).
+    case wideNotch
+    /// Non-notch MacBook or external monitor (`safeAreaInsets.top == 0`).
+    case noCutout
+}
+
+/// Computes exact physical notch / Dynamic Island cutout metrics, device-specific hover zones,
+/// and transparent floating panel frames for any Mac display.
 public struct NotchGeometry: Equatable, Sendable {
     public let screenFrame: NSRect
     public let safeAreaTop: CGFloat
@@ -21,6 +31,12 @@ public struct NotchGeometry: Equatable, Sendable {
     /// Transparent bottom margin reserved inside the panel so the bottom edge, ring & shadow never clip.
     public let bottomShadowGutter: CGFloat
 
+    /// Explicit hardware cutout profile for this screen.
+    public var deviceProfile: DeviceCutoutProfile {
+        guard hasHardwareCutout else { return .noCutout }
+        return cutoutRect.width < 120 ? .dynamicIsland : .wideNotch
+    }
+
     /// Center X of the physical cutout (or screen center on non-notch displays).
     public var anchorCenterX: CGFloat {
         hasHardwareCutout ? cutoutRect.midX : screenFrame.midX
@@ -33,20 +49,40 @@ public struct NotchGeometry: Equatable, Sendable {
     }
 
     /// Invisible top bridge height between `screenFrame.maxY` and the top edge of the floating card.
-    /// Allows the cursor to move seamlessly from the hardware camera pill into the floating box
-    /// without firing `mouseExited`.
     public var topBridgeHeight: CGFloat {
         hasHardwareCutout ? (safeAreaTop + 10) : 16
     }
 
-    /// Collapsed invisible hover/tap trigger frame aligned tightly right over the hardware
-    /// Dynamic Island / camera pill (no bulky black slab sticking out around the camera).
-    public var collapsedFrame: NSRect {
-        let width: CGFloat = hasHardwareCutout ? max(cutoutRect.width + 24, 96) : 116
-        let height: CGFloat = hasHardwareCutout ? max(safeAreaTop + 6, 40) : 34
+    /// Generous device-specific hover activation zone in global screen coordinates
+    /// (bottom-left origin matching `NSEvent.mouseLocation` and `NSScreen.frame`).
+    /// Approaching the camera pill or top center from ANY direction hits cleanly on the first try.
+    public var hoverTriggerRect: NSRect {
+        let width: CGFloat
+        let height: CGFloat
+
+        switch deviceProfile {
+        case .dynamicIsland:
+            // M5 Pro (59×40pt): 156×54pt generous zone around the full camera pill + side/bottom cushion.
+            width = max(cutoutRect.width + 80, 156)
+            height = safeAreaTop + 14
+        case .wideNotch:
+            // M1–M4 Pro/Max (~180–200pt): full notch width + side/bottom cushion.
+            width = cutoutRect.width + 28
+            height = safeAreaTop + 10
+        case .noCutout:
+            // Non-notch MacBook Air / external monitor: clean top-center zone.
+            width = 164
+            height = 40
+        }
+
         let originX = anchorCenterX - (width * 0.5)
         let originY = anchorTopY - height
         return NSRect(x: round(originX), y: round(originY), width: round(width), height: round(height))
+    }
+
+    /// Collapsed panel frame matching `hoverTriggerRect` so touch taps and visual cues align cleanly.
+    public var collapsedFrame: NSRect {
+        hoverTriggerRect
     }
 
     /// Total width of the expanded transparent `NSPanel` (floating card + left/right shadow gutters).
@@ -56,7 +92,6 @@ public struct NotchGeometry: Equatable, Sendable {
     }
 
     /// Expanded transparent `NSPanel` frame anchored flush to `screenFrame.maxY`.
-    /// `cardHeight` is the actual measured height of the floating card (NOT including top bridge or bottom gutter).
     public func expandedFrame(cardHeight: CGFloat) -> NSRect {
         let totalWidth = expandedPanelWidth
         let desiredHeight = topBridgeHeight + cardHeight + bottomShadowGutter
@@ -75,6 +110,42 @@ public struct NotchGeometry: Equatable, Sendable {
             width: round(totalWidth),
             height: round(clampedHeight)
         )
+    }
+
+    /// Returns the floating card's visual rect inside global screen coordinates.
+    public func expandedCardScreenRect(for expandedPanelFrame: NSRect) -> NSRect {
+        let cardX = expandedPanelFrame.minX + horizontalShadowGutter
+        let cardW = max(0, expandedPanelFrame.width - (horizontalShadowGutter * 2))
+        let cardTop = expandedPanelFrame.maxY - topBridgeHeight
+        let cardH = max(0, expandedPanelFrame.height - topBridgeHeight - bottomShadowGutter)
+        return NSRect(x: cardX, y: cardTop - cardH, width: cardW, height: cardH)
+    }
+
+    /// Continuous safe zone uniting `hoverTriggerRect`, the floating card, and the full vertical
+    /// bridge connecting them — zero dead gap anywhere when moving from camera pill into card.
+    public func isPointInExpandedSafeZone(_ screenPoint: NSPoint, expandedPanelFrame: NSRect) -> Bool {
+        let paddedTrigger = hoverTriggerRect.insetBy(dx: -14, dy: -8)
+        if paddedTrigger.contains(screenPoint) {
+            return true
+        }
+
+        let cardRect = expandedCardScreenRect(for: expandedPanelFrame)
+        let paddedCard = cardRect.insetBy(dx: -14, dy: -14)
+        if paddedCard.contains(screenPoint) {
+            return true
+        }
+
+        // Seamless bridge spanning from top of trigger down to top of card.
+        let bridgeWidth = max(paddedTrigger.width, paddedCard.width)
+        let bridgeBottom = min(paddedTrigger.minY, paddedCard.maxY)
+        let bridgeTop = max(paddedTrigger.maxY, paddedCard.maxY)
+        let bridgeRect = NSRect(
+            x: anchorCenterX - (bridgeWidth * 0.5),
+            y: bridgeBottom,
+            width: bridgeWidth,
+            height: max(0, bridgeTop - bridgeBottom)
+        )
+        return bridgeRect.contains(screenPoint)
     }
 
     /// Back-compatible helper expecting full content height including top bridge + shadow gutter.
@@ -149,7 +220,6 @@ public struct NotchGeometry: Equatable, Sendable {
             )
         }
 
-        // Non-notch MacBook or external display: graceful floating top-center trigger & card.
         return NotchGeometry(
             screenFrame: screenFrame,
             safeAreaTop: 0,

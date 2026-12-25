@@ -12,8 +12,9 @@ public enum DynamicIslandExpandReason: Equatable, Sendable {
     case manualPreview
 }
 
-/// Manages the floating `DynamicIslandPanel`, native hover detection (zero Accessibility
-/// permissions required), touchscreen tap toggle, periodic auto-popup timer, and screen changes.
+/// Manages the floating `DynamicIslandPanel`, flicker-free ground-truth screen-coordinate hover
+/// tracking (ZERO Accessibility permissions required), device-specific cutout profiles,
+/// touchscreen tap toggle, periodic auto-popup timer, and screen/wake lifecycle events.
 @MainActor
 public final class DynamicIslandController {
     private let store: TaskStore
@@ -26,6 +27,7 @@ public final class DynamicIslandController {
 
     public private(set) var isExpanded: Bool = false
     private var isPointerInside: Bool = false
+    private var isCollapsedHovered: Bool = false
     private var showsQuickAdd: Bool = false
     private var isRingHovered: Bool = false
     private var isTimerLensOpen: Bool = false
@@ -35,17 +37,26 @@ public final class DynamicIslandController {
     private var measuredCardHeight: CGFloat = 0
     private weak var previousFrontmostApp: NSRunningApplication?
 
+    nonisolated(unsafe) private var hoverDwellTimer: Timer?
     nonisolated(unsafe) private var collapseTimer: Timer?
+    nonisolated(unsafe) private var panelShrinkTimer: Timer?
     nonisolated(unsafe) private var peekDismissTimer: Timer?
     nonisolated(unsafe) private var periodicPopupTimer: Timer?
     nonisolated(unsafe) private var globalClickMonitor: Any?
+    nonisolated(unsafe) private var globalMouseMoveMonitor: Any?
+    nonisolated(unsafe) private var localMouseMoveMonitor: Any?
     nonisolated(unsafe) private var screenObserver: NSObjectProtocol?
     nonisolated(unsafe) private var wakeObserver: NSObjectProtocol?
 
     private var lastObservedPopupInterval: Double = -1
     private var isObservingStore = false
 
-    private let collapseGraceDelay: TimeInterval = 0.38
+    /// Short dwell before hover-expand prevents accidental fly-through flashes while opening cleanly on first approach.
+    private let hoverDwellDelay: TimeInterval = 0.10
+    /// Forgiving grace period after cursor exits the expanded safe zone.
+    private let collapseGraceDelay: TimeInterval = 0.42
+    /// Delay allowing SwiftUI's collapse transition to finish before shrinking the transparent `NSPanel`.
+    private let panelShrinkDelay: TimeInterval = 0.24
     private let peekDuration: TimeInterval = 8.5
 
     public init(store: TaskStore, onOpenMainWindow: @escaping () -> Void) {
@@ -56,10 +67,18 @@ public final class DynamicIslandController {
 
     deinit {
         isShuttingDown = true
+        hoverDwellTimer?.invalidate()
         collapseTimer?.invalidate()
+        panelShrinkTimer?.invalidate()
         peekDismissTimer?.invalidate()
         periodicPopupTimer?.invalidate()
         if let monitor = globalClickMonitor {
+            NSEvent.removeMonitor(monitor)
+        }
+        if let monitor = globalMouseMoveMonitor {
+            NSEvent.removeMonitor(monitor)
+        }
+        if let monitor = localMouseMoveMonitor {
             NSEvent.removeMonitor(monitor)
         }
         if let token = screenObserver {
@@ -72,34 +91,41 @@ public final class DynamicIslandController {
 
     // MARK: - Lifecycle
 
-    /// Creates, positions, and displays the collapsed Dynamic Island panel and starts timers/observers.
+    /// Creates, positions, and displays the collapsed Dynamic Island trigger and starts monitors/timers.
     public func show() {
         geometry = NotchGeometry.current()
 
         if panel == nil {
             buildPanel()
+            installMouseMoveMonitors()
             installSystemObservers()
             startStoreObservation()
         }
 
-        applyFrame(animated: false)
+        applyPanelFrame(forExpanded: isExpanded)
         panel?.orderFrontRegardless()
         reschedulePeriodicPopup()
     }
 
-    /// Expands the Dynamic Island card smoothly for the given trigger reason.
+    /// Expands the Dynamic Island card smoothly with ZERO `NSPanel.animator().setFrame` flicker.
+    /// Pre-sizes the transparent panel once, then lets SwiftUI spring-animate the floating card in.
     public func expand(reason: DynamicIslandExpandReason) {
         if panel == nil {
             show()
         }
 
+        cancelHoverDwellTimer()
         cancelCollapseTimer()
+        cancelPanelShrinkTimer()
         cancelPeekDismissTimer()
 
         expandReason = reason
+        isCollapsedHovered = false
         isExpanded = true
+
+        // Size transparent panel immediately (no animated frame resize = zero NSTrackingArea thrashing).
+        applyPanelFrame(forExpanded: true)
         refreshHostedView()
-        applyFrame(animated: true)
         panel?.orderFrontRegardless()
 
         if reason == .periodicPeek {
@@ -111,8 +137,10 @@ public final class DynamicIslandController {
         }
     }
 
-    /// Collapses the Dynamic Island back into its minimal pill above/around the hardware cutout.
+    /// Collapses the Dynamic Island card via SwiftUI animation, then shrinks the transparent
+    /// `NSPanel` only after the transition settles (cancelled immediately if user hovers back in).
     public func collapse() {
+        cancelHoverDwellTimer()
         cancelCollapseTimer()
         cancelPeekDismissTimer()
         removeGlobalClickMonitor()
@@ -129,7 +157,7 @@ public final class DynamicIslandController {
         guard isExpanded else { return }
         isExpanded = false
         refreshHostedView()
-        applyFrame(animated: true)
+        schedulePanelShrink()
     }
 
     /// Toggles between collapsed and expanded states (used by M5 Pro touch tap & menu bar).
@@ -160,7 +188,6 @@ public final class DynamicIslandController {
         let timer = Timer(timeInterval: intervalSeconds, repeats: true) { [weak self] _ in
             Task { @MainActor [weak self] in
                 guard let self else { return }
-                // Only peek if not already expanded and user isn't interacting.
                 if !self.isExpanded && !self.showsQuickAdd {
                     self.expand(reason: .periodicPeek)
                 }
@@ -183,17 +210,17 @@ public final class DynamicIslandController {
         tracking.autoresizingMask = [.width, .height]
         tracking.onMouseEntered = { [weak self] in
             Task { @MainActor [weak self] in
-                self?.handleMouseEntered()
+                self?.evaluatePointerLocation(NSEvent.mouseLocation)
             }
         }
         tracking.onMouseExited = { [weak self] in
             Task { @MainActor [weak self] in
-                self?.handleMouseExited()
+                self?.evaluatePointerLocation(NSEvent.mouseLocation)
             }
         }
-        tracking.onMouseMoved = { [weak self] point in
+        tracking.onMouseMoved = { [weak self] _ in
             Task { @MainActor [weak self] in
-                self?.handleMouseMoved(at: point)
+                self?.evaluatePointerLocation(NSEvent.mouseLocation)
             }
         }
         tracking.shouldInterceptRingClick = { [weak self] point in
@@ -225,7 +252,7 @@ public final class DynamicIslandController {
             store: store,
             geometry: geometry,
             isExpanded: isExpanded,
-            isHoveringCollapsed: isPointerInside && !isExpanded,
+            isHoveringCollapsed: isCollapsedHovered && !isExpanded,
             showsQuickAdd: showsQuickAdd,
             isRingHovered: isRingHovered,
             showsTimerLens: isTimerLensOpen,
@@ -259,6 +286,75 @@ public final class DynamicIslandController {
         )
     }
 
+    // MARK: - Ground-Truth Screen-Coordinate Hover Engine (Zero Accessibility Permission)
+
+    private func installMouseMoveMonitors() {
+        if globalMouseMoveMonitor == nil {
+            globalMouseMoveMonitor = NSEvent.addGlobalMonitorForEvents(
+                matching: [.mouseMoved]
+            ) { [weak self] _ in
+                Task { @MainActor [weak self] in
+                    self?.evaluatePointerLocation(NSEvent.mouseLocation)
+                }
+            }
+        }
+
+        if localMouseMoveMonitor == nil {
+            localMouseMoveMonitor = NSEvent.addLocalMonitorForEvents(
+                matching: [.mouseMoved]
+            ) { [weak self] event in
+                Task { @MainActor [weak self] in
+                    self?.evaluatePointerLocation(NSEvent.mouseLocation)
+                }
+                return event
+            }
+        }
+    }
+
+    private func evaluatePointerLocation(_ mouseLoc: NSPoint) {
+        guard !isShuttingDown, let panel else { return }
+
+        if !isExpanded {
+            if store.settings.islandHoverEnabled && geometry.hoverTriggerRect.contains(mouseLoc) {
+                setCollapsedHovered(true)
+                scheduleHoverDwellExpand()
+            } else {
+                cancelHoverDwellTimer()
+                setCollapsedHovered(false)
+            }
+            return
+        }
+
+        // Expanded state: evaluate continuous safe zone (trigger + bridge + floating card + cushion).
+        cancelHoverDwellTimer()
+        if geometry.isPointInExpandedSafeZone(mouseLoc, expandedPanelFrame: panel.frame) {
+            isPointerInside = true
+            cancelCollapseTimer()
+            cancelPeekDismissTimer()
+
+            let topLeftInPanel = CGPoint(
+                x: mouseLoc.x - panel.frame.minX,
+                y: panel.frame.maxY - mouseLoc.y
+            )
+            setRingHovered(isPointOnPerimeterRing(topLeftInPanel))
+        } else {
+            isPointerInside = false
+            setRingHovered(false)
+            guard !showsQuickAdd else { return }
+            guard !isTimerLensOpen else { return }
+            guard !(expandReason == .preMidnightPrompt && store.activePreMidnightPrompt != nil) else { return }
+            scheduleCollapseAfterGrace()
+        }
+    }
+
+    private func setCollapsedHovered(_ hovering: Bool) {
+        guard isCollapsedHovered != hovering else { return }
+        isCollapsedHovered = hovering
+        if !isExpanded {
+            refreshHostedView()
+        }
+    }
+
     private func isPointOnPerimeterRing(_ point: CGPoint) -> Bool {
         guard isExpanded, ringFrameInPanel.width > 20, ringFrameInPanel.height > 20 else {
             return false
@@ -271,14 +367,6 @@ public final class DynamicIslandController {
             lineWidth: 2.75,
             bandHalfWidth: 11.0
         )
-    }
-
-    private func handleMouseMoved(at point: CGPoint) {
-        guard isExpanded else {
-            setRingHovered(false)
-            return
-        }
-        setRingHovered(isPointOnPerimeterRing(point))
     }
 
     private func setRingHovered(_ hovering: Bool) {
@@ -315,12 +403,10 @@ public final class DynamicIslandController {
 
     private func handleMeasuredCardHeight(_ height: CGFloat) {
         let rounded = ceil(height)
-        guard abs(rounded - measuredCardHeight) >= 1 else { return }
+        guard abs(rounded - measuredCardHeight) >= 2 else { return }
         measuredCardHeight = rounded
         if isExpanded {
-            // Smoothly retarget via NSAnimationContext so AppKit cleanly supersedes
-            // any in-flight expand/resize animation instead of fighting a synchronous setFrame.
-            applyFrame(animated: true, duration: 0.14)
+            applyPanelFrame(forExpanded: true)
         }
     }
 
@@ -328,8 +414,8 @@ public final class DynamicIslandController {
         hostingView?.rootView = makeCardView()
     }
 
-    private func targetPanelFrame() -> NSRect {
-        if isExpanded {
+    private func targetPanelFrame(forExpanded expanded: Bool) -> NSRect {
+        if expanded {
             let fallbackCardHeight = DynamicIslandCardView.estimatedCardHeight(
                 for: store,
                 showsQuickAdd: showsQuickAdd
@@ -350,17 +436,10 @@ public final class DynamicIslandController {
         return geometry.collapsedFrame
     }
 
-    private func applyFrame(animated: Bool, duration: TimeInterval = 0.25) {
+    private func applyPanelFrame(forExpanded expanded: Bool) {
         guard let panel else { return }
-        let frame = targetPanelFrame()
-
-        if animated {
-            NSAnimationContext.runAnimationGroup { context in
-                context.duration = duration
-                context.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
-                panel.animator().setFrame(frame, display: true)
-            }
-        } else {
+        let frame = targetPanelFrame(forExpanded: expanded)
+        if panel.frame != frame {
             panel.setFrame(frame, display: true)
         }
     }
@@ -389,7 +468,7 @@ public final class DynamicIslandController {
         }
 
         refreshHostedView()
-        applyFrame(animated: true)
+        applyPanelFrame(forExpanded: isExpanded)
     }
 
     private func submitQuickAdd(_ rawText: String) {
@@ -404,7 +483,7 @@ public final class DynamicIslandController {
         measuredCardHeight = 0
         relinquishKeyboardFocus()
         refreshHostedView()
-        applyFrame(animated: true)
+        applyPanelFrame(forExpanded: isExpanded)
     }
 
     /// Safely hands back keyboard focus without calling AppKit's forbidden `resignKey()`.
@@ -425,44 +504,42 @@ public final class DynamicIslandController {
         previousFrontmostApp = nil
     }
 
-    // MARK: - Hover, Tap & Auto-Dismiss
+    // MARK: - Timers
 
-    private func handleMouseEntered() {
-        isPointerInside = true
-        cancelCollapseTimer()
-        cancelPeekDismissTimer()
-
-        if !isExpanded {
-            if store.settings.islandHoverEnabled {
-                expand(reason: .hover)
-            } else {
-                refreshHostedView()
+    private func scheduleHoverDwellExpand() {
+        guard hoverDwellTimer == nil else { return }
+        let timer = Timer(timeInterval: hoverDwellDelay, repeats: false) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                guard let self, !self.isShuttingDown else { return }
+                self.hoverDwellTimer = nil
+                if !self.isExpanded,
+                   self.store.settings.islandHoverEnabled,
+                   self.geometry.hoverTriggerRect.contains(NSEvent.mouseLocation) {
+                    self.expand(reason: .hover)
+                }
             }
         }
+        RunLoop.main.add(timer, forMode: .common)
+        hoverDwellTimer = timer
     }
 
-    private func handleMouseExited() {
-        isPointerInside = false
-        setRingHovered(false)
-        if !isExpanded {
-            refreshHostedView()
-            return
-        }
-
-        // Keep open while typing a new task, inspecting timers, or showing an unanswered pre-midnight prompt.
-        guard !showsQuickAdd else { return }
-        guard !isTimerLensOpen else { return }
-        guard !(expandReason == .preMidnightPrompt && store.activePreMidnightPrompt != nil) else { return }
-
-        scheduleCollapseAfterGrace()
+    private func cancelHoverDwellTimer() {
+        hoverDwellTimer?.invalidate()
+        hoverDwellTimer = nil
     }
 
     private func scheduleCollapseAfterGrace() {
-        cancelCollapseTimer()
+        guard collapseTimer == nil else { return }
         let timer = Timer(timeInterval: collapseGraceDelay, repeats: false) { [weak self] _ in
             Task { @MainActor [weak self] in
-                guard let self, !self.isPointerInside, !self.showsQuickAdd else { return }
-                self.collapse()
+                guard let self, !self.isShuttingDown else { return }
+                self.collapseTimer = nil
+                guard self.isExpanded, !self.showsQuickAdd, !self.isTimerLensOpen else { return }
+                guard let panel = self.panel else { return }
+                // Re-verify ground-truth pointer location before closing.
+                if !self.geometry.isPointInExpandedSafeZone(NSEvent.mouseLocation, expandedPanelFrame: panel.frame) {
+                    self.collapse()
+                }
             }
         }
         RunLoop.main.add(timer, forMode: .common)
@@ -474,11 +551,29 @@ public final class DynamicIslandController {
         collapseTimer = nil
     }
 
+    private func schedulePanelShrink() {
+        cancelPanelShrinkTimer()
+        let timer = Timer(timeInterval: panelShrinkDelay, repeats: false) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                guard let self, !self.isShuttingDown, !self.isExpanded else { return }
+                self.panelShrinkTimer = nil
+                self.applyPanelFrame(forExpanded: false)
+            }
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        panelShrinkTimer = timer
+    }
+
+    private func cancelPanelShrinkTimer() {
+        panelShrinkTimer?.invalidate()
+        panelShrinkTimer = nil
+    }
+
     private func schedulePeekDismiss() {
         cancelPeekDismissTimer()
         let timer = Timer(timeInterval: peekDuration, repeats: false) { [weak self] _ in
             Task { @MainActor [weak self] in
-                guard let self, !self.isPointerInside, !self.showsQuickAdd else { return }
+                guard let self, !self.isShuttingDown, !self.isPointerInside, !self.showsQuickAdd, !self.isTimerLensOpen else { return }
                 self.collapse()
             }
         }
@@ -498,8 +593,7 @@ public final class DynamicIslandController {
         ) { [weak self] _ in
             Task { @MainActor [weak self] in
                 guard let self, self.isExpanded, let panel = self.panel else { return }
-                let mouseLoc = NSEvent.mouseLocation
-                if !panel.frame.contains(mouseLoc) {
+                if !self.geometry.isPointInExpandedSafeZone(NSEvent.mouseLocation, expandedPanelFrame: panel.frame) {
                     self.collapse()
                 }
             }
@@ -537,7 +631,7 @@ public final class DynamicIslandController {
                 self.measuredCardHeight = 0
                 self.refreshHostedView()
                 if self.isExpanded {
-                    self.applyFrame(animated: true)
+                    self.applyPanelFrame(forExpanded: true)
                 }
                 self.observeStoreChanges()
             }
@@ -553,10 +647,10 @@ public final class DynamicIslandController {
             queue: .main
         ) { [weak self] _ in
             Task { @MainActor [weak self] in
-                guard let self else { return }
+                guard let self, !self.isShuttingDown else { return }
                 self.geometry = NotchGeometry.current()
                 self.refreshHostedView()
-                self.applyFrame(animated: false)
+                self.applyPanelFrame(forExpanded: self.isExpanded)
             }
         }
 
@@ -566,10 +660,10 @@ public final class DynamicIslandController {
             queue: .main
         ) { [weak self] _ in
             Task { @MainActor [weak self] in
-                guard let self else { return }
+                guard let self, !self.isShuttingDown else { return }
                 self.geometry = NotchGeometry.current()
                 self.refreshHostedView()
-                self.applyFrame(animated: false)
+                self.applyPanelFrame(forExpanded: self.isExpanded)
                 self.reschedulePeriodicPopup()
             }
         }
