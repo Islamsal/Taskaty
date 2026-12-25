@@ -27,7 +27,9 @@ public final class DynamicIslandController {
     public private(set) var isExpanded: Bool = false
     private var isPointerInside: Bool = false
     private var showsQuickAdd: Bool = false
+    private var isRingHovered: Bool = false
     private var isTimerLensOpen: Bool = false
+    private var ringFrameInPanel: CGRect = .zero
     private var isShuttingDown: Bool = false
     private var expandReason: DynamicIslandExpandReason = .hover
     private var measuredCardHeight: CGFloat = 0
@@ -122,6 +124,8 @@ public final class DynamicIslandController {
 
         measuredCardHeight = 0
         isTimerLensOpen = false
+        setRingHovered(false)
+        ringFrameInPanel = .zero
         guard isExpanded else { return }
         isExpanded = false
         refreshHostedView()
@@ -187,6 +191,20 @@ public final class DynamicIslandController {
                 self?.handleMouseExited()
             }
         }
+        tracking.onMouseMoved = { [weak self] point in
+            Task { @MainActor [weak self] in
+                self?.handleMouseMoved(at: point)
+            }
+        }
+        tracking.shouldInterceptRingClick = { [weak self] point in
+            guard let self else { return false }
+            return self.isPointOnPerimeterRing(point)
+        }
+        tracking.onRingClicked = { [weak self] in
+            Task { @MainActor [weak self] in
+                self?.handleRingClicked()
+            }
+        }
 
         let hosting = NSHostingView(rootView: makeCardView())
         hosting.frame = tracking.bounds
@@ -209,6 +227,8 @@ public final class DynamicIslandController {
             isExpanded: isExpanded,
             isHoveringCollapsed: isPointerInside && !isExpanded,
             showsQuickAdd: showsQuickAdd,
+            isRingHovered: isRingHovered,
+            showsTimerLens: isTimerLensOpen,
             onToggleExpand: { [weak self] in
                 self?.toggleExpanded()
             },
@@ -230,16 +250,67 @@ public final class DynamicIslandController {
             onMeasuredHeightChange: { [weak self] measured in
                 self?.handleMeasuredCardHeight(measured)
             },
-            onTimerLensChanged: { [weak self] open in
-                guard let self else { return }
-                self.isTimerLensOpen = open
-                if open {
-                    self.cancelCollapseTimer()
-                    self.cancelPeekDismissTimer()
-                    self.installGlobalClickMonitor()
-                }
+            onRingFrameChange: { [weak self] frame in
+                self?.ringFrameInPanel = frame
+            },
+            onSetTimerLensVisible: { [weak self] open in
+                self?.setTimerLensVisible(open)
             }
         )
+    }
+
+    private func isPointOnPerimeterRing(_ point: CGPoint) -> Bool {
+        guard isExpanded, ringFrameInPanel.width > 20, ringFrameInPanel.height > 20 else {
+            return false
+        }
+        return TopCenterRoundedRectPath.isPointOnPerimeterRing(
+            point,
+            in: ringFrameInPanel,
+            cornerRadius: geometry.bottomCornerRadius,
+            inset: 4.5 * 0.45,
+            lineWidth: 2.75,
+            bandHalfWidth: 11.0
+        )
+    }
+
+    private func handleMouseMoved(at point: CGPoint) {
+        guard isExpanded else {
+            setRingHovered(false)
+            return
+        }
+        setRingHovered(isPointOnPerimeterRing(point))
+    }
+
+    private func setRingHovered(_ hovering: Bool) {
+        guard isRingHovered != hovering else { return }
+        isRingHovered = hovering
+        if hovering {
+            NSCursor.pointingHand.set()
+        } else {
+            NSCursor.arrow.set()
+        }
+        refreshHostedView()
+    }
+
+    private func handleRingClicked() {
+        cancelPeekDismissTimer()
+        cancelCollapseTimer()
+        setTimerLensVisible(!isTimerLensOpen)
+    }
+
+    private func setTimerLensVisible(_ open: Bool) {
+        guard isTimerLensOpen != open else { return }
+        if open && showsQuickAdd {
+            showsQuickAdd = false
+            relinquishKeyboardFocus()
+        }
+        isTimerLensOpen = open
+        if open {
+            cancelCollapseTimer()
+            cancelPeekDismissTimer()
+            installGlobalClickMonitor()
+        }
+        refreshHostedView()
     }
 
     private func handleMeasuredCardHeight(_ height: CGFloat) {
@@ -304,6 +375,7 @@ public final class DynamicIslandController {
         cancelCollapseTimer()
 
         if visible {
+            isTimerLensOpen = false
             installGlobalClickMonitor()
             if let frontmost = NSWorkspace.shared.frontmostApplication,
                frontmost.processIdentifier != ProcessInfo.processInfo.processIdentifier {
@@ -371,6 +443,7 @@ public final class DynamicIslandController {
 
     private func handleMouseExited() {
         isPointerInside = false
+        setRingHovered(false)
         if !isExpanded {
             refreshHostedView()
             return

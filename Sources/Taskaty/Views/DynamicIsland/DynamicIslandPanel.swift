@@ -47,10 +47,21 @@ public final class DynamicIslandPanel: NSPanel {
 }
 
 /// Transparent root container view owning a native `NSTrackingArea` for zero-permission
-/// hover detection (`.activeAlways` + `.inVisibleRect`) across all macOS Spaces.
+/// hover & pointer-move detection (`.activeAlways` + `.inVisibleRect` + `.mouseMoved`)
+/// inside a `.nonactivatingPanel` where SwiftUI's `.onHover` does not reliably fire.
+///
+/// Also routes clicks strictly on the perimeter ring border to `onRingClicked`, leaving
+/// 100% of clicks inside the card body completely untouched for SwiftUI controls.
 public final class DynamicIslandTrackingContainerView: NSView {
     public var onMouseEntered: (() -> Void)?
     public var onMouseExited: (() -> Void)?
+    /// Fired continuously as the pointer moves inside the panel (top-left origin coordinates).
+    public var onMouseMoved: ((CGPoint) -> Void)?
+    /// Returns `true` strictly when a top-left-origin point lies on the perimeter ring border.
+    public var shouldInterceptRingClick: ((CGPoint) -> Bool)?
+    /// Fired on mouse-down when `shouldInterceptRingClick` returned `true`.
+    public var onRingClicked: (() -> Void)?
+
     private var trackingAreaRef: NSTrackingArea?
 
     public override func updateTrackingAreas() {
@@ -60,7 +71,7 @@ public final class DynamicIslandTrackingContainerView: NSView {
         }
         let area = NSTrackingArea(
             rect: bounds,
-            options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect],
+            options: [.mouseEnteredAndExited, .mouseMoved, .activeAlways, .inVisibleRect],
             owner: self,
             userInfo: nil
         )
@@ -68,14 +79,47 @@ public final class DynamicIslandTrackingContainerView: NSView {
         trackingAreaRef = area
     }
 
+    private func topLeftPoint(fromWindowLocation windowPoint: NSPoint) -> CGPoint {
+        let local = convert(windowPoint, from: nil)
+        return CGPoint(x: local.x, y: bounds.height - local.y)
+    }
+
+    private func topLeftPoint(fromSuperviewPoint point: NSPoint) -> CGPoint {
+        let local = convert(point, from: superview)
+        return CGPoint(x: local.x, y: bounds.height - local.y)
+    }
+
     public override func mouseEntered(with event: NSEvent) {
         super.mouseEntered(with: event)
         onMouseEntered?()
+        onMouseMoved?(topLeftPoint(fromWindowLocation: event.locationInWindow))
+    }
+
+    public override func mouseMoved(with event: NSEvent) {
+        super.mouseMoved(with: event)
+        onMouseMoved?(topLeftPoint(fromWindowLocation: event.locationInWindow))
     }
 
     public override func mouseExited(with event: NSEvent) {
         super.mouseExited(with: event)
         onMouseExited?()
+    }
+
+    public override func hitTest(_ point: NSPoint) -> NSView? {
+        let topLeft = topLeftPoint(fromSuperviewPoint: point)
+        if shouldInterceptRingClick?(topLeft) == true {
+            return self
+        }
+        return super.hitTest(point)
+    }
+
+    public override func mouseDown(with event: NSEvent) {
+        let topLeft = topLeftPoint(fromWindowLocation: event.locationInWindow)
+        if shouldInterceptRingClick?(topLeft) == true {
+            onRingClicked?()
+            return
+        }
+        super.mouseDown(with: event)
     }
 
     public override var acceptsFirstResponder: Bool {

@@ -67,7 +67,9 @@ Taskaty/
 │   ├── dashboard-prototype.html
 │   ├── dynamic-island-timer.html
 │   ├── dynamic-island-timer-v2.html
+│   ├── header-alignment-prototype.html
 │   ├── icon-studio.html
+│   ├── profile-orbit-icode-prototypes.html
 │   └── tasks-page-themes.html
 ├── Resources/
 │   ├── AppIcon.icns

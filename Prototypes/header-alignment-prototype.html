@@ -1,0 +1,2363 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark" data-accent="white">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Taskaty — Header Alignment Studio Prototype</title>
+  <style>
+    /* ============================================================
+       Taskaty Exact Color & Lighting Tokens (100% Offline)
+       ============================================================ */
+    :root {
+      --page-bg: #08080A;
+      --studio-bg: rgba(20, 20, 24, 0.88);
+      --studio-border: rgba(255, 255, 255, 0.09);
+      --studio-pill: rgba(255, 255, 255, 0.055);
+      --studio-pill-hover: rgba(255, 255, 255, 0.10);
+      --studio-pill-active: rgba(255, 255, 255, 0.15);
+      --studio-pill-border: rgba(255, 255, 255, 0.11);
+      --studio-accent: #FFFFFF;
+      --studio-accent-ink: #0E0E10;
+      --studio-muted: #8E8E93;
+      --studio-faint: #636366;
+
+      /* App Surfaces — Dark Obsidian */
+      --canvas: #0E0E10;
+      --sidebar: #121215;
+      --panel: #141417;
+      --card: #18181C;
+      --card-elevated: #1E1E23;
+      --interactive: #202025;
+      --interactive-hover: #28282F;
+      --keycap: #25252B;
+      --window-border: rgba(255, 255, 255, 0.11);
+      --window-shadow: 0 32px 84px rgba(0, 0, 0, 0.68), 0 0 0 0.5px rgba(255, 255, 255, 0.08);
+
+      --hairline: rgba(255, 255, 255, 0.075);
+      --hairline-strong: rgba(255, 255, 255, 0.14);
+      --text-primary: #F5F5F7;
+      --text-secondary: #98989F;
+      --text-tertiary: #6C6C73;
+      --text-muted: #4C4C53;
+      --text-completed: #6C6C73;
+
+      /* Physical White Light Cove & Emitter */
+      --light-core: #FFFFFF;
+      --light-rgb: 242, 246, 255;
+      --cove-wash-strong: rgba(255, 255, 255, 0.14);
+      --cove-wash-mid: rgba(242, 246, 255, 0.055);
+      --cove-wash-hover: rgba(255, 255, 255, 0.07);
+      --cove-rim-top: rgba(255, 255, 255, 0.34);
+      --cove-rim-bottom: rgba(255, 255, 255, 0.18);
+      --emitter-glow: rgba(255, 255, 255, 0.45);
+      --badge-top: #1D1D22;
+      --badge-bottom: #121216;
+      --badge-border: rgba(255, 255, 255, 0.16);
+      --badge-bloom: rgba(255, 255, 255, 0.24);
+      --badge-active-icon: #FFFFFF;
+
+      /* Perimeter Progress Ring */
+      --ring-track: rgba(255, 255, 255, 0.11);
+      --ring-active: #F5F5F7;
+      --ring-tip: #FFFFFF;
+      --ring-glow: rgba(242, 246, 255, 0.42);
+      --check-fill: #F5F5F7;
+      --check-glyph: #0E0E10;
+      --check-stroke: rgba(255, 255, 255, 0.26);
+
+      /* Laser Ruler Guides */
+      --laser-hairline: #5CE1E6;
+      --laser-hairline-bg: rgba(92, 225, 230, 0.14);
+      --laser-midline: #FFD166;
+      --laser-midline-bg: rgba(255, 209, 102, 0.14);
+      --laser-error: #FF6B6B;
+      --laser-error-bg: rgba(255, 107, 107, 0.16);
+      --laser-ok: #7CE8B5;
+      --laser-ok-bg: rgba(124, 232, 181, 0.13);
+      --slot-heading: #F5F5F7;
+
+      /* Live Alignment Geometry Variables */
+      --bar-h: 52px;
+      --sidebar-bar-h: 52px;
+      --title-raise: -2px;
+      --traffic-top: 20px;
+      --left-pad: 84px;
+    }
+
+    html[data-theme="dark"][data-accent="iceBlue"] {
+      --light-core: #DDF1FF;
+      --light-rgb: 107, 191, 255;
+      --cove-wash-strong: rgba(134, 206, 255, 0.18);
+      --cove-wash-mid: rgba(107, 191, 255, 0.07);
+      --cove-wash-hover: rgba(107, 191, 255, 0.085);
+      --cove-rim-top: rgba(210, 238, 255, 0.44);
+      --cove-rim-bottom: rgba(107, 191, 255, 0.24);
+      --emitter-glow: rgba(107, 191, 255, 0.58);
+      --badge-border: rgba(134, 206, 255, 0.26);
+      --badge-bloom: rgba(107, 191, 255, 0.30);
+      --badge-active-icon: #E6F5FF;
+      --ring-active: #8CD0FF;
+      --ring-tip: #E6F5FF;
+      --ring-glow: rgba(107, 191, 255, 0.52);
+      --check-fill: #8CD0FF;
+      --check-glyph: #091520;
+    }
+
+    html[data-theme="light"] {
+      --page-bg: #E7E3DA;
+      --studio-bg: rgba(248, 246, 241, 0.92);
+      --studio-border: rgba(28, 26, 24, 0.10);
+      --studio-pill: rgba(28, 26, 24, 0.05);
+      --studio-pill-hover: rgba(28, 26, 24, 0.09);
+      --studio-pill-active: #1C1A18;
+      --studio-pill-border: rgba(28, 26, 24, 0.12);
+      --studio-accent: #1C1A18;
+      --studio-accent-ink: #FAF8F4;
+      --studio-muted: #6F6961;
+      --studio-faint: #8C857D;
+
+      --canvas: #F7F5F0;
+      --sidebar: #F1EEE8;
+      --panel: #F9F7F2;
+      --card: #FDFBF7;
+      --card-elevated: #FFFFFF;
+      --interactive: #EEEAE2;
+      --interactive-hover: #E6E1D7;
+      --keycap: #E6E0D6;
+      --window-border: rgba(28, 26, 24, 0.13);
+      --window-shadow: 0 28px 68px rgba(45, 38, 28, 0.16), 0 0 0 0.5px rgba(28, 26, 24, 0.08);
+
+      --hairline: rgba(28, 26, 24, 0.09);
+      --hairline-strong: rgba(28, 26, 24, 0.15);
+      --text-primary: #1C1A18;
+      --text-secondary: #635D55;
+      --text-tertiary: #878077;
+      --text-muted: #AFA89F;
+      --text-completed: #9B948B;
+
+      --light-core: #1C1A18;
+      --light-rgb: 28, 26, 24;
+      --cove-wash-strong: rgba(28, 26, 24, 0.08);
+      --cove-wash-mid: rgba(28, 26, 24, 0.03);
+      --cove-wash-hover: rgba(28, 26, 24, 0.04);
+      --cove-rim-top: rgba(255, 255, 255, 0.90);
+      --cove-rim-bottom: rgba(28, 26, 24, 0.12);
+      --emitter-glow: rgba(28, 26, 24, 0.16);
+      --badge-top: #FFFFFF;
+      --badge-bottom: #EFEBE2;
+      --badge-border: rgba(28, 26, 24, 0.14);
+      --badge-bloom: rgba(28, 26, 24, 0.08);
+      --badge-active-icon: #1C1A18;
+
+      --ring-track: rgba(28, 26, 24, 0.10);
+      --ring-active: #1C1A18;
+      --ring-tip: #1C1A18;
+      --ring-glow: rgba(28, 26, 24, 0.15);
+      --check-fill: #1C1A18;
+      --check-glyph: #FAF8F4;
+      --check-stroke: rgba(28, 26, 24, 0.24);
+
+      --laser-hairline: #00778B;
+      --laser-hairline-bg: rgba(0, 119, 139, 0.11);
+      --laser-midline: #B56E00;
+      --laser-midline-bg: rgba(181, 110, 0, 0.10);
+      --laser-error: #C82B2B;
+      --laser-error-bg: rgba(200, 43, 43, 0.10);
+      --laser-ok: #0F7A4D;
+      --laser-ok-bg: rgba(15, 122, 77, 0.10);
+      --slot-heading: #1C1A18;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", system-ui, sans-serif;
+      background:
+        radial-gradient(ellipse 90% 45% at 50% 0%, rgba(255, 255, 255, 0.045), transparent 65%),
+        var(--page-bg);
+      color: var(--text-primary);
+      min-height: 100vh;
+      padding: 16px 22px 24px;
+    }
+
+    html[data-theme="light"] body {
+      background:
+        radial-gradient(ellipse 90% 45% at 50% 0%, rgba(255, 255, 255, 0.55), transparent 65%),
+        var(--page-bg);
+    }
+
+    .shell {
+      max-width: 1188px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    /* ============================================================
+       Interactive Header Alignment Studio Bar
+       ============================================================ */
+    .studio-bar {
+      background: var(--studio-bg);
+      border: 1px solid var(--studio-border);
+      border-radius: 14px;
+      padding: 11px 15px;
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+      box-shadow: 0 10px 32px rgba(0, 0, 0, 0.18);
+      backdrop-filter: blur(18px);
+    }
+
+    .studio-row {
+      display: flex;
+      flex-wrap: nowrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .studio-row.controls-row {
+      padding-top: 9px;
+      border-top: 1px solid var(--hairline);
+      gap: 8px;
+      flex-wrap: nowrap;
+    }
+
+    .studio-row.controls-row .seg-btn .sub {
+      display: none;
+    }
+
+    .sliders-wrap {
+      display: flex;
+      flex-wrap: nowrap;
+      align-items: center;
+      gap: 10px;
+      flex-shrink: 0;
+    }
+
+    .studio-title-group {
+      display: flex;
+      align-items: center;
+      gap: 11px;
+    }
+
+    .studio-mark {
+      width: 30px;
+      height: 30px;
+      border-radius: 8px;
+      background: linear-gradient(180deg, #16161B 0%, #0A0A0D 100%);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      display: grid;
+      place-items: center;
+      position: relative;
+      overflow: hidden;
+      flex-shrink: 0;
+    }
+
+    .studio-mark::before {
+      content: "";
+      position: absolute;
+      width: 22px;
+      height: 22px;
+      top: -6px;
+      right: -5px;
+      background: radial-gradient(circle, rgba(255, 255, 255, 0.92) 0%, rgba(220, 232, 250, 0.30) 48%, transparent 76%);
+    }
+
+    .studio-mark svg {
+      width: 14px;
+      height: 14px;
+      position: relative;
+      z-index: 1;
+      color: #FFFFFF;
+    }
+
+    .studio-heading {
+      display: flex;
+      flex-direction: column;
+      gap: 1px;
+    }
+
+    .studio-heading h1 {
+      font-size: 13.5px;
+      font-weight: 650;
+      letter-spacing: -0.015em;
+      color: var(--text-primary);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .studio-tag {
+      font-size: 10px;
+      font-weight: 600;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      padding: 2px 6px;
+      border-radius: 999px;
+      background: var(--studio-pill);
+      border: 1px solid var(--studio-pill-border);
+      color: var(--text-secondary);
+    }
+
+    .studio-heading p {
+      font-size: 11.5px;
+      color: var(--studio-muted);
+    }
+
+    /* Segmented Pills */
+    .seg-group {
+      display: inline-flex;
+      align-items: center;
+      background: var(--studio-pill);
+      border: 1px solid var(--studio-pill-border);
+      border-radius: 9px;
+      padding: 3px;
+      gap: 2px;
+      flex-wrap: nowrap;
+      flex-shrink: 0;
+    }
+
+    .seg-btn {
+      appearance: none;
+      border: none;
+      background: transparent;
+      color: var(--text-secondary);
+      font-family: inherit;
+      font-size: 11px;
+      font-weight: 560;
+      padding: 5px 8.5px;
+      border-radius: 6.5px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 4.5px;
+      white-space: nowrap;
+    }
+
+    .seg-btn:hover {
+      color: var(--text-primary);
+      background: var(--studio-pill-hover);
+    }
+
+    .seg-btn.active {
+      background: var(--studio-accent);
+      color: var(--studio-accent-ink);
+      font-weight: 640;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.22);
+    }
+
+    .seg-btn .sub {
+      opacity: 0.72;
+      font-size: 10.5px;
+      font-weight: 500;
+    }
+
+    /* Theme Dot */
+    .swatch {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+    .swatch.dark-white { background: #FFFFFF; box-shadow: 0 0 0 1px rgba(128,128,128,0.4); }
+    .swatch.dark-ice { background: #86CEFF; }
+    .swatch.light-ivory { background: #EFEAE0; box-shadow: 0 0 0 1px rgba(28,26,24,0.35); }
+
+    /* Sliders */
+    .sliders-wrap {
+      display: flex;
+      flex-wrap: nowrap;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .slider-control {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 11px;
+      color: var(--text-secondary);
+    }
+
+    .slider-label {
+      font-weight: 540;
+      white-space: nowrap;
+    }
+
+    .slider-val {
+      font-variant-numeric: tabular-nums;
+      font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, monospace;
+      font-size: 10.5px;
+      font-weight: 600;
+      color: var(--text-primary);
+      background: var(--studio-pill);
+      border: 1px solid var(--studio-pill-border);
+      padding: 2px 5.5px;
+      border-radius: 5px;
+      min-width: 40px;
+      text-align: center;
+    }
+
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 82px;
+      height: 4px;
+      border-radius: 999px;
+      background: var(--hairline-strong);
+      outline: none;
+      cursor: pointer;
+    }
+
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 13px;
+      height: 13px;
+      border-radius: 50%;
+      background: var(--studio-accent);
+      border: 2px solid var(--canvas);
+      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
+      cursor: pointer;
+    }
+
+    /* Toggle Button */
+    .toggle-group {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: nowrap;
+      flex-shrink: 0;
+    }
+
+    .toggle-pill {
+      appearance: none;
+      border: 1px solid var(--studio-pill-border);
+      background: var(--studio-pill);
+      color: var(--text-secondary);
+      font-family: inherit;
+      font-size: 11px;
+      font-weight: 560;
+      padding: 5px 9.5px;
+      border-radius: 8px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      white-space: nowrap;
+    }
+
+    .toggle-pill:hover {
+      color: var(--text-primary);
+      background: var(--studio-pill-hover);
+    }
+
+    .toggle-pill.active {
+      border-color: var(--laser-hairline);
+      background: var(--laser-hairline-bg);
+      color: var(--laser-hairline);
+      font-weight: 620;
+    }
+
+    .laser-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: currentColor;
+      opacity: 0.7;
+    }
+
+    .toggle-pill.active .laser-dot {
+      opacity: 1;
+      box-shadow: 0 0 8px currentColor;
+    }
+
+    /* Preset Description Note */
+    .preset-caption {
+      font-size: 11.5px;
+      color: var(--studio-muted);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    .preset-caption strong {
+      color: var(--text-primary);
+      font-weight: 620;
+    }
+
+    .status-chip {
+      font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, monospace;
+      font-size: 10.5px;
+      font-weight: 600;
+      padding: 3px 8px;
+      border-radius: 999px;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      border: 1px solid var(--laser-ok);
+      background: var(--laser-ok-bg);
+      color: var(--laser-ok);
+    }
+
+    .status-chip.warn {
+      border-color: var(--laser-error);
+      background: var(--laser-error-bg);
+      color: var(--laser-error);
+    }
+
+    /* ============================================================
+       Workspace Stage (Single Window & Split-Step Compare)
+       ============================================================ */
+    .stage {
+      display: flex;
+      justify-content: center;
+      width: 100%;
+    }
+
+    .stage.compare-mode {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 18px;
+      align-items: start;
+    }
+
+    .window-slot {
+      width: 100%;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .stage:not(.compare-mode) .window-slot.single-slot {
+      max-width: 960px;
+    }
+
+    .slot-banner {
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 4px;
+      font-size: 11.5px;
+    }
+
+    .stage.compare-mode .slot-banner {
+      display: flex;
+    }
+
+    .slot-banner-title {
+      font-weight: 650;
+      letter-spacing: -0.01em;
+      color: var(--slot-heading);
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+    }
+
+    .slot-badge {
+      font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, monospace;
+      font-size: 10px;
+      font-weight: 650;
+      padding: 2px 6.5px;
+      border-radius: 999px;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+
+    .slot-badge.before {
+      background: var(--laser-error-bg);
+      color: var(--laser-error);
+      border: 1px solid rgba(255, 107, 107, 0.35);
+    }
+
+    .slot-badge.after {
+      background: var(--laser-ok-bg);
+      color: var(--laser-ok);
+      border: 1px solid rgba(124, 232, 181, 0.35);
+    }
+
+    .slot-meta {
+      font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, monospace;
+      font-size: 10.5px;
+      color: var(--studio-muted);
+    }
+
+    /* ============================================================
+       Simulated macOS Taskaty Window
+       ============================================================ */
+    .mac-window {
+      position: relative;
+      width: 100%;
+      height: 584px;
+      border-radius: 13px;
+      overflow: hidden;
+      background: var(--canvas);
+      border: 1px solid var(--window-border);
+      box-shadow: var(--window-shadow);
+      display: flex;
+    }
+
+    .stage.compare-mode .mac-window {
+      height: 500px;
+    }
+
+    .mac-window.dock-left {
+      flex-direction: row-reverse;
+    }
+
+    /* Real macOS Traffic Lights */
+    .traffic-lights {
+      position: absolute;
+      left: 20px;
+      top: var(--traffic-top);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      z-index: 20;
+    }
+
+    .tl {
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      box-shadow: inset 0 0 0 0.5px rgba(0, 0, 0, 0.22);
+    }
+    .tl.close { background: #FF5F57; }
+    .tl.min { background: #FEBC2E; }
+    .tl.zoom { background: #28C840; }
+
+    /* Left Main Canvas */
+    .main-pane {
+      flex: 1 1 auto;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      background: var(--canvas);
+      position: relative;
+    }
+
+    .main-header {
+      height: var(--bar-h);
+      min-height: var(--bar-h);
+      padding-left: var(--left-pad);
+      padding-right: 26px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      background: var(--canvas);
+      flex-shrink: 0;
+      position: relative;
+    }
+
+    .mac-window.dock-left .main-header {
+      padding-left: 26px;
+    }
+
+    .main-title-wrap {
+      display: flex;
+      align-items: baseline;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    .main-title {
+      font-size: 20px;
+      font-weight: 620;
+      letter-spacing: -0.02em;
+      color: var(--text-primary);
+      line-height: 1.1;
+      white-space: nowrap;
+    }
+
+    .stage.compare-mode .main-title {
+      font-size: 16.5px;
+    }
+
+    .main-date {
+      font-size: 12px;
+      font-weight: 460;
+      color: var(--text-tertiary);
+      white-space: nowrap;
+    }
+
+    .stage.compare-mode .main-date {
+      font-size: 10.5px;
+    }
+
+    .count-pill {
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", sans-serif;
+      font-variant-numeric: tabular-nums;
+      font-size: 11.5px;
+      font-weight: 560;
+      color: var(--text-secondary);
+      background: var(--card);
+      border: 1px solid var(--hairline);
+      border-radius: 7px;
+      padding: 4px 9px;
+      flex-shrink: 0;
+    }
+
+    .pane-hairline {
+      height: 1px;
+      width: 100%;
+      background: var(--hairline);
+      flex-shrink: 0;
+      position: relative;
+      z-index: 5;
+    }
+
+    .vertical-divider {
+      width: 1px;
+      background: var(--hairline);
+      flex-shrink: 0;
+      position: relative;
+      z-index: 5;
+    }
+
+    /* Main Canvas Body + Perimeter Day-Progress Ring */
+    .canvas-body {
+      flex: 1;
+      padding: 24px 26px 26px;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+
+    .stage.compare-mode .canvas-body {
+      padding: 18px 16px 20px;
+    }
+
+    .ring-card-outer {
+      position: relative;
+      width: 100%;
+      max-width: 680px;
+      border-radius: 16px;
+      padding: 6px;
+      background: var(--canvas);
+    }
+
+    .ring-svg {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      overflow: visible;
+    }
+
+    .ring-card-inner {
+      position: relative;
+      z-index: 2;
+      background: var(--canvas);
+      border: 1px solid var(--hairline);
+      border-radius: 12px;
+      padding: 18px 18px 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .stage.compare-mode .ring-card-inner {
+      padding: 14px 12px 12px;
+      gap: 10px;
+    }
+
+    /* Inline Composer */
+    .composer {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 13px;
+      border-radius: 9px;
+      background: var(--card);
+      border: 1px solid var(--hairline);
+      color: var(--text-tertiary);
+      font-size: 13.5px;
+    }
+
+    .stage.compare-mode .composer {
+      font-size: 12px;
+      padding: 8px 10px;
+    }
+
+    .composer-plus {
+      font-size: 15px;
+      line-height: 1;
+      color: var(--text-secondary);
+    }
+
+    .composer-text {
+      flex: 1;
+    }
+
+    .composer-glyph {
+      width: 14px;
+      height: 14px;
+      color: var(--text-tertiary);
+      opacity: 0.78;
+    }
+
+    /* Task Rows */
+    .task-list {
+      display: flex;
+      flex-direction: column;
+      gap: 1px;
+    }
+
+    .task-row {
+      display: flex;
+      align-items: center;
+      gap: 11px;
+      padding: 8.5px 10px;
+      border-radius: 8px;
+      cursor: pointer;
+      user-select: none;
+      transition: background 0.14s ease;
+    }
+
+    .task-row:hover {
+      background: rgba(255, 255, 255, 0.03);
+    }
+
+    html[data-theme="light"] .task-row:hover {
+      background: rgba(28, 26, 24, 0.035);
+    }
+
+    .check-circle {
+      width: 17px;
+      height: 17px;
+      border-radius: 50%;
+      border: 1.5px solid var(--check-stroke);
+      display: grid;
+      place-items: center;
+      flex-shrink: 0;
+    }
+
+    .task-row.done .check-circle {
+      background: var(--check-fill);
+      border-color: var(--check-fill);
+    }
+
+    .check-circle svg {
+      width: 10px;
+      height: 10px;
+      stroke: var(--check-glyph);
+      stroke-width: 2.6;
+      fill: none;
+      opacity: 0;
+    }
+
+    .task-row.done .check-circle svg {
+      opacity: 1;
+    }
+
+    .task-title {
+      flex: 1;
+      font-size: 13.5px;
+      font-weight: 520;
+      color: var(--text-primary);
+      letter-spacing: -0.01em;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .stage.compare-mode .task-title {
+      font-size: 12px;
+    }
+
+    .task-row.done .task-title {
+      color: var(--text-completed);
+      text-decoration: none;
+    }
+
+    .timer-pill {
+      font-size: 10.5px;
+      font-weight: 520;
+      color: var(--text-secondary);
+      background: var(--card);
+      border: 1px solid var(--hairline);
+      border-radius: 6px;
+      padding: 3px 8px;
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      white-space: nowrap;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .stage.compare-mode .timer-pill {
+      display: none;
+    }
+
+    .inner-divider {
+      height: 1px;
+      background: var(--hairline);
+      margin: 2px 6px;
+    }
+
+    .section-eyebrow {
+      font-size: 10px;
+      font-weight: 660;
+      letter-spacing: 0.085em;
+      text-transform: uppercase;
+      color: var(--text-tertiary);
+      padding: 2px 10px 0;
+    }
+
+    /* Progression Card */
+    .progression-card {
+      background: var(--panel);
+      border: 1px solid var(--hairline);
+      border-radius: 10px;
+      padding: 13px 14px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 13px;
+    }
+
+    .prog-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .prog-title {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 13px;
+      font-weight: 600;
+      color: var(--text-primary);
+    }
+
+    .prog-steps-badge {
+      font-size: 10.5px;
+      font-weight: 560;
+      font-variant-numeric: tabular-nums;
+      color: var(--text-secondary);
+      background: var(--card-elevated);
+      border: 1px solid var(--hairline);
+      border-radius: 6px;
+      padding: 3px 8px;
+    }
+
+    .prog-track {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 2px 0;
+    }
+
+    .step-node {
+      width: 26px;
+      height: 26px;
+      border-radius: 50%;
+      display: grid;
+      place-items: center;
+      font-size: 11px;
+      font-weight: 650;
+      flex-shrink: 0;
+      position: relative;
+    }
+
+    .step-node.done {
+      background: var(--check-fill);
+      color: var(--check-glyph);
+      box-shadow: 0 0 0 4px rgba(255, 255, 255, 0.08);
+    }
+
+    html[data-theme="light"] .step-node.done {
+      box-shadow: 0 0 0 4px rgba(28, 26, 24, 0.06);
+    }
+
+    .step-node.current {
+      background: var(--card-elevated);
+      border: 1.5px solid var(--text-secondary);
+      color: var(--text-primary);
+    }
+
+    .step-node.upcoming {
+      background: var(--card);
+      border: 1px solid var(--hairline);
+      color: var(--text-tertiary);
+    }
+
+    .step-line {
+      flex: 1;
+      height: 2.5px;
+      border-radius: 999px;
+      background: var(--hairline);
+      overflow: hidden;
+      position: relative;
+    }
+
+    .step-line-fill {
+      position: absolute;
+      inset: 0;
+      width: 0%;
+      background: var(--ring-active);
+      border-radius: 999px;
+    }
+
+    .step-line.full .step-line-fill { width: 100%; }
+    .step-line.half .step-line-fill { width: 52%; }
+
+    .prog-foot {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .prog-foot-title {
+      font-size: 12.5px;
+      font-weight: 590;
+      color: var(--text-primary);
+    }
+
+    .prog-foot-sub {
+      font-size: 11px;
+      color: var(--text-tertiary);
+      margin-top: 2px;
+    }
+
+    .steps-btn {
+      font-size: 11px;
+      font-weight: 560;
+      color: var(--text-secondary);
+      background: var(--card);
+      border: 1px solid var(--hairline);
+      border-radius: 6px;
+      padding: 4px 9px;
+      white-space: nowrap;
+    }
+
+    /* ============================================================
+       Right Sidebar (228px exact, Cadence Grid, Outward Cove Light)
+       ============================================================ */
+    .sidebar {
+      width: 228px;
+      min-width: 228px;
+      background: var(--sidebar);
+      display: flex;
+      flex-direction: column;
+      position: relative;
+      flex-shrink: 0;
+    }
+
+    .stage.compare-mode .sidebar {
+      width: 176px;
+      min-width: 176px;
+    }
+
+    .sidebar-header {
+      height: var(--sidebar-bar-h);
+      min-height: var(--sidebar-bar-h);
+      padding: 0 14px;
+      display: flex;
+      align-items: center;
+      flex-shrink: 0;
+      position: relative;
+    }
+
+    .mac-window.dock-left .sidebar-header {
+      padding-left: 14px;
+    }
+
+    /* Brand lockup receives the live vertical raise */
+    .brand-lockup {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      padding: 4px 6px;
+      border-radius: 8px;
+      transform: translateY(var(--title-raise));
+      cursor: pointer;
+    }
+
+    .brand-lockup:hover {
+      background: rgba(255, 255, 255, 0.045);
+    }
+
+    html[data-theme="light"] .brand-lockup:hover {
+      background: rgba(28, 26, 24, 0.045);
+    }
+
+    .app-icon {
+      width: 28px;
+      height: 28px;
+      border-radius: 7.5px;
+      background: linear-gradient(180deg, #131317 0%, #070709 100%);
+      border: 1px solid rgba(255, 255, 255, 0.20);
+      position: relative;
+      display: grid;
+      place-items: center;
+      overflow: hidden;
+      flex-shrink: 0;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
+    }
+
+    .app-icon::before {
+      content: "";
+      position: absolute;
+      width: 20px;
+      height: 20px;
+      top: -5px;
+      right: -4px;
+      background: radial-gradient(circle, rgba(255, 255, 255, 0.90) 0%, rgba(226, 236, 255, 0.28) 46%, transparent 74%);
+    }
+
+    html[data-theme="dark"][data-accent="iceBlue"] .app-icon::before {
+      background: radial-gradient(circle, rgba(221, 241, 255, 0.92) 0%, rgba(107, 191, 255, 0.36) 46%, transparent 74%);
+    }
+
+    .app-icon svg {
+      width: 13px;
+      height: 13px;
+      position: relative;
+      z-index: 1;
+      stroke: #FFFFFF;
+      stroke-width: 2.4;
+      fill: none;
+    }
+
+    .brand-name {
+      font-size: 16px;
+      font-weight: 660;
+      letter-spacing: -0.02em;
+      color: var(--text-primary);
+      line-height: 1.1;
+    }
+
+    .stage.compare-mode .sidebar-menu {
+      padding-top: 26px;
+    }
+
+    .sidebar-menu {
+      padding: 18px 0 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .menu-label {
+      font-size: 10px;
+      font-weight: 660;
+      letter-spacing: 0.085em;
+      text-transform: uppercase;
+      color: var(--text-tertiary);
+      padding: 0 18px 6px;
+    }
+
+    /* Frameless Outward-Fading Cove Light Nav Rows */
+    .nav-row {
+      position: relative;
+      height: 44px;
+      padding: 0 18px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      cursor: pointer;
+      border: none;
+      background: transparent;
+      width: 100%;
+      text-align: left;
+      font-family: inherit;
+      transition: background 0.16s ease;
+    }
+
+    .stage.compare-mode .nav-row {
+      padding: 0 14px;
+      height: 40px;
+    }
+
+    .nav-row-bg {
+      position: absolute;
+      inset: 1px 0;
+      pointer-events: none;
+      opacity: 0;
+      background: linear-gradient(
+        270deg,
+        var(--cove-wash-strong) 0%,
+        var(--cove-wash-mid) 36%,
+        transparent 88%
+      );
+    }
+
+    .mac-window.dock-left .nav-row-bg {
+      background: linear-gradient(
+        90deg,
+        var(--cove-wash-strong) 0%,
+        var(--cove-wash-mid) 36%,
+        transparent 88%
+      );
+    }
+
+    .nav-row-bg::before,
+    .nav-row-bg::after {
+      content: "";
+      position: absolute;
+      left: 0;
+      right: 0;
+      height: 1px;
+    }
+
+    .nav-row-bg::before {
+      top: 0;
+      background: linear-gradient(270deg, var(--cove-rim-top) 0%, rgba(var(--light-rgb), 0.12) 38%, transparent 86%);
+    }
+
+    .nav-row-bg::after {
+      bottom: 0;
+      background: linear-gradient(270deg, var(--cove-rim-bottom) 0%, rgba(var(--light-rgb), 0.06) 36%, transparent 84%);
+    }
+
+    .mac-window.dock-left .nav-row-bg::before {
+      background: linear-gradient(90deg, var(--cove-rim-top) 0%, rgba(var(--light-rgb), 0.12) 38%, transparent 86%);
+    }
+
+    .mac-window.dock-left .nav-row-bg::after {
+      background: linear-gradient(90deg, var(--cove-rim-bottom) 0%, rgba(var(--light-rgb), 0.06) 36%, transparent 84%);
+    }
+
+    /* Outer-edge Pearl Emitter Capsule + Outward White Cove Bloom */
+    .edge-emitter {
+      position: absolute;
+      right: 0;
+      top: 50%;
+      transform: translateY(-50%);
+      width: 3px;
+      height: 26px;
+      border-radius: 999px 0 0 999px;
+      background: var(--light-core);
+      opacity: 0;
+      box-shadow:
+        -3px 0 12px 2px var(--emitter-glow),
+        -12px 0 28px 6px rgba(var(--light-rgb), 0.22);
+      pointer-events: none;
+    }
+
+    .mac-window.dock-left .edge-emitter {
+      right: auto;
+      left: 0;
+      border-radius: 0 999px 999px 0;
+      box-shadow:
+        3px 0 12px 2px var(--emitter-glow),
+        12px 0 28px 6px rgba(var(--light-rgb), 0.22);
+    }
+
+    .nav-row.active .nav-row-bg { opacity: 1; }
+    .nav-row.active .edge-emitter { opacity: 1; }
+    .nav-row:not(.active):hover .nav-row-bg { opacity: 0.55; }
+    .nav-row:not(.active):hover .edge-emitter { opacity: 0.45; }
+
+    /* Backlit Icon Badge */
+    .icon-badge {
+      width: 26px;
+      height: 26px;
+      border-radius: 7px;
+      background: linear-gradient(180deg, var(--badge-top) 0%, var(--badge-bottom) 100%);
+      border: 1px solid var(--hairline-strong);
+      display: grid;
+      place-items: center;
+      position: relative;
+      z-index: 2;
+      flex-shrink: 0;
+      overflow: hidden;
+      color: var(--text-secondary);
+    }
+
+    .icon-badge::before {
+      content: "";
+      position: absolute;
+      width: 20px;
+      height: 20px;
+      top: -6px;
+      right: -5px;
+      background: radial-gradient(circle, var(--badge-bloom) 0%, transparent 72%);
+      opacity: 0;
+    }
+
+    .nav-row.active .icon-badge,
+    .nav-row:hover .icon-badge {
+      border-color: var(--badge-border);
+      color: var(--badge-active-icon);
+    }
+
+    .nav-row.active .icon-badge::before,
+    .nav-row:hover .icon-badge::before {
+      opacity: 1;
+    }
+
+    .icon-badge svg {
+      width: 14px;
+      height: 14px;
+      position: relative;
+      z-index: 1;
+    }
+
+    .nav-label {
+      flex: 1;
+      font-size: 13px;
+      font-weight: 540;
+      color: var(--text-secondary);
+      position: relative;
+      z-index: 2;
+      letter-spacing: -0.008em;
+      white-space: nowrap;
+    }
+
+    .nav-row.active .nav-label,
+    .nav-row:hover .nav-label {
+      color: var(--text-primary);
+      font-weight: 600;
+    }
+
+    .keycap {
+      position: relative;
+      z-index: 2;
+      font-size: 10px;
+      font-weight: 560;
+      color: var(--text-secondary);
+      background: var(--keycap);
+      border: 1px solid var(--hairline-strong);
+      border-radius: 5px;
+      padding: 2px 5.5px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .nav-chevron {
+      position: relative;
+      z-index: 2;
+      width: 10px;
+      height: 10px;
+      stroke: var(--text-muted);
+      stroke-width: 2;
+      fill: none;
+    }
+
+    .sidebar-spacer {
+      flex: 1;
+    }
+
+    /* Bottom Profile Row */
+    .profile-row-wrap {
+      padding: 10px 0;
+    }
+
+    .avatar {
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      background: radial-gradient(circle at 38% 30%, #2B2B33, #151519 72%);
+      border: 1px solid var(--hairline-strong);
+      display: grid;
+      place-items: center;
+      position: relative;
+      z-index: 2;
+      flex-shrink: 0;
+      color: var(--text-secondary);
+    }
+
+    html[data-theme="light"] .avatar {
+      background: radial-gradient(circle at 38% 30%, #FFFFFF, #E5DFD5 75%);
+    }
+
+    .avatar svg {
+      width: 14px;
+      height: 14px;
+      fill: currentColor;
+    }
+
+    .profile-text {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      line-height: 1.18;
+      position: relative;
+      z-index: 2;
+      min-width: 0;
+    }
+
+    .profile-name {
+      font-size: 12.5px;
+      font-weight: 550;
+      color: var(--text-secondary);
+    }
+
+    .profile-sub {
+      font-size: 11px;
+      color: var(--text-tertiary);
+    }
+
+    /* ============================================================
+       Precision Laser Alignment Ruler Overlay
+       ============================================================ */
+    .laser-overlay {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      z-index: 40;
+      display: none;
+    }
+
+    .show-guides .laser-overlay {
+      display: block;
+    }
+
+    .laser-line {
+      position: absolute;
+      left: 0;
+      right: 0;
+      height: 0;
+    }
+
+    /* Horizontal Divider Hairline Laser */
+    .laser-line.hairline-left {
+      border-top: 1.5px dashed var(--laser-hairline);
+      filter: drop-shadow(0 0 4px rgba(92, 225, 230, 0.55));
+    }
+
+    .laser-line.hairline-right {
+      border-top: 1.5px dashed var(--laser-error);
+      filter: drop-shadow(0 0 4px rgba(255, 107, 107, 0.55));
+      display: none;
+    }
+
+    .laser-line.hairline-right.visible {
+      display: block;
+    }
+
+    /* Optical Midline Laser (Tasks for Today & Taskaty Center) */
+    .laser-line.midline-ref {
+      border-top: 1px dashed var(--laser-midline);
+      opacity: 0.72;
+    }
+
+    .laser-line.midline-brand {
+      border-top: 1px dotted var(--laser-error);
+      display: none;
+    }
+
+    .laser-line.midline-brand.visible {
+      display: block;
+    }
+
+    /* Traffic-light vertical anchor tick */
+    .laser-vline {
+      position: absolute;
+      top: 0;
+      height: 92px;
+      width: 0;
+      border-left: 1px dotted rgba(255, 255, 255, 0.24);
+    }
+
+    html[data-theme="light"] .laser-vline {
+      border-left-color: rgba(28, 26, 24, 0.24);
+    }
+
+    .laser-tag {
+      position: absolute;
+      font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, monospace;
+      font-size: 9.5px;
+      font-weight: 700;
+      letter-spacing: 0.02em;
+      padding: 2px 5.5px;
+      border-radius: 4px;
+      white-space: nowrap;
+      backdrop-filter: blur(8px);
+      line-height: 1.25;
+    }
+
+    .laser-tag.hairline {
+      color: var(--laser-hairline);
+      background: var(--canvas);
+      border: 1px solid var(--laser-hairline);
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+    }
+
+    .laser-tag.midline {
+      color: var(--laser-midline);
+      background: var(--canvas);
+      border: 1px solid var(--laser-midline);
+    }
+
+    .laser-tag.error {
+      color: var(--laser-error);
+      background: var(--canvas);
+      border: 1px solid var(--laser-error);
+    }
+
+    /* Offset Delta Bracket in "Before" Compare Pane */
+    .delta-bracket {
+      position: absolute;
+      width: 10px;
+      border-right: 1.5px solid var(--laser-error);
+      border-top: 1.5px solid var(--laser-error);
+      border-bottom: 1.5px solid var(--laser-error);
+      display: none;
+    }
+
+    .delta-bracket.visible {
+      display: block;
+    }
+
+    /* ============================================================
+       Live Pixel Telemetry Bar Beneath Window
+       ============================================================ */
+    .telemetry-bar {
+      max-width: 960px;
+      width: 100%;
+      margin: 0 auto;
+      background: var(--studio-bg);
+      border: 1px solid var(--studio-border);
+      border-radius: 12px;
+      padding: 10px 16px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px 20px;
+      font-size: 11px;
+    }
+
+    .telemetry-items {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 16px;
+    }
+
+    .t-item {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      color: var(--studio-muted);
+    }
+
+    .t-val {
+      font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, monospace;
+      font-size: 11px;
+      font-weight: 650;
+      color: var(--text-primary);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .t-val.ok { color: var(--laser-ok); }
+    .t-val.err { color: var(--laser-error); }
+
+    .swift-pill {
+      font-family: ui-monospace, SFMono-Regular, "SF Mono", Menlo, monospace;
+      font-size: 10.5px;
+      color: var(--text-secondary);
+      background: var(--studio-pill);
+      border: 1px solid var(--studio-pill-border);
+      padding: 4px 9px;
+      border-radius: 7px;
+      white-space: nowrap;
+    }
+
+    .swift-pill strong {
+      color: var(--text-primary);
+      font-weight: 650;
+    }
+
+    .stage.compare-mode .telemetry-bar {
+      max-width: 100%;
+    }
+
+    @media (max-width: 1120px) {
+      .studio-row.controls-row {
+        flex-wrap: wrap;
+      }
+    }
+
+    @media (max-width: 900px) {
+      .stage.compare-mode {
+        grid-template-columns: 1fr;
+      }
+    }
+  </style>
+</head>
+<body class="show-guides">
+  <div class="shell">
+    <!-- ==========================================================
+         Interactive Header Alignment Studio Bar
+         ========================================================== -->
+    <header class="studio-bar" aria-label="Header Alignment Studio Controls">
+      <div class="studio-row">
+        <div class="studio-title-group">
+          <div class="studio-mark" aria-hidden="true">
+            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M3.6 8.3L6.6 11.2L12.6 4.9" />
+            </svg>
+          </div>
+          <div class="studio-heading">
+            <h1>Header Alignment Studio <span class="studio-tag">Prototype</span></h1>
+            <p>Raise the <strong>“Taskaty”</strong> title band so its hairline sits razor-parallel &amp; collinear with the main header divider.</p>
+          </div>
+        </div>
+
+        <!-- Theme Switcher -->
+        <div class="seg-group" role="group" aria-label="Theme Switcher">
+          <button class="seg-btn active" data-theme-choice="dark-white" type="button">
+            <span class="swatch dark-white"></span>Dark · White Light
+          </button>
+          <button class="seg-btn" data-theme-choice="dark-ice" type="button">
+            <span class="swatch dark-ice"></span>Dark · Ice Blue
+          </button>
+          <button class="seg-btn" data-theme-choice="light-ivory" type="button">
+            <span class="swatch light-ivory"></span>Light · Warm Ivory
+          </button>
+        </div>
+      </div>
+
+      <div class="studio-row controls-row">
+        <!-- 3 Curated Alignment Presets -->
+        <div class="seg-group" role="group" aria-label="Alignment Presets">
+          <button class="seg-btn active" data-preset="flush52" type="button">
+            Flush 52px <span class="sub">Compact</span>
+          </button>
+          <button class="seg-btn" data-preset="balanced56" type="button">
+            Balanced 56px <span class="sub">Optical</span>
+          </button>
+          <button class="seg-btn" data-preset="compare" type="button">
+            Split-Step Compare <span class="sub">Before / After</span>
+          </button>
+        </div>
+
+        <!-- Live Fine-Tune Sliders -->
+        <div class="sliders-wrap">
+          <label class="slider-control">
+            <span class="slider-label">Top Bar Height</span>
+            <input id="slider-height" type="range" min="46" max="68" step="1" value="52" />
+            <span class="slider-val" id="val-height">52px</span>
+          </label>
+          <label class="slider-control">
+            <span class="slider-label">“Taskaty” Raise</span>
+            <input id="slider-raise" type="range" min="-10" max="6" step="1" value="-2" />
+            <span class="slider-val" id="val-raise">-2px</span>
+          </label>
+        </div>
+
+        <!-- Laser Ruler & Dock Side Toggles -->
+        <div class="toggle-group">
+          <button class="toggle-pill active" id="toggle-guides" type="button" aria-pressed="true">
+            <span class="laser-dot"></span>Show Alignment Guide
+          </button>
+          <div class="seg-group" role="group" aria-label="Sidebar Dock Edge">
+            <button class="seg-btn active" data-dock="right" type="button">Sidebar Right</button>
+            <button class="seg-btn" data-dock="left" type="button">Sidebar Left</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="preset-caption">
+        <span id="preset-summary">
+          <strong>Flush 52px (Raised Compact):</strong> Unifies both headers into a tight <code>52px</code> band with a <code>-2px</code> upward brand nudge — exact center symmetry with the macOS traffic lights (<code>y = 26px</code>) and one unbroken collinear hairline.
+        </span>
+        <span class="status-chip" id="collinear-chip">Δ 0.0px · Collinear</span>
+      </div>
+    </header>
+
+    <!-- ==========================================================
+         Simulated macOS Window Stage
+         ========================================================== -->
+    <main class="stage" id="stage">
+      <!-- Primary Interactive Window (used for Flush 52px, Balanced 56px, and "After" in Compare) -->
+      <div class="window-slot single-slot" id="slot-before" style="display: none;">
+        <div class="slot-banner">
+          <span class="slot-banner-title">
+            <span class="slot-badge before">Before</span>
+            Current Dropped Offset
+          </span>
+          <span class="slot-meta" id="before-meta">Left 60px · Sidebar 74px (+14px step)</span>
+        </div>
+        <div class="mac-window" id="win-before" data-role="before"></div>
+      </div>
+
+      <div class="window-slot single-slot" id="slot-after">
+        <div class="slot-banner">
+          <span class="slot-banner-title">
+            <span class="slot-badge after">After</span>
+            Raised &amp; Collinear
+          </span>
+          <span class="slot-meta" id="after-meta">Shared 52px · Raise -2px (Δ 0px)</span>
+        </div>
+        <div class="mac-window" id="win-after" data-role="after"></div>
+      </div>
+    </main>
+
+    <!-- ==========================================================
+         Live Pixel Telemetry Readout
+         ========================================================== -->
+    <footer class="telemetry-bar" aria-live="polite">
+      <div class="telemetry-items">
+        <div class="t-item">Left Hairline Y <span class="t-val" id="tel-left-y">52.0px</span></div>
+        <div class="t-item">Sidebar Hairline Y <span class="t-val" id="tel-right-y">52.0px</span></div>
+        <div class="t-item">Hairline Δ <span class="t-val ok" id="tel-div-delta">0.0px</span></div>
+        <div class="t-item">Traffic Lights <span class="t-val" id="tel-tl-y">26.0px</span></div>
+        <div class="t-item">Title Midline Δ <span class="t-val" id="tel-title-delta">0.0px</span></div>
+      </div>
+      <div class="swift-pill" id="swift-spec">
+        SwiftUI Spec: <strong>headerHeight: 52</strong> · <strong>brandOffsetY: -2</strong>
+      </div>
+    </footer>
+  </div>
+
+  <script>
+    /* ============================================================
+       Template Builder (Zero External Dependencies)
+       ============================================================ */
+    const CADENCE_GRID_SVG = `
+      <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+        <rect x="3.8" y="3.8" width="4.2" height="4.2" rx="1.2" opacity="0.34" />
+        <rect x="9.9" y="3.8" width="4.2" height="4.2" rx="1.2" opacity="0.72" />
+        <rect x="16.0" y="3.8" width="4.2" height="4.2" rx="1.2" opacity="1.0" />
+        <rect x="3.8" y="9.9" width="4.2" height="4.2" rx="1.2" opacity="0.72" />
+        <rect x="9.9" y="9.9" width="4.2" height="4.2" rx="1.2" opacity="1.0" />
+        <rect x="16.0" y="9.9" width="4.2" height="4.2" rx="1.2" opacity="0.52" />
+        <rect x="3.8" y="16.0" width="4.2" height="4.2" rx="1.2" opacity="1.0" />
+        <rect x="9.9" y="16.0" width="4.2" height="4.2" rx="1.2" opacity="0.34" />
+        <rect x="16.0" y="16.0" width="4.2" height="4.2" rx="1.2" opacity="0.78" />
+      </svg>
+    `;
+
+    const CONNECTIONS_SVG = `
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <circle cx="12" cy="5.5" r="2.1" />
+        <circle cx="6.2" cy="17.5" r="2.1" />
+        <circle cx="17.8" cy="17.5" r="2.1" />
+        <path d="M10.9 7.4L7.3 15.6" stroke-dasharray="1.6 2.3" />
+        <path d="M13.1 7.4L16.7 15.6" stroke-dasharray="1.6 2.3" />
+        <path d="M8.4 17.5H15.6" />
+      </svg>
+    `;
+
+    const PROGRESSION_GLYPH = `
+      <svg class="composer-glyph" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true">
+        <circle cx="5" cy="4.2" r="2" />
+        <circle cx="13" cy="13.8" r="2" />
+        <path d="M6.4 5.8C8.5 8 9.5 10 11.6 12.2" />
+      </svg>
+    `;
+
+    const CHECK_SVG = `<svg viewBox="0 0 14 14" stroke-linecap="round" stroke-linejoin="round"><path d="M2.6 7.3L5.6 10.2L11.4 4.1" /></svg>`;
+    const CHEVRON_SVG = `<svg class="nav-chevron" viewBox="0 0 10 10" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 2L6.8 5L3.5 8" /></svg>`;
+
+    const SAMPLE_TASKS = [
+      { id: "t1", title: "Finalize Q2 architecture review", done: false, timer: "" },
+      { id: "t2", title: "Ship Dynamic Island spring polish", done: true, timer: "" },
+      { id: "t3", title: "Prepare keynote prototype deck", done: false, timer: "24h · 23h 30m left" }
+    ];
+
+    function buildWindowMarkup(role) {
+      const taskRowsHtml = SAMPLE_TASKS.map(t => `
+        <div class="task-row ${t.done ? "done" : ""}" data-task-id="${t.id}" role="checkbox" aria-checked="${t.done}">
+          <span class="check-circle">${CHECK_SVG}</span>
+          <span class="task-title">${t.title}</span>
+          ${t.timer ? `<span class="timer-pill">◷ ${t.timer}</span>` : ""}
+        </div>
+      `).join("");
+
+      return `
+        <div class="traffic-lights" aria-hidden="true">
+          <span class="tl close"></span>
+          <span class="tl min"></span>
+          <span class="tl zoom"></span>
+        </div>
+
+        <section class="main-pane">
+          <div class="main-header" data-part="main-header">
+            <div class="main-title-wrap">
+              <span class="main-title" data-part="main-title">Tasks for Today</span>
+              <span class="main-date">Thu, Dec 24</span>
+            </div>
+            <span class="count-pill" data-part="count-pill">1 / 3</span>
+          </div>
+          <div class="pane-hairline" data-part="left-hairline"></div>
+
+          <div class="canvas-body">
+            <div class="ring-card-outer" data-part="ring-card">
+              <svg class="ring-svg" data-part="ring-svg" aria-hidden="true"></svg>
+              <div class="ring-card-inner">
+                <div class="composer">
+                  <span class="composer-plus">+</span>
+                  <span class="composer-text">Add a task for today…</span>
+                  ${PROGRESSION_GLYPH}
+                </div>
+
+                <div class="task-list">
+                  ${taskRowsHtml}
+                </div>
+
+                <div class="inner-divider"></div>
+                <div class="section-eyebrow">Progressions</div>
+
+                <div class="progression-card">
+                  <div class="prog-head">
+                    <span class="prog-title">${PROGRESSION_GLYPH} Launch Taskaty v1.0</span>
+                    <span class="prog-steps-badge">2 / 4 steps</span>
+                  </div>
+                  <div class="prog-track">
+                    <span class="step-node done">✓</span>
+                    <span class="step-line full"><span class="step-line-fill"></span></span>
+                    <span class="step-node done">✓</span>
+                    <span class="step-line half"><span class="step-line-fill"></span></span>
+                    <span class="step-node current">3</span>
+                    <span class="step-line"><span class="step-line-fill"></span></span>
+                    <span class="step-node upcoming">4</span>
+                  </div>
+                  <div class="prog-foot">
+                    <div>
+                      <div class="prog-foot-title">Wire Dynamic Island &amp; menu bar</div>
+                      <div class="prog-foot-sub">Step 3 of 4 · Tap any circle to check</div>
+                    </div>
+                    <span class="steps-btn">Steps ⌄</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <div class="vertical-divider" data-part="v-divider"></div>
+
+        <aside class="sidebar">
+          <div class="sidebar-header" data-part="sidebar-header">
+            <div class="brand-lockup" data-part="brand-lockup">
+              <div class="app-icon" aria-hidden="true">${CHECK_SVG}</div>
+              <span class="brand-name" data-part="brand-name">Taskaty</span>
+            </div>
+          </div>
+          <div class="pane-hairline" data-part="right-hairline"></div>
+
+          <nav class="sidebar-menu" aria-label="Main Menu">
+            <div class="menu-label">Main Menu</div>
+
+            <button class="nav-row active" data-nav="new-task" type="button">
+              <span class="nav-row-bg"></span>
+              <span class="edge-emitter"></span>
+              <span class="icon-badge">
+                <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+                  <path d="M8 3.2V12.8M3.2 8H12.8" />
+                </svg>
+              </span>
+              <span class="nav-label">New task</span>
+              <span class="keycap">⌘N</span>
+            </button>
+
+            <button class="nav-row" data-nav="dashboard" type="button">
+              <span class="nav-row-bg"></span>
+              <span class="edge-emitter"></span>
+              <span class="icon-badge">${CADENCE_GRID_SVG}</span>
+              <span class="nav-label">Dashboard</span>
+              ${CHEVRON_SVG}
+            </button>
+
+            <button class="nav-row" data-nav="connections" type="button">
+              <span class="nav-row-bg"></span>
+              <span class="edge-emitter"></span>
+              <span class="icon-badge">${CONNECTIONS_SVG}</span>
+              <span class="nav-label">Connections</span>
+              ${CHEVRON_SVG}
+            </button>
+          </nav>
+
+          <div class="sidebar-spacer"></div>
+          <div class="pane-hairline"></div>
+
+          <div class="profile-row-wrap">
+            <button class="nav-row" data-nav="profile" type="button">
+              <span class="nav-row-bg"></span>
+              <span class="edge-emitter"></span>
+              <span class="avatar" aria-hidden="true">
+                <svg viewBox="0 0 16 16"><circle cx="8" cy="5.6" r="2.7" /><path d="M2.8 13.4c.5-2.6 2.6-4.1 5.2-4.1s4.7 1.5 5.2 4.1" /></svg>
+              </span>
+              <span class="profile-text">
+                <span class="profile-name">Profile</span>
+                <span class="profile-sub">Eso</span>
+              </span>
+              ${CHEVRON_SVG}
+            </button>
+          </div>
+        </aside>
+
+        <!-- Precision Laser Alignment Ruler Overlay -->
+        <div class="laser-overlay" data-part="laser-overlay" aria-hidden="true">
+          <div class="laser-vline" data-part="tl-vline"></div>
+          <div class="laser-line midline-ref" data-part="laser-midline"></div>
+          <div class="laser-line midline-brand" data-part="laser-brand-midline"></div>
+          <div class="laser-line hairline-left" data-part="laser-hairline"></div>
+          <div class="laser-line hairline-right" data-part="laser-hairline-right"></div>
+          <div class="delta-bracket" data-part="delta-bracket"></div>
+          <span class="laser-tag hairline" data-part="tag-hairline"></span>
+          <span class="laser-tag midline" data-part="tag-midline"></span>
+          <span class="laser-tag error" data-part="tag-delta" style="display:none;"></span>
+        </div>
+      `;
+    }
+
+    /* ============================================================
+       Perimeter Day-Progress Ring SVG (Top-Center Start, Outward Glow)
+       ============================================================ */
+    function renderPerimeterRing(winEl) {
+      const card = winEl.querySelector('[data-part="ring-card"]');
+      const svg = winEl.querySelector('[data-part="ring-svg"]');
+      if (!card || !svg) return;
+
+      const w = card.offsetWidth;
+      const h = card.offsetHeight;
+      if (w < 40 || h < 40) return;
+
+      const inset = 1.5;
+      const rx = 15;
+      const rw = w - inset * 2;
+      const rh = h - inset * 2;
+      const cx = w / 2;
+      const cyTop = inset;
+      const cyBot = h - inset;
+      const xL = inset;
+      const xR = w - inset;
+
+      // Clockwise path starting at top-center
+      const d = [
+        `M ${cx} ${cyTop}`,
+        `H ${xR - rx}`,
+        `A ${rx} ${rx} 0 0 1 ${xR} ${cyTop + rx}`,
+        `V ${cyBot - rx}`,
+        `A ${rx} ${rx} 0 0 1 ${xR - rx} ${cyBot}`,
+        `H ${xL + rx}`,
+        `A ${rx} ${rx} 0 0 1 ${xL} ${cyBot - rx}`,
+        `V ${cyTop + rx}`,
+        `A ${rx} ${rx} 0 0 1 ${xL + rx} ${cyTop}`,
+        `Z`
+      ].join(" ");
+
+      const progress = 0.56;
+      const straightH = rw - 2 * rx;
+      const straightV = rh - 2 * rx;
+      const arcLen = 0.5 * Math.PI * rx;
+      const totalLen = 2 * straightH + 2 * straightV + 4 * arcLen;
+      const activeLen = totalLen * progress;
+
+      const uid = winEl.id + "-ring";
+      // Approximate leading tip on bottom edge for 56%
+      const tipDistAfterBottomRight = activeLen - (straightH / 2 + arcLen + straightV + arcLen);
+      const tipX = Math.max(xL + rx, Math.min(xR - rx, xR - rx - tipDistAfterBottomRight));
+      const tipY = cyBot;
+
+      svg.setAttribute("viewBox", `0 0 ${w} ${h}`);
+      svg.innerHTML = `
+        <defs>
+          <filter id="${uid}-glow" x="-12%" y="-12%" width="124%" height="124%">
+            <feGaussianBlur stdDeviation="3.4" result="blur" />
+          </filter>
+          <mask id="${uid}-exterior" maskUnits="userSpaceOnUse" x="-24" y="-24" width="${w + 48}" height="${h + 48}">
+            <rect x="-24" y="-24" width="${w + 48}" height="${h + 48}" fill="white" />
+            <rect x="${inset + 1}" y="${inset + 1}" width="${rw - 2}" height="${rh - 2}" rx="${rx - 1}" fill="black" />
+          </mask>
+        </defs>
+        <path d="${d}" fill="none" stroke="var(--ring-track)" stroke-width="1.5" />
+        <g mask="url(#${uid}-exterior)">
+          <path d="${d}" fill="none" stroke="var(--ring-glow)" stroke-width="4.2"
+            stroke-linecap="round"
+            stroke-dasharray="${Math.max(0, activeLen - 6)} ${totalLen}"
+            filter="url(#${uid}-glow)" />
+        </g>
+        <path d="${d}" fill="none" stroke="var(--ring-active)" stroke-width="2.1"
+          stroke-linecap="round"
+          stroke-dasharray="${activeLen} ${totalLen}" />
+        <circle cx="${tipX.toFixed(1)}" cy="${tipY.toFixed(1)}" r="3.4" fill="var(--ring-tip)" />
+      `;
+    }
+
+    /* ============================================================
+       State & Preset Definitions
+       ============================================================ */
+    const PRESETS = {
+      flush52: {
+        barHeight: 52,
+        raise: -2,
+        compare: false,
+        summary: `<strong>Flush 52px (Raised Compact):</strong> Unifies both headers into a tight <code>52px</code> band with a <code>-2px</code> upward brand nudge — exact center symmetry with the macOS traffic lights (<code>y = 26px</code>) and one unbroken collinear hairline.`
+      },
+      balanced56: {
+        barHeight: 56,
+        raise: -3,
+        compare: false,
+        summary: `<strong>Balanced 56px (Optical Midline):</strong> Keeps generous macOS breathing room inside a shared <code>56px</code> bar while raising <strong>“Taskaty”</strong> by <code>-3px</code> so its optical weight locks cleanly beside <em>Tasks for Today</em> and the traffic lights.`
+      },
+      compare: {
+        barHeight: 52,
+        raise: -2,
+        compare: true,
+        summary: `<strong>Split-Step Compare (Before vs. After):</strong> Left shows the misaligned offset (<code>60px</code> main bar vs. <code>74px</code> dropped sidebar band = <strong>14px step</strong>). Right applies your live sliders so you can inspect the razor-straight collinear result.`
+      }
+    };
+
+    const state = {
+      preset: "flush52",
+      barHeight: 52,
+      raise: -2,
+      showGuides: true,
+      dock: "right",
+      theme: "dark",
+      accent: "white",
+      activeNav: "new-task"
+    };
+
+    const winBefore = document.getElementById("win-before");
+    const winAfter = document.getElementById("win-after");
+    const slotBefore = document.getElementById("slot-before");
+    const stage = document.getElementById("stage");
+    const sliderHeight = document.getElementById("slider-height");
+    const sliderRaise = document.getElementById("slider-raise");
+    const valHeight = document.getElementById("val-height");
+    const valRaise = document.getElementById("val-raise");
+    const toggleGuidesBtn = document.getElementById("toggle-guides");
+    const presetSummary = document.getElementById("preset-summary");
+    const collinearChip = document.getElementById("collinear-chip");
+    const afterMeta = document.getElementById("after-meta");
+    const beforeMeta = document.getElementById("before-meta");
+    const swiftSpec = document.getElementById("swift-spec");
+
+    winBefore.innerHTML = buildWindowMarkup("before");
+    winAfter.innerHTML = buildWindowMarkup("after");
+
+    function bindWindowInteractions(winEl) {
+      winEl.querySelectorAll(".nav-row").forEach(btn => {
+        btn.addEventListener("click", () => {
+          const target = btn.getAttribute("data-nav");
+          state.activeNav = target;
+          document.querySelectorAll(".nav-row").forEach(other => {
+            other.classList.toggle("active", other.getAttribute("data-nav") === target);
+          });
+        });
+      });
+
+      winEl.querySelectorAll(".task-row").forEach(row => {
+        row.addEventListener("click", () => {
+          const done = !row.classList.contains("done");
+          const taskId = row.getAttribute("data-task-id");
+          document.querySelectorAll(`.task-row[data-task-id="${taskId}"]`).forEach(mirror => {
+            mirror.classList.toggle("done", done);
+            mirror.setAttribute("aria-checked", String(done));
+          });
+          const doneCount = winAfter.querySelectorAll(".task-row.done").length;
+          document.querySelectorAll('[data-part="count-pill"]').forEach(pill => {
+            pill.textContent = `${doneCount} / ${SAMPLE_TASKS.length}`;
+          });
+        });
+      });
+    }
+
+    bindWindowInteractions(winBefore);
+    bindWindowInteractions(winAfter);
+
+    /* ============================================================
+       Laser Guide & Telemetry Measurement Engine
+       ============================================================ */
+    function updateLaserOverlay(winEl, isBeforePane) {
+      const winRect = winEl.getBoundingClientRect();
+      if (winRect.width < 10) return null;
+
+      // Subtract the 1px window border so coordinates are true interior macOS content coordinates
+      const borderTop = winEl.clientTop || 0;
+      const borderLeft = winEl.clientLeft || 0;
+      const leftHair = winEl.querySelector('[data-part="left-hairline"]').getBoundingClientRect();
+      const rightHair = winEl.querySelector('[data-part="right-hairline"]').getBoundingClientRect();
+      const mainTitle = winEl.querySelector('[data-part="main-title"]').getBoundingClientRect();
+      const brandLockup = winEl.querySelector('[data-part="brand-lockup"]').getBoundingClientRect();
+      const tl = winEl.querySelector(".traffic-lights").getBoundingClientRect();
+      const vDiv = winEl.querySelector('[data-part="v-divider"]').getBoundingClientRect();
+      const countPill = winEl.querySelector('[data-part="count-pill"]').getBoundingClientRect();
+
+      const leftY = leftHair.top - winRect.top - borderTop;
+      const rightY = rightHair.top - winRect.top - borderTop;
+      const mainMidY = (mainTitle.top + mainTitle.bottom) / 2 - winRect.top - borderTop;
+      const brandMidY = (brandLockup.top + brandLockup.bottom) / 2 - winRect.top - borderTop;
+      const tlMidY = (tl.top + tl.bottom) / 2 - winRect.top - borderTop;
+      const divX = vDiv.left - winRect.left - borderLeft;
+      const countLeftX = countPill.left - winRect.left - borderLeft;
+
+      const divDelta = rightY - leftY;
+      const titleDelta = brandMidY - mainMidY;
+
+      const lHair = winEl.querySelector('[data-part="laser-hairline"]');
+      const lHairR = winEl.querySelector('[data-part="laser-hairline-right"]');
+      const lMid = winEl.querySelector('[data-part="laser-midline"]');
+      const lBrandMid = winEl.querySelector('[data-part="laser-brand-midline"]');
+      const bracket = winEl.querySelector('[data-part="delta-bracket"]');
+      const tagHair = winEl.querySelector('[data-part="tag-hairline"]');
+      const tagMid = winEl.querySelector('[data-part="tag-midline"]');
+      const tagDelta = winEl.querySelector('[data-part="tag-delta"]');
+      const vline = winEl.querySelector('[data-part="tl-vline"]');
+
+      lHair.style.top = `${leftY}px`;
+      lMid.style.top = `${mainMidY}px`;
+      vline.style.left = `${(tl.left - winRect.left - borderLeft) + tl.width / 2}px`;
+
+      const dockLeft = state.dock === "left";
+      const isCompactPane = winRect.width < 680;
+
+      // Keep hairline readout neatly in open canvas gap below divider
+      tagHair.style.top = `${leftY + 6}px`;
+      if (dockLeft) {
+        tagHair.style.left = `${divX + 16}px`;
+      } else {
+        tagHair.style.left = `${Math.max(18, divX - (isCompactPane ? 80 : 146))}px`;
+      }
+      tagHair.textContent = isBeforePane
+        ? `L: ${leftY.toFixed(0)}px`
+        : `y = ${leftY.toFixed(0)}px · Collinear`;
+
+      // Place optical center badge cleanly to the LEFT of the count pill (hide text badge in narrow compare panes so date stays legible)
+      if (isCompactPane) {
+        tagMid.style.display = "none";
+      } else {
+        tagMid.style.display = "inline-block";
+        tagMid.style.top = `${Math.max(6, mainMidY - 9)}px`;
+        tagMid.style.left = `${Math.max(280, countLeftX - 134)}px`;
+        tagMid.textContent = `Optical center ${mainMidY.toFixed(0)}px`;
+      }
+
+      if (Math.abs(divDelta) > 0.6) {
+        lHairR.classList.add("visible");
+        lHairR.style.top = `${rightY}px`;
+        lBrandMid.classList.add("visible");
+        lBrandMid.style.top = `${brandMidY}px`;
+
+        bracket.classList.add("visible");
+        const topB = Math.min(leftY, rightY);
+        bracket.style.top = `${topB}px`;
+        bracket.style.height = `${Math.abs(divDelta)}px`;
+        bracket.style.left = dockLeft ? `${divX + 6}px` : `${divX - 15}px`;
+
+        tagDelta.style.display = "inline-block";
+        tagDelta.style.top = `${rightY + 6}px`;
+        tagDelta.style.left = dockLeft ? `16px` : `${divX + 14}px`;
+        tagDelta.textContent = `R: ${rightY.toFixed(0)}px (Δ +${divDelta.toFixed(0)}px)`;
+      } else {
+        lHairR.classList.remove("visible");
+        lBrandMid.classList.remove("visible");
+        bracket.classList.remove("visible");
+        tagDelta.style.display = "none";
+      }
+
+      return { leftY, rightY, divDelta, tlMidY, mainMidY, brandMidY, titleDelta };
+    }
+
+    function applyState() {
+      const html = document.documentElement;
+      html.setAttribute("data-theme", state.theme);
+      html.setAttribute("data-accent", state.accent);
+      document.body.classList.toggle("show-guides", state.showGuides);
+
+      const isCompare = state.preset === "compare";
+      stage.classList.toggle("compare-mode", isCompare);
+      slotBefore.style.display = isCompare ? "flex" : "none";
+
+      // Configure "Before" window (shows actual misaligned header offset)
+      const beforeLeftH = 60;
+      const beforeRightH = state.dock === "left" ? 82 : 74;
+      winBefore.classList.toggle("dock-left", state.dock === "left");
+      winBefore.style.setProperty("--bar-h", `${beforeLeftH}px`);
+      winBefore.style.setProperty("--sidebar-bar-h", `${beforeRightH}px`);
+      winBefore.style.setProperty("--title-raise", "4px");
+      winBefore.style.setProperty("--traffic-top", "20px");
+      beforeMeta.textContent = `Left ${beforeLeftH}px · Sidebar ${beforeRightH}px (+${beforeRightH - beforeLeftH}px step)`;
+
+      // Configure "After" / Single Interactive window
+      // Authentic macOS fullSizeContentView traffic light positioning stays steady at y=20..32 (center 26px)
+      // except clamps gently if the user drags top bar height below 48px
+      const trafficTop = state.barHeight < 48 ? Math.round((state.barHeight - 12) / 2) : 20;
+      winAfter.classList.toggle("dock-left", state.dock === "left");
+      winAfter.style.setProperty("--bar-h", `${state.barHeight}px`);
+      winAfter.style.setProperty("--sidebar-bar-h", `${state.barHeight}px`);
+      winAfter.style.setProperty("--title-raise", `${state.raise}px`);
+      winAfter.style.setProperty("--traffic-top", `${trafficTop}px`);
+
+      // Sync UI controls
+      sliderHeight.value = String(state.barHeight);
+      sliderRaise.value = String(state.raise);
+      valHeight.textContent = `${state.barHeight}px`;
+      valRaise.textContent = `${state.raise > 0 ? "+" : ""}${state.raise}px`;
+      toggleGuidesBtn.classList.toggle("active", state.showGuides);
+      toggleGuidesBtn.setAttribute("aria-pressed", String(state.showGuides));
+
+      document.querySelectorAll("[data-preset]").forEach(b => {
+        b.classList.toggle("active", b.getAttribute("data-preset") === state.preset);
+      });
+      document.querySelectorAll("[data-dock]").forEach(b => {
+        b.classList.toggle("active", b.getAttribute("data-dock") === state.dock);
+      });
+
+      const activeThemeKey = state.theme === "light" ? "light-ivory" : (state.accent === "iceBlue" ? "dark-ice" : "dark-white");
+      document.querySelectorAll("[data-theme-choice]").forEach(b => {
+        b.classList.toggle("active", b.getAttribute("data-theme-choice") === activeThemeKey);
+      });
+
+      afterMeta.textContent = `Shared ${state.barHeight}px · Raise ${state.raise > 0 ? "+" : ""}${state.raise}px (Δ 0px)`;
+      swiftSpec.innerHTML = `SwiftUI Spec: <strong>headerHeight: ${state.barHeight}</strong> · <strong>brandOffsetY: ${state.raise}</strong>`;
+
+      if (PRESETS[state.preset]) {
+        presetSummary.innerHTML = PRESETS[state.preset].summary;
+      } else {
+        presetSummary.innerHTML = `<strong>Custom Fine-Tune:</strong> Shared <code>${state.barHeight}px</code> header bar with <code>${state.raise > 0 ? "+" : ""}${state.raise}px</code> vertical nudge on <strong>“Taskaty”</strong> — hairline remains unbroken and strictly collinear across both panes.`;
+      }
+
+      // Measure & draw overlays on next animation frame after CSS transitions settle
+      requestAnimationFrame(() => {
+        if (isCompare) renderPerimeterRing(winBefore);
+        renderPerimeterRing(winAfter);
+        refreshGuidesAndTelemetry();
+      });
+    }
+
+    function refreshGuidesAndTelemetry() {
+      const isCompare = state.preset === "compare";
+      if (isCompare) updateLaserOverlay(winBefore, true);
+      const metrics = updateLaserOverlay(winAfter, false);
+      if (!metrics) return;
+
+      document.getElementById("tel-left-y").textContent = `${metrics.leftY.toFixed(1)}px`;
+      document.getElementById("tel-right-y").textContent = `${metrics.rightY.toFixed(1)}px`;
+      document.getElementById("tel-tl-y").textContent = `${metrics.tlMidY.toFixed(1)}px`;
+
+      const divDeltaEl = document.getElementById("tel-div-delta");
+      const titleDeltaEl = document.getElementById("tel-title-delta");
+      divDeltaEl.textContent = `${Math.abs(metrics.divDelta).toFixed(1)}px`;
+      divDeltaEl.className = Math.abs(metrics.divDelta) < 0.6 ? "t-val ok" : "t-val err";
+
+      const tSign = metrics.titleDelta > 0.05 ? "+" : "";
+      titleDeltaEl.textContent = `${tSign}${metrics.titleDelta.toFixed(1)}px`;
+      titleDeltaEl.className = Math.abs(metrics.titleDelta) <= 2.0 ? "t-val ok" : "t-val";
+
+      if (isCompare) {
+        const bStep = state.dock === "left" ? 22 : 14;
+        collinearChip.textContent = `Before Δ ${bStep}px → After Δ 0.0px`;
+        collinearChip.className = "status-chip";
+      } else {
+        collinearChip.textContent = `Δ ${Math.abs(metrics.divDelta).toFixed(1)}px · Collinear`;
+        collinearChip.className = Math.abs(metrics.divDelta) < 0.6 ? "status-chip" : "status-chip warn";
+      }
+    }
+
+    /* ============================================================
+       Control Event Wiring
+       ============================================================ */
+    document.querySelectorAll("[data-preset]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        const key = btn.getAttribute("data-preset");
+        state.preset = key;
+        if (key !== "compare") {
+          state.barHeight = PRESETS[key].barHeight;
+          state.raise = PRESETS[key].raise;
+        }
+        applyState();
+      });
+    });
+
+    document.querySelectorAll("[data-dock]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        state.dock = btn.getAttribute("data-dock");
+        applyState();
+      });
+    });
+
+    document.querySelectorAll("[data-theme-choice]").forEach(btn => {
+      btn.addEventListener("click", () => {
+        const choice = btn.getAttribute("data-theme-choice");
+        if (choice === "dark-white") {
+          state.theme = "dark";
+          state.accent = "white";
+        } else if (choice === "dark-ice") {
+          state.theme = "dark";
+          state.accent = "iceBlue";
+        } else {
+          state.theme = "light";
+          state.accent = "white";
+        }
+        applyState();
+      });
+    });
+
+    sliderHeight.addEventListener("input", () => {
+      state.barHeight = Number(sliderHeight.value);
+      if (state.preset !== "compare") state.preset = "custom";
+      applyState();
+      setTimeout(refreshGuidesAndTelemetry, 190);
+    });
+
+    sliderRaise.addEventListener("input", () => {
+      state.raise = Number(sliderRaise.value);
+      if (state.preset !== "compare") state.preset = "custom";
+      applyState();
+      setTimeout(refreshGuidesAndTelemetry, 170);
+    });
+
+    toggleGuidesBtn.addEventListener("click", () => {
+      state.showGuides = !state.showGuides;
+      applyState();
+    });
+
+    let resizeTimer;
+    window.addEventListener("resize", () => {
+      clearTimeout(resizeTimer);
+      resizeTimer = setTimeout(() => {
+        if (state.preset === "compare") renderPerimeterRing(winBefore);
+        renderPerimeterRing(winAfter);
+        refreshGuidesAndTelemetry();
+      }, 60);
+    });
+
+    // Initial render + post-transition measurement lock
+    applyState();
+    setTimeout(refreshGuidesAndTelemetry, 220);
+
+    // Expose tiny test hook for automated WKWebView verification
+    window.__headerStudio = {
+      setState(patch) {
+        Object.assign(state, patch);
+        applyState();
+        setTimeout(() => {
+          if (state.preset === "compare") renderPerimeterRing(winBefore);
+          renderPerimeterRing(winAfter);
+          refreshGuidesAndTelemetry();
+        }, 260);
+      },
+      getMetrics() {
+        const left = winAfter.querySelector('[data-part="left-hairline"]').getBoundingClientRect();
+        const right = winAfter.querySelector('[data-part="right-hairline"]').getBoundingClientRect();
+        const mt = winAfter.querySelector('[data-part="main-title"]').getBoundingClientRect();
+        const bt = winAfter.querySelector('[data-part="brand-lockup"]').getBoundingClientRect();
+        return {
+          preset: state.preset,
+          barHeight: state.barHeight,
+          raise: state.raise,
+          leftHairlineY: left.top,
+          rightHairlineY: right.top,
+          hairlineDelta: right.top - left.top,
+          titleMidDelta: ((bt.top + bt.bottom) / 2) - ((mt.top + mt.bottom) / 2),
+          scrollWidth: document.documentElement.scrollWidth,
+          innerWidth: window.innerWidth
+        };
+      }
+    };
+  </script>
+</body>
+</html>

@@ -10,6 +10,18 @@ private struct DynamicIslandCardHeightKey: PreferenceKey {
     }
 }
 
+/// Reports the exact `PerimeterProgressRing` frame inside the panel's top-left-origin coordinate
+/// space so AppKit `.activeAlways` tracking can hit-test the ring border with pixel precision.
+private struct DynamicIslandRingFrameKey: PreferenceKey {
+    static let defaultValue: CGRect = .zero
+    static func reduce(value: inout CGRect, nextValue: () -> CGRect) {
+        let candidate = nextValue()
+        if candidate.width > 1 && candidate.height > 1 {
+            value = candidate
+        }
+    }
+}
+
 /// Collapsed & expanded SwiftUI surface rendered inside the transparent floating `DynamicIslandPanel`.
 ///
 /// Design rules:
@@ -27,21 +39,22 @@ public struct DynamicIslandCardView: View {
     public let isExpanded: Bool
     public let isHoveringCollapsed: Bool
     public let showsQuickAdd: Bool
+    public let isRingHovered: Bool
+    public let showsTimerLens: Bool
     public let onToggleExpand: () -> Void
     public let onOpenMainWindow: () -> Void
     public let onSetQuickAddVisible: (Bool) -> Void
     public let onSubmitQuickAdd: (String) -> Void
     public let onTaskInteraction: () -> Void
     public let onMeasuredHeightChange: (CGFloat) -> Void
-    public let onTimerLensChanged: (Bool) -> Void
+    public let onRingFrameChange: (CGRect) -> Void
+    public let onSetTimerLensVisible: (Bool) -> Void
     public let forceExpandForSnapshot: Bool
     public let forceRingHoverForSnapshot: Bool
 
     @ViewState private var quickAddText: String
     @ViewState private var isQuickAddFocused: Bool = false
     @ViewState private var dismissedPredictionDraft: String?
-    @ViewState private var isRingHovered: Bool = false
-    @ViewState private var showsTimerLens: Bool
     @ViewState private var selectedTimerSlotIndex: Int = 0
 
     public init(
@@ -50,6 +63,8 @@ public struct DynamicIslandCardView: View {
         isExpanded: Bool,
         isHoveringCollapsed: Bool = false,
         showsQuickAdd: Bool,
+        isRingHovered: Bool = false,
+        showsTimerLens: Bool = false,
         initialQuickAddText: String = "",
         initialShowsTimerLens: Bool = false,
         onToggleExpand: @escaping () -> Void = {},
@@ -58,7 +73,8 @@ public struct DynamicIslandCardView: View {
         onSubmitQuickAdd: @escaping (String) -> Void = { _ in },
         onTaskInteraction: @escaping () -> Void = {},
         onMeasuredHeightChange: @escaping (CGFloat) -> Void = { _ in },
-        onTimerLensChanged: @escaping (Bool) -> Void = { _ in },
+        onRingFrameChange: @escaping (CGRect) -> Void = { _ in },
+        onSetTimerLensVisible: @escaping (Bool) -> Void = { _ in },
         forceExpandForSnapshot: Bool = false,
         forceRingHoverForSnapshot: Bool = false
     ) {
@@ -67,17 +83,19 @@ public struct DynamicIslandCardView: View {
         self.isExpanded = isExpanded
         self.isHoveringCollapsed = isHoveringCollapsed
         self.showsQuickAdd = showsQuickAdd
+        self.isRingHovered = isRingHovered
+        self.showsTimerLens = forceExpandForSnapshot ? (initialShowsTimerLens || showsTimerLens) : showsTimerLens
         self.onToggleExpand = onToggleExpand
         self.onOpenMainWindow = onOpenMainWindow
         self.onSetQuickAddVisible = onSetQuickAddVisible
         self.onSubmitQuickAdd = onSubmitQuickAdd
         self.onTaskInteraction = onTaskInteraction
         self.onMeasuredHeightChange = onMeasuredHeightChange
-        self.onTimerLensChanged = onTimerLensChanged
+        self.onRingFrameChange = onRingFrameChange
+        self.onSetTimerLensVisible = onSetTimerLensVisible
         self.forceExpandForSnapshot = forceExpandForSnapshot
         self.forceRingHoverForSnapshot = forceRingHoverForSnapshot
         self._quickAddText = State(initialValue: initialQuickAddText)
-        self._showsTimerLens = State(initialValue: initialShowsTimerLens)
     }
 
     private var palette: TaskatyPalette {
@@ -138,10 +156,15 @@ public struct DynamicIslandCardView: View {
                         .frame(width: geometry.expandedCardWidth)
                         .background {
                             GeometryReader { proxy in
-                                Color.clear.preference(
-                                    key: DynamicIslandCardHeightKey.self,
-                                    value: proxy.size.height
-                                )
+                                Color.clear
+                                    .preference(
+                                        key: DynamicIslandCardHeightKey.self,
+                                        value: proxy.size.height
+                                    )
+                                    .preference(
+                                        key: DynamicIslandRingFrameKey.self,
+                                        value: proxy.frame(in: .named("DynamicIslandPanelSpace"))
+                                    )
                             }
                         }
 
@@ -159,9 +182,15 @@ public struct DynamicIslandCardView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .coordinateSpace(name: "DynamicIslandPanelSpace")
         .onPreferenceChange(DynamicIslandCardHeightKey.self) { height in
             if height > 20 {
                 onMeasuredHeightChange(height)
+            }
+        }
+        .onPreferenceChange(DynamicIslandRingFrameKey.self) { frame in
+            if frame.width > 20 && frame.height > 20 {
+                onRingFrameChange(frame)
             }
         }
         .taskatyPalette(palette)
@@ -187,18 +216,12 @@ public struct DynamicIslandCardView: View {
         }
         .onChange(of: isExpanded) { _, expanded in
             if !expanded && !forceExpandForSnapshot {
-                isRingHovered = false
-                if showsTimerLens {
-                    showsTimerLens = false
-                    selectedTimerSlotIndex = 0
-                    onTimerLensChanged(false)
-                }
+                selectedTimerSlotIndex = 0
             }
         }
-        .onChange(of: showsQuickAdd) { _, quickAddOpen in
-            if quickAddOpen && showsTimerLens {
-                showsTimerLens = false
-                onTimerLensChanged(false)
+        .onChange(of: showsTimerLens) { _, visible in
+            if !visible {
+                selectedTimerSlotIndex = 0
             }
         }
     }
@@ -345,13 +368,10 @@ public struct DynamicIslandCardView: View {
         if visible && showsQuickAdd {
             onSetQuickAddVisible(false)
         }
-        withAnimation(TaskatyMetrics.springSnappy) {
-            showsTimerLens = visible
-            if !visible {
-                selectedTimerSlotIndex = 0
-            }
+        if !visible {
+            selectedTimerSlotIndex = 0
         }
-        onTimerLensChanged(visible)
+        onSetTimerLensVisible(visible)
     }
 
     private var floatingExpandedCard: some View {
@@ -369,13 +389,6 @@ public struct DynamicIslandCardView: View {
             showsGlow: palette.isDark || effectiveRingHover,
             forceDarkRing: false,
             isHoverHighlighted: effectiveRingHover,
-            onRingHover: { hovering in
-                isRingHovered = hovering
-            },
-            onRingTap: {
-                onTaskInteraction()
-                setTimerLensVisible(!showsTimerLens)
-            },
             palette: palette
         ) {
             ZStack {
@@ -1005,8 +1018,7 @@ public struct DynamicIslandCardView: View {
             Button {
                 onTaskInteraction()
                 if !showsQuickAdd && showsTimerLens {
-                    showsTimerLens = false
-                    onTimerLensChanged(false)
+                    onSetTimerLensVisible(false)
                 }
                 onSetQuickAddVisible(!showsQuickAdd)
             } label: {

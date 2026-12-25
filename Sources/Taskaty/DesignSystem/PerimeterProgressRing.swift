@@ -1,4 +1,3 @@
-import AppKit
 import SwiftUI
 import TaskatyCore
 
@@ -166,27 +165,48 @@ public struct TopCenterRoundedRectPath: Shape {
         return CGPoint(x: rect.minX + r + min(dist, halfTop), y: rect.minY)
     }
 
+    /// Exact signed distance from `point` to a rounded-rectangle centerline (`rect`, `cornerRadius`).
+    /// Returns `0` directly on the stroke centerline, negative inside, positive outside.
+    public static func signedDistance(from point: CGPoint, to rect: CGRect, cornerRadius: CGFloat) -> CGFloat {
+        guard rect.width > 0, rect.height > 0 else { return .greatestFiniteMagnitude }
+        let r = clampedRadius(cornerRadius, in: rect)
+        let halfW = rect.width * 0.5
+        let halfH = rect.height * 0.5
+        let centerX = rect.midX
+        let centerY = rect.midY
+        let qx = abs(point.x - centerX) - (halfW - r)
+        let qy = abs(point.y - centerY) - (halfH - r)
+        let outsideX = max(qx, 0)
+        let outsideY = max(qy, 0)
+        let outsideLen = hypot(outsideX, outsideY)
+        let insideDist = min(max(qx, qy), 0)
+        return outsideLen + insideDist - r
+    }
+
+    /// Returns `true` strictly when `point` lies within `bandHalfWidth` points of the
+    /// perimeter ring stroke centerline (never inside the card body and never outside the halo).
+    public static func isPointOnPerimeterRing(
+        _ point: CGPoint,
+        in rect: CGRect,
+        cornerRadius: CGFloat,
+        inset: CGFloat = 0,
+        lineWidth: CGFloat = 2.75,
+        bandHalfWidth: CGFloat = 11.0
+    ) -> Bool {
+        let effectiveInset = inset + lineWidth * 0.5
+        let effectiveRadius = max(2, cornerRadius - effectiveInset)
+        let ringRect = rect.insetBy(dx: effectiveInset, dy: effectiveInset)
+        guard ringRect.width > 0, ringRect.height > 0 else { return false }
+        let sd = signedDistance(from: point, to: ringRect, cornerRadius: effectiveRadius)
+        return abs(sd) <= bandHalfWidth
+    }
+
     private static func clampedRadius(_ radius: CGFloat, in rect: CGRect) -> CGFloat {
         max(0, min(radius, min(rect.width, rect.height) * 0.5))
     }
 }
 
-// MARK: - Hollow Perimeter Hit-Band & Exterior Mask Shapes
-
-/// Hollow stroked band matching the perimeter border ONLY so interactive hover/tap never blocks
-/// controls inside the card.
-private struct PerimeterHitBandShape: Shape {
-    let cornerRadius: CGFloat
-    let inset: CGFloat
-    let bandWidth: CGFloat
-
-    func path(in rect: CGRect) -> Path {
-        let ringRect = rect.insetBy(dx: inset, dy: inset)
-        guard ringRect.width > 0, ringRect.height > 0 else { return Path() }
-        let base = TopCenterRoundedRectPath(cornerRadius: cornerRadius).path(in: ringRect)
-        return base.strokedPath(StrokeStyle(lineWidth: bandWidth, lineCap: .round, lineJoin: .round))
-    }
-}
+// MARK: - Exterior-Only Glow Mask Shape
 
 /// Even-odd exterior cutout shape: fills the entire expanded glow canvas EXCEPT the interior
 /// of the rounded-rectangle card, enforcing 100% strictly outward-only glow with zero inward bleed.
@@ -216,8 +236,9 @@ private struct ExteriorOnlyRingMaskShape: Shape {
 ///   arc (zero inward bleed, zero glow on the unlit remaining-time track).
 /// - Leading head circle is strictly excluded from all glow layers and renders cleanly on its own
 ///   unfiltered top layer with zero halo or shadow.
-/// - Optional hollow perimeter hit-band supports hover highlight + click trigger without blocking
-///   interior task checkboxes or inputs.
+/// - Always 100% non-hit-testing (`.allowsHitTesting(false)`). Interactive hover & click belong
+///   to AppKit's `.activeAlways` tracking layer via `TopCenterRoundedRectPath.isPointOnPerimeterRing`
+///   so `.nonactivatingPanel` windows receive accurate hover and never steal interior card clicks.
 public struct PerimeterProgressRingOverlay: View {
     @Environment(\.taskatyPalette) private var envPalette
 
@@ -232,8 +253,6 @@ public struct PerimeterProgressRingOverlay: View {
     public let onRingHover: ((Bool) -> Void)?
     public let onRingTap: (() -> Void)?
     private let overridePalette: TaskatyPalette?
-
-    @ViewState private var hasPushedCursor = false
 
     private static let glowBleed: CGFloat = 32
 
@@ -271,10 +290,6 @@ public struct PerimeterProgressRingOverlay: View {
         return base
     }
 
-    private var isInteractive: Bool {
-        onRingHover != nil || onRingTap != nil
-    }
-
     public var body: some View {
         let palette = activePalette
         let clamped = min(max(progress, 0.0), 1.0)
@@ -297,17 +312,17 @@ public struct PerimeterProgressRingOverlay: View {
 
             let outerOpacity: Double = {
                 if palette.isDark {
-                    return isHoverHighlighted ? 0.38 : 0.13
+                    return isHoverHighlighted ? 0.46 : 0.08
                 } else {
-                    return isHoverHighlighted ? 0.16 : 0.0
+                    return isHoverHighlighted ? 0.24 : 0.0
                 }
             }()
 
             let rimOpacity: Double = {
                 if palette.isDark {
-                    return isHoverHighlighted ? 0.48 : 0.18
+                    return isHoverHighlighted ? 0.62 : 0.12
                 } else {
-                    return isHoverHighlighted ? 0.22 : 0.0
+                    return isHoverHighlighted ? 0.34 : 0.0
                 }
             }()
 
@@ -321,13 +336,13 @@ public struct PerimeterProgressRingOverlay: View {
                             .stroke(
                                 palette.ringBloom.opacity(outerOpacity),
                                 style: StrokeStyle(
-                                    lineWidth: lineWidth + (isHoverHighlighted ? 5.0 : 3.2),
+                                    lineWidth: lineWidth + (isHoverHighlighted ? 5.6 : 3.0),
                                     lineCap: .butt,
                                     lineJoin: .round
                                 )
                             )
                             .padding(bleed + effectiveInset)
-                            .blur(radius: isHoverHighlighted ? 6.5 : 4.8)
+                            .blur(radius: isHoverHighlighted ? 7.0 : 4.5)
 
                         // Tight crisp outer rim sheen
                         ringShape
@@ -335,13 +350,13 @@ public struct PerimeterProgressRingOverlay: View {
                             .stroke(
                                 palette.ringBloom.opacity(rimOpacity),
                                 style: StrokeStyle(
-                                    lineWidth: lineWidth + (isHoverHighlighted ? 2.2 : 1.4),
+                                    lineWidth: lineWidth + (isHoverHighlighted ? 2.4 : 1.2),
                                     lineCap: .butt,
                                     lineJoin: .round
                                 )
                             )
                             .padding(bleed + effectiveInset)
-                            .blur(radius: isHoverHighlighted ? 2.4 : 1.8)
+                            .blur(radius: isHoverHighlighted ? 2.6 : 1.6)
                     }
                     .frame(
                         width: proxy.size.width + bleed * 2,
@@ -410,45 +425,9 @@ public struct PerimeterProgressRingOverlay: View {
                         .position(tipPoint)
                         .allowsHitTesting(false)
                 }
-
-                // 5. Optional hollow perimeter hit-band (never blocks interior checkboxes/inputs)
-                if isInteractive {
-                    let hitBand = PerimeterHitBandShape(
-                        cornerRadius: effectiveRadius,
-                        inset: effectiveInset,
-                        bandWidth: 20
-                    )
-                    Color.clear
-                        .contentShape(hitBand)
-                        .onHover { hovering in
-                            if hovering {
-                                if !hasPushedCursor {
-                                    NSCursor.pointingHand.push()
-                                    hasPushedCursor = true
-                                }
-                                onRingHover?(true)
-                            } else {
-                                if hasPushedCursor {
-                                    NSCursor.pop()
-                                    hasPushedCursor = false
-                                }
-                                onRingHover?(false)
-                            }
-                        }
-                        .onTapGesture {
-                            onRingTap?()
-                        }
-                        .onDisappear {
-                            if hasPushedCursor {
-                                NSCursor.pop()
-                                hasPushedCursor = false
-                            }
-                            onRingHover?(false)
-                        }
-                }
             }
         }
-        .allowsHitTesting(isInteractive)
+        .allowsHitTesting(false)
         .animation(.easeInOut(duration: 0.45), value: clamped)
         .animation(.easeOut(duration: 0.22), value: isHoverHighlighted)
     }
