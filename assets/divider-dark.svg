@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 28" width="1200" height="28" fill="none" aria-hidden="true">
+  <defs>
+    <linearGradient id="div-line-dark" x1="20" y1="14" x2="1180" y2="14" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0"/>
+      <stop offset="16%" stop-color="#FFFFFF" stop-opacity="0.09"/>
+      <stop offset="42%" stop-color="#FFFFFF" stop-opacity="0.26"/>
+      <stop offset="50%" stop-color="#FFFFFF" stop-opacity="0.56"/>
+      <stop offset="58%" stop-color="#FFFFFF" stop-opacity="0.26"/>
+      <stop offset="84%" stop-color="#FFFFFF" stop-opacity="0.09"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0"/>
+    </linearGradient>
+    <radialGradient id="pearl-glow-dark" cx="600" cy="14" r="13" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.48"/>
+      <stop offset="42%" stop-color="#E6EEFF" stop-opacity="0.16"/>
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <line x1="20" y1="14" x2="1180" y2="14" stroke="url(#div-line-dark)" stroke-width="1.2"/>
+  <circle cx="600" cy="14" r="13" fill="url(#pearl-glow-dark)"/>
+  <circle cx="600" cy="14" r="2.7" fill="#FFFFFF"/>
+</svg>

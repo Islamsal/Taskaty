@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 28" width="1200" height="28" fill="none" aria-hidden="true">
+  <defs>
+    <linearGradient id="div-line-light" x1="20" y1="14" x2="1180" y2="14" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1C1A18" stop-opacity="0"/>
+      <stop offset="16%" stop-color="#1C1A18" stop-opacity="0.08"/>
+      <stop offset="42%" stop-color="#1C1A18" stop-opacity="0.22"/>
+      <stop offset="50%" stop-color="#1C1A18" stop-opacity="0.44"/>
+      <stop offset="58%" stop-color="#1C1A18" stop-opacity="0.22"/>
+      <stop offset="84%" stop-color="#1C1A18" stop-opacity="0.08"/>
+      <stop offset="100%" stop-color="#1C1A18" stop-opacity="0"/>
+    </linearGradient>
+    <radialGradient id="pearl-glow-light" cx="600" cy="14" r="11" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1C1A18" stop-opacity="0.16"/>
+      <stop offset="50%" stop-color="#1C1A18" stop-opacity="0.05"/>
+      <stop offset="100%" stop-color="#1C1A18" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <line x1="20" y1="14" x2="1180" y2="14" stroke="url(#div-line-light)" stroke-width="1.2"/>
+  <circle cx="600" cy="14" r="11" fill="url(#pearl-glow-light)"/>
+  <circle cx="600" cy="14" r="2.5" fill="#1C1A18"/>
+</svg>

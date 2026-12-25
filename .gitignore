@@ -22,3 +22,6 @@ dist/
 # Local Environment / Secrets
 .env
 .env.*
+
+# Design prototypes (kept locally and archived on the prototypes branch)
+Prototypes/

@@ -1,107 +1,268 @@
-# Taskaty
+<div align="center">
 
-A minimalist, pure-Swift check-circle task manager for macOS with Dynamic Island check-ins, multi-step progressions, and a calm perimeter day-progress ring.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/hero-dark.svg" />
+  <source media="(prefers-color-scheme: light)" srcset="assets/hero-light.svg" />
+  <img alt="Taskaty — A calm, check-circle task manager for Mac" src="assets/hero-dark.svg" width="100%" />
+</picture>
 
-- **Author:** Eso ([esodevelops.com](https://esodevelops.com))
-- **Repository:** [github.com/Islamsal/Taskaty](https://github.com/Islamsal/Taskaty)
-- **License:** [Apache License 2.0](LICENSE) with mandatory attribution via [`NOTICE`](NOTICE)
+<br />
 
----
+<p>
+  <strong>Version 1.0.0</strong>
+  &nbsp;&nbsp;·&nbsp;&nbsp;
+  <a href="#install">Install</a>
+  &nbsp;&nbsp;·&nbsp;&nbsp;
+  <a href="#use-in-30-seconds">How to Use</a>
+  &nbsp;&nbsp;·&nbsp;&nbsp;
+  <a href="#features">Features</a>
+  &nbsp;&nbsp;·&nbsp;&nbsp;
+  <a href="#specifications--tested-devices">Specs &amp; Devices</a>
+  &nbsp;&nbsp;·&nbsp;&nbsp;
+  <a href="#license--attribution">License</a>
+</p>
+
+</div>
+
+<br />
+
+<div align="center">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/divider-dark.svg" />
+  <source media="(prefers-color-scheme: light)" srcset="assets/divider-light.svg" />
+  <img alt="" src="assets/divider-dark.svg" width="100%" />
+</picture>
+</div>
+
+<br />
+
+<div align="center">
+
+## A Quiet Space for Today's Tasks
+
+Taskaty is a minimalist daily task app for Mac designed around one simple idea:<br />
+write what matters today, check it off when it's done, and let the rest fade away at midnight.
+
+<br />
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/showcase-main-dark.png" />
+  <source media="(prefers-color-scheme: light)" srcset="assets/showcase-main-light.png" />
+  <img alt="Taskaty Main Window showing Today's Tasks, multi-step progressions, and calm daily layout" src="assets/showcase-main-dark.png" width="100%" />
+</picture>
+
+<sub>Clean check-circle tasks, multi-step progressions, and a distraction-free workspace in Dark or Warm Ivory Light.</sub>
+
+</div>
+
+<br />
+
+<div align="center">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/divider-dark.svg" />
+  <source media="(prefers-color-scheme: light)" srcset="assets/divider-light.svg" />
+  <img alt="" src="assets/divider-dark.svg" width="100%" />
+</picture>
+</div>
+
+<br />
+
+<div align="center">
+
+## Glance Without Leaving What You're Doing
+
+Move your pointer or tap near the top camera area to open Taskaty's **Dynamic Island**.<br />
+Check tasks off, add a new one, or click the glowing border ring to reveal the exact time left in a calm countdown view.
+
+<br />
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/showcase-island-dark.png" />
+  <source media="(prefers-color-scheme: light)" srcset="assets/showcase-island-light.png" />
+  <img alt="Taskaty Dynamic Island showing Today's Tasks on the left and the glowing-edge countdown lens on the right" src="assets/showcase-island-dark.png" width="100%" />
+</picture>
+
+<sub>Taskaty also gently peeks in on a schedule you choose (every 1 hour by default) so your day stays effortlessly in view.</sub>
+
+</div>
+
+<br />
+
+<div align="center">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/divider-dark.svg" />
+  <source media="(prefers-color-scheme: light)" srcset="assets/divider-light.svg" />
+  <img alt="" src="assets/divider-dark.svg" width="100%" />
+</picture>
+</div>
+
+<br />
+
+<div align="center">
 
 ## Features
 
-- **Calm Daily Focus (`Today`)** — Centered first-launch canvas with time-of-day greeting, whisper-thin day-horizon line, inline quick-add composer (`⌘N`), and smooth transitions into the task list.
-- **Dynamic Island Panel** — Native floating check-in surface that tucks cleanly beneath the MacBook notch / camera area and wraps active tasks in a continuous perimeter day-progress ring with a restrained outward-only hover glow (excluding the head circle). Click the ring to open the **Single-Slot Cycle Lens** for calm countdown inspection across `Today`, `24h`, and custom-hour timers.
-- **Flexible Task Periods** — Set tasks to **This Day** (resets at local `12:00 AM`), **24 Hours** (rolls cleanly across midnight), or **Custom Hours** (`1–168h`), with pre-midnight handling for unfinished daily tasks.
-- **Multi-Step Progressions** — Break larger outcomes into ordered check-circle milestones with live completion fraction tracking.
-- **Local Predictive Input** — Learns privately on-device from tasks you create across days (never guesses on cold start) and displays pixel-aligned ghost-text completions accepted with `Tab` or `→` in both the main window and Dynamic Island quick-add.
-- **Honest Analytics Dashboard** — Native SwiftUI `Dashboard` view (with a bespoke **Cadence Grid** menu icon) featuring an animated **Completion Ratio** circle graph (`This Week` / `This Month` / `This Year`), pure tabular records (`Total Completed`, `Progressions`, `24h Rescues`), auto-detected recurring task consistency, and a 52-week monochrome GitHub-style consistency heatmap — zero manual tags, zero guesswork, zero green.
-- **Appearance & Lighting** — **Dark** (Obsidian) and **Light** (Warm Ivory) themes with **Pure White** or **Ice Blue** accent illumination, plus collapsible sidebar positioning (right or left).
-- **Custom App Icon & Dock Themes** — 5 built-in icon geometries (`Perimeter Halo`, `Eclipse Disc`, `Progression Monolith`, `Horizon Island`, `Horology Aperture`) × 6 themes applied live to the macOS Dock.
-- **Profile & Local Persistence** — Editable display name, lossless profile avatar with non-destructive crop/zoom framing, optional launch at login, and 100% local JSON persistence.
+</div>
 
----
+<br />
 
-## Requirements
+<table width="100%">
+  <tr>
+    <td width="50%" valign="top">
+      <strong>Instant Daily Tasks</strong><br />
+      Type a task and press <kbd>Return</kbd>. It starts immediately — no start button needed — and resets cleanly at <strong>12:00 AM</strong> every night.
+    </td>
+    <td width="50%" valign="top">
+      <strong>Smart Pre-Midnight Heads-Up</strong><br />
+      Add a task within three hours of midnight (<strong>9:00 PM – 11:59 PM</strong>) and Taskaty asks if you'd rather keep it for a full <strong>24 hours</strong>.
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <strong>Flexible Windows &amp; Progressions</strong><br />
+      Hover the right side of any task (<code>⋮⋮</code>) to choose <strong>This Day</strong>, <strong>24 Hours</strong>, or <strong>Custom Hours</strong>, or turn it into a <strong>Progression</strong> with step-by-step circles.
+    </td>
+    <td width="50%" valign="top">
+      <strong>Dynamic Island Check-Ins</strong><br />
+      Hover or tap near the top camera area to check off or add tasks anywhere. Click the glowing border ring around Today's Tasks to see exact time left.
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <strong>Smart Typing Memory</strong><br />
+      Privately remembers tasks you repeat across days on your Mac and offers a faint shadow suggestion you can accept with <kbd>Tab</kbd> — predicting nothing on your first day.
+    </td>
+    <td width="50%" valign="top">
+      <strong>Honest Dashboard</strong><br />
+      See your animated weekly, monthly, and yearly completion ring, 52-week monochrome consistency grid, streaks, progressions, 24-hour saves, and recurring tasks — zero setup required.
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <strong>Personalize Light, Theme &amp; Profile</strong><br />
+      Choose <strong>Dark</strong> (default) or <strong>Warm Ivory Light</strong>, pure <strong>White Light</strong> (default) or <strong>Ice Blue</strong> glow, right or left menu side, <strong>5 app icons × 6 themes</strong>, editable name, and a circular profile photo saved in exact original quality (click it in Settings to view full size or adjust focus).
+    </td>
+    <td width="50%" valign="top">
+      <strong>Quiet Background Mode</strong><br />
+      Closing the window keeps Taskaty gently alive in your top Mac menu bar — keeping Dynamic Island and midnight resets running until you choose <strong>Quit Taskaty</strong> from the menu bar.
+    </td>
+  </tr>
+</table>
 
-- **macOS 14.0 (Sonoma)** or later (compatible with Apple Silicon M1–M5 and Intel Macs built with Swift 5.10+)
-- **Swift 5.10+** toolchain / Xcode Command Line Tools (`swift build`, `swift test`)
+<br />
 
----
+<div align="center">
 
-## Building from Source
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/showcase-dashboard-dark.png" />
+  <source media="(prefers-color-scheme: light)" srcset="assets/showcase-dashboard-light.png" />
+  <img alt="Taskaty Honest Dashboard and five selectable macOS app icons across six light themes" src="assets/showcase-dashboard-dark.png" width="100%" />
+</picture>
 
-### Run unit tests
+<sub>An honest, distraction-free Dashboard paired with five sculpted app icons and six lighting themes.</sub>
 
-```bash
-swift test
-```
+</div>
 
-### Build the `.app` bundle
+<br />
+
+<div align="center">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/divider-dark.svg" />
+  <source media="(prefers-color-scheme: light)" srcset="assets/divider-light.svg" />
+  <img alt="" src="assets/divider-dark.svg" width="100%" />
+</picture>
+</div>
+
+<br />
+
+## Install
+
+1. Download and open [**`Taskaty.dmg`**](https://github.com/Islamsal/Taskaty/releases/latest) from the latest release.
+2. Drag **Taskaty** into your **Applications** folder.
+3. Open **Taskaty** from Applications and start your day.
+
+> **First time opening Taskaty?** If macOS asks for confirmation, right-click **Taskaty** and choose **Open**, or allow it in **System Settings → Privacy & Security → Open Anyway**.
+
+<details>
+<summary>Building from source</summary>
+
+<br />
+
+Run these two commands inside the project folder to create `Taskaty.app` and `Taskaty.dmg` in `dist/`:
 
 ```bash
 ./scripts/build_app.sh --release
-```
-
-This compiles `Taskaty` in release mode, assembles `dist/Taskaty.app` (with `Resources/AppIcon.icns` and `Resources/Info.plist`), ad-hoc code signs it, and prints architecture, minimum macOS version, and signature verification output.
-
-Pass `--debug` for a debug build or `--regen-icon` to regenerate `Resources/AppIcon.icns` via `scripts/generate_icon.swift`.
-
-### Create a distributable `.dmg`
-
-```bash
 ./scripts/create_dmg.sh
 ```
 
-This packages `dist/Taskaty.app` alongside an `/Applications` drop-link into `dist/Taskaty.dmg` and verifies the image with `hdiutil verify`.
+</details>
 
----
+<br />
 
-## Project Structure
+## Use in 30 Seconds
 
-```text
-Taskaty/
-├── Package.swift
-├── Prototypes/             # Self-contained offline HTML/CSS/JS design prototypes
-│   ├── dashboard-icons.html
-│   ├── dashboard-prototype.html
-│   ├── dynamic-island-timer.html
-│   ├── dynamic-island-timer-v2.html
-│   ├── header-alignment-prototype.html
-│   ├── icon-studio.html
-│   ├── profile-orbit-icode-prototypes.html
-│   └── tasks-page-themes.html
-├── Resources/
-│   ├── AppIcon.icns
-│   └── Info.plist
-├── Sources/
-│   ├── Taskaty/
-│   │   ├── App/            # AppDelegate, Dock icon manager, window & menu bar controllers
-│   │   ├── DesignSystem/   # Palette, perimeter ring, lighting, check circle, icons
-│   │   └── Views/          # Main window, Dashboard, Dynamic Island, Settings, Connections
-│   └── TaskatyCore/
-│       ├── Models/         # TaskItem, TaskPeriod, ProgressionStep, AppSettings, DashboardModels
-│       └── Services/       # TaskStore, PersistenceManager, DayProgressCalculator, DashboardMetricsCalculator
-├── Tests/
-│   └── TaskatyCoreTests/   # Core model, persistence, avatar, day-progress, prediction, and dashboard tests
-├── future updates/         # Roadmap notes & architecture research (not yet wired into the app)
-│   ├── connectors.txt
-│   └── friends-and-performance-sharing.md
-└── scripts/
-    ├── build_app.sh
-    ├── create_dmg.sh
-    └── generate_icon.swift
-```
+1. **Type & press <kbd>Return</kbd>** — Your task begins right away. Click its circle whenever you finish it.
+2. **Hover any task (`⋮⋮`)** — Switch its window between *This Day*, *24 Hours*, or *Custom Hours*, or turn it into a multi-step **Progression**.
+3. **Hover or tap near the top camera** — Open the Dynamic Island anytime to glance at Today's Tasks, add a quick note, or click the glowing border ring to check exact time left.
+4. **Close anytime** — Closing the window keeps Taskaty quietly available in your top Mac menu bar. Click **Quit Taskaty** there whenever you want to close it completely.
 
----
+<br />
+
+<div align="center">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/divider-dark.svg" />
+  <source media="(prefers-color-scheme: light)" srcset="assets/divider-light.svg" />
+  <img alt="" src="assets/divider-dark.svg" width="100%" />
+</picture>
+</div>
+
+<br />
+
+## Specifications & Tested Devices
+
+<table width="100%">
+  <tr>
+    <td width="28%"><strong>Version</strong></td>
+    <td><code>1.0.0</code></td>
+  </tr>
+  <tr>
+    <td><strong>Tested On</strong></td>
+    <td><strong>MacBook Pro (Apple M5 Pro, touch screen edition)</strong> — <em>this is the only device physically tested so far.</em></td>
+  </tr>
+  <tr>
+    <td><strong>Built For</strong></td>
+    <td>Apple Silicon Macs (M1, M2, M3, M4, and M5) running <strong>macOS 14 or newer</strong>.</td>
+  </tr>
+  <tr>
+    <td><strong>Displays &amp; Input</strong></td>
+    <td>Designed for Dynamic Island, MacBook notches, and standard or external displays. Works smoothly with both trackpad and touch screen.</td>
+  </tr>
+  <tr>
+    <td><strong>Privacy &amp; Storage</strong></td>
+    <td>100% offline and stored locally on your Mac — no accounts, no tracking, no subscriptions.</td>
+  </tr>
+</table>
+
+<br />
+
+<div align="center">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/divider-dark.svg" />
+  <source media="(prefers-color-scheme: light)" srcset="assets/divider-light.svg" />
+  <img alt="" src="assets/divider-dark.svg" width="100%" />
+</picture>
+</div>
+
+<br />
+
+<div align="center">
 
 ## License & Attribution
 
-Taskaty is open-sourced under the **[Apache License, Version 2.0](LICENSE)**.
+Created by **Eso** · [esodevelops.com](https://esodevelops.com)
 
-You are free to use, modify, redistribute, and promote Taskaty for personal, commercial, or promotional purposes — **provided that you retain the [`LICENSE`](LICENSE) and [`NOTICE`](NOTICE) files** and clearly reference both:
+Taskaty is open source under the [**Apache License 2.0**](LICENSE) with attribution preserved via [`NOTICE`](NOTICE).<br />
+If you share, adapt, or redistribute Taskaty, please keep the [`LICENSE`](LICENSE) and [`NOTICE`](NOTICE) files<br />
+and credit both [**github.com/Islamsal/Taskaty**](https://github.com/Islamsal/Taskaty) and [**esodevelops.com**](https://esodevelops.com).
 
-- **Repository:** [https://github.com/Islamsal/Taskaty](https://github.com/Islamsal/Taskaty)
-- **Author & Portfolio:** Eso — [https://esodevelops.com](https://esodevelops.com)
-
-See [`NOTICE`](NOTICE) for the exact Section 4(d) attribution terms.
+</div>
