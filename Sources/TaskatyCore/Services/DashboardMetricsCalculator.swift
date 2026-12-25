@@ -10,24 +10,40 @@ public struct DashboardMetricsCalculator: Sendable {
     public static let heatmapWeeks: Int = 52
     public static let heatmapTotalDays: Int = heatmapWeeks * 7
 
-    /// Formats a date as a stable local calendar key `"yyyy-MM-dd"`.
+    /// Returns a Gregorian calendar locked to `calendar.timeZone` so non-Gregorian system calendars
+    /// (Hijri, Buddhist, Japanese) never corrupt or wipe persisted `"yyyy-MM-dd"` Dashboard history.
+    private static func gregorianCalendar(from calendar: Calendar) -> Calendar {
+        var greg = Calendar(identifier: .gregorian)
+        greg.timeZone = calendar.timeZone
+        greg.locale = calendar.locale
+        return greg
+    }
+
+    /// Formats a date as a stable Gregorian local calendar key `"yyyy-MM-dd"`.
     public static func dateKey(for date: Date, calendar: Calendar = .current) -> String {
-        let components = calendar.dateComponents([.year, .month, .day], from: date)
+        let greg = gregorianCalendar(from: calendar)
+        let components = greg.dateComponents([.year, .month, .day], from: date)
         let year = components.year ?? 1970
         let month = components.month ?? 1
         let day = components.day ?? 1
         return String(format: "%04d-%02d-%02d", year, month, day)
     }
 
-    /// Parses a `"yyyy-MM-dd"` key back into local start-of-day `Date`.
+    /// Parses a strictly valid `"yyyy-MM-dd"` Gregorian key back into local start-of-day `Date`.
+    /// Rejects overflowing or malformed dates (e.g. `"2026-02-30"`, `"2026-99-99"`).
     public static func date(fromKey key: String, calendar: Calendar = .current) -> Date? {
-        let parts = key.split(separator: "-")
+        let parts = key.split(separator: "-", omittingEmptySubsequences: false)
         guard parts.count == 3,
+              parts[0].count == 4, parts[1].count == 2, parts[2].count == 2,
               let year = Int(parts[0]),
               let month = Int(parts[1]),
-              let day = Int(parts[2]) else {
+              let day = Int(parts[2]),
+              (1970...9999).contains(year),
+              (1...12).contains(month),
+              (1...31).contains(day) else {
             return nil
         }
+        let greg = gregorianCalendar(from: calendar)
         var components = DateComponents()
         components.year = year
         components.month = month
@@ -35,8 +51,12 @@ public struct DashboardMetricsCalculator: Sendable {
         components.hour = 0
         components.minute = 0
         components.second = 0
-        components.timeZone = calendar.timeZone
-        return calendar.date(from: components)
+        components.timeZone = greg.timeZone
+        guard let parsed = greg.date(from: components),
+              dateKey(for: parsed, calendar: greg) == key else {
+            return nil
+        }
+        return greg.startOfDay(for: parsed)
     }
 
     /// Commits a collection of newly expired/archived tasks into persisted `dailyRecords`
@@ -83,7 +103,8 @@ public struct DashboardMetricsCalculator: Sendable {
         }
     }
 
-    /// Prunes persisted daily & recurring records older than `maxDays` relative to `referenceDate`.
+    /// Prunes persisted daily & recurring records older than `maxDays`, in the future,
+    /// or with invalid/malformed date keys relative to `referenceDate`.
     public static func pruneRecords(
         dailyRecords: inout [String: DailyCompletionRecord],
         recurringRecords: inout [String: RecurringTitleRecord],
@@ -91,19 +112,27 @@ public struct DashboardMetricsCalculator: Sendable {
         maxDays: Int = maxHistoryRetentionDays,
         calendar: Calendar = .current
     ) {
-        let todayStart = calendar.startOfDay(for: referenceDate)
-        guard let cutoffDate = calendar.date(byAdding: .day, value: -maxDays, to: todayStart) else {
+        let greg = gregorianCalendar(from: calendar)
+        let todayStart = greg.startOfDay(for: referenceDate)
+        guard let cutoffDate = greg.date(byAdding: .day, value: -maxDays, to: todayStart) else {
             return
         }
-        let cutoffKey = dateKey(for: cutoffDate, calendar: calendar)
+        let cutoffKey = dateKey(for: cutoffDate, calendar: greg)
+        let todayKey = dateKey(for: todayStart, calendar: greg)
 
-        dailyRecords = dailyRecords.filter { $0.key >= cutoffKey }
+        func isValidRetainedKey(_ key: String) -> Bool {
+            key >= cutoffKey && key <= todayKey && date(fromKey: key, calendar: greg) != nil
+        }
+
+        dailyRecords = dailyRecords.filter { isValidRetainedKey($0.key) }
 
         var prunedRecurring: [String: RecurringTitleRecord] = [:]
         for (normalizedKey, var entry) in recurringRecords {
-            entry.plannedDateKeys = entry.plannedDateKeys.filter { $0 >= cutoffKey }
-            entry.completedDateKeys = entry.completedDateKeys.filter { $0 >= cutoffKey }
-            if !entry.plannedDateKeys.isEmpty {
+            let validPlanned = Set(entry.plannedDateKeys.filter(isValidRetainedKey))
+            let validCompleted = Set(entry.completedDateKeys.filter(isValidRetainedKey)).intersection(validPlanned)
+            if !validPlanned.isEmpty {
+                entry.plannedDateKeys = validPlanned.sorted()
+                entry.completedDateKeys = validCompleted.sorted()
                 prunedRecurring[normalizedKey] = entry
             }
         }
@@ -119,22 +148,25 @@ public struct DashboardMetricsCalculator: Sendable {
         now: Date = Date(),
         calendar: Calendar = .current
     ) -> DashboardSnapshot {
-        let todayStart = calendar.startOfDay(for: now)
-        let todayKey = dateKey(for: todayStart, calendar: calendar)
+        let greg = gregorianCalendar(from: calendar)
+        let todayStart = greg.startOfDay(for: now)
+        let todayKey = dateKey(for: todayStart, calendar: greg)
 
         // 1. Live merge active tasks by their creation date key (without mutating persisted maps)
-        var mergedDaily = dailyRecords
+        var mergedDaily = dailyRecords.filter { key, _ in
+            key <= todayKey && date(fromKey: key, calendar: greg) != nil
+        }
         var mergedRecurring = recurringRecords
-        commitTasks(activeTasks, into: &mergedDaily, recurringRecords: &mergedRecurring, calendar: calendar)
+        commitTasks(activeTasks, into: &mergedDaily, recurringRecords: &mergedRecurring, calendar: greg)
 
         // 2. Determine selected timeframe bounds (inclusive start/end days ending today)
         let (periodStart, periodEnd, totalDaysInPeriod, dateRangeLabel, periodDaysLabel) = periodBounds(
             for: timeframe,
             todayStart: todayStart,
-            calendar: calendar
+            calendar: greg
         )
-        let periodStartKey = dateKey(for: periodStart, calendar: calendar)
-        let periodEndKey = dateKey(for: periodEnd, calendar: calendar)
+        let periodStartKey = dateKey(for: periodStart, calendar: greg)
+        let periodEndKey = dateKey(for: periodEnd, calendar: greg)
 
         // 3. Aggregate selected timeframe metrics
         var completedCount = 0
@@ -161,13 +193,13 @@ public struct DashboardMetricsCalculator: Sendable {
         let completionRatio = totalCount > 0 ? min(max(Double(completedCount) / Double(totalCount), 0.0), 1.0) : 0.0
 
         // 4. Build 52-week (364-day) monochrome heatmap ending on today's day
-        let heatmapStart = calendar.date(byAdding: .day, value: -(heatmapTotalDays - 1), to: todayStart) ?? todayStart
+        let heatmapStart = greg.date(byAdding: .day, value: -(heatmapTotalDays - 1), to: todayStart) ?? todayStart
         var heatmapCells: [HeatmapCell] = []
         heatmapCells.reserveCapacity(heatmapTotalDays)
 
         for offset in 0..<heatmapTotalDays {
-            let cellDate = calendar.date(byAdding: .day, value: offset, to: heatmapStart) ?? todayStart
-            let key = dateKey(for: cellDate, calendar: calendar)
+            let cellDate = greg.date(byAdding: .day, value: offset, to: heatmapStart) ?? todayStart
+            let key = dateKey(for: cellDate, calendar: greg)
             let rec = mergedDaily[key]
             let cellCompleted = rec?.completedCount ?? 0
             let cellTotal = rec?.totalCount ?? 0
@@ -192,7 +224,7 @@ public struct DashboardMetricsCalculator: Sendable {
         let (currentStreak, longestStreak) = computeStreaks(
             mergedDaily: mergedDaily,
             todayStart: todayStart,
-            calendar: calendar
+            calendar: greg
         )
 
         // 6. Auto-detect recurring tasks (planned on >= 2 distinct observed days)
@@ -284,8 +316,8 @@ public struct DashboardMetricsCalculator: Sendable {
             }
         }
 
-        // Longest streak across all stored completed dates.
-        let sortedDates = completedKeys.compactMap { date(fromKey: $0, calendar: calendar) }.sorted()
+        // Longest streak across all stored completed dates (deduplicated).
+        let sortedDates = Array(Set(completedKeys.compactMap { date(fromKey: $0, calendar: calendar) })).sorted()
         var longestStreak = 0
         var runningStreak = 0
         var previousDate: Date?

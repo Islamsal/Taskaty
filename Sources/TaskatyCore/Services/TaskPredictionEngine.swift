@@ -77,16 +77,15 @@ public struct TaskPredictionEngine: Sendable {
         let prefix = trimLeadingWhitespace(rawInput)
         guard !prefix.isEmpty else { return nil }
 
-        let loweredPrefix = prefix.lowercased()
-        let prefixCount = prefix.count
-
         var bestEntry: TaskTitleHistoryEntry?
         var bestScore: Double = -.infinity
 
         for entry in history {
             let candidate = entry.title
-            guard candidate.count > prefixCount else { continue }
-            guard candidate.lowercased().hasPrefix(loweredPrefix) else { continue }
+            guard let range = candidate.range(of: prefix, options: [.anchored, .caseInsensitive]),
+                  range.upperBound < candidate.endIndex else {
+                continue
+            }
 
             let score = rankingScore(for: entry, now: now)
             if let currentBest = bestEntry {
@@ -103,9 +102,13 @@ public struct TaskPredictionEngine: Sendable {
             }
         }
 
-        guard let best = bestEntry else { return nil }
+        guard let best = bestEntry,
+              let range = best.title.range(of: prefix, options: [.anchored, .caseInsensitive]),
+              range.upperBound < best.title.endIndex else {
+            return nil
+        }
 
-        let ghostSuffix = String(best.title.dropFirst(prefixCount))
+        let ghostSuffix = String(best.title[range.upperBound...])
         guard !ghostSuffix.isEmpty else { return nil }
 
         return TaskTitlePrediction(
@@ -119,7 +122,10 @@ public struct TaskPredictionEngine: Sendable {
     /// Ranks learned candidates by frequency + recency so repeated recent tasks surface first.
     private static func rankingScore(for entry: TaskTitleHistoryEntry, now: Date) -> Double {
         let frequencyScore = Double(entry.useCount) * 2.0
-        let ageDays = max(0.0, now.timeIntervalSince(entry.lastUsedAt) / 86_400.0)
+        guard entry.lastUsedAt <= now else {
+            return frequencyScore
+        }
+        let ageDays = now.timeIntervalSince(entry.lastUsedAt) / 86_400.0
         let recencyBonus: Double
         if ageDays <= 1.0 {
             recencyBonus = 3.0

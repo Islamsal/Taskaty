@@ -1,4 +1,5 @@
 import AppKit
+import ImageIO
 import SwiftUI
 import TaskatyCore
 
@@ -8,8 +9,11 @@ import TaskatyCore
 /// Strictly reachable ONLY from inside `ProfileSettingsView` — never from the Main Menu.
 public struct AvatarFullPreviewSheet: View {
     @Environment(\.taskatyPalette) private var palette
+    @Environment(\.taskatyLanguage) private var language
 
     public let imageURL: URL
+
+    private var l10n: TaskatyL10n { TaskatyL10n(language) }
     public let pixelWidth: Int?
     public let pixelHeight: Int?
     public let fileSizeBytes: Int?
@@ -59,7 +63,7 @@ public struct AvatarFullPreviewSheet: View {
         VStack(spacing: 0) {
             // Top bar with resolution badge
             HStack {
-                Text("Profile Photo")
+                Text(l10n.isArabic ? "الصورة الشخصية" : "Profile Photo")
                     .font(TaskatyTypography.cardTitle)
                     .foregroundStyle(Color(hex: 0xF5F5F7))
 
@@ -68,6 +72,7 @@ public struct AvatarFullPreviewSheet: View {
                 Text(metadataBadgeText)
                     .font(TaskatyTypography.numericSmall)
                     .foregroundStyle(Color(hex: 0xB8B8C2))
+                    .environment(\.layoutDirection, .leftToRight)
                     .padding(.horizontal, 10)
                     .padding(.vertical, 4)
                     .background {
@@ -117,13 +122,13 @@ public struct AvatarFullPreviewSheet: View {
 
             // Action toolbar
             HStack(spacing: 10) {
-                toolbarButton(title: "Adjust Focus", icon: "viewfinder.circle", action: onAdjustFocus)
-                toolbarButton(title: "Change Photo", icon: "photo", action: onChangePhoto)
-                toolbarButton(title: "Remove", icon: "trash", isDestructive: true, action: onRemove)
+                toolbarButton(title: l10n.adjustFocus, icon: "viewfinder.circle", action: onAdjustFocus)
+                toolbarButton(title: l10n.changePhoto, icon: "photo", action: onChangePhoto)
+                toolbarButton(title: l10n.remove, icon: "trash", isDestructive: true, action: onRemove)
 
                 Spacer()
 
-                Button("Done") {
+                Button(l10n.isArabic ? "تم" : "Done") {
                     onDone()
                 }
                 .buttonStyle(.plain)
@@ -192,11 +197,23 @@ public struct AvatarFullPreviewSheet: View {
 
         Task.detached(priority: .userInitiated) {
             let loaded: NSImage?
-            if let data = try? Data(contentsOf: targetURL),
-               let img = NSImage(data: data) {
-                loaded = img
+            // Bounded Retina-grade decode prevents 200-400MB uncompressed spikes on 50MP RAW/HEIC
+            // and guarantees EXIF orientation matches ProfileAvatarView 1:1.
+            if let source = CGImageSourceCreateWithURL(targetURL as CFURL, nil),
+               CGImageSourceGetCount(source) >= 1 {
+                let options: [CFString: Any] = [
+                    kCGImageSourceCreateThumbnailFromImageAlways: true,
+                    kCGImageSourceShouldCacheImmediately: true,
+                    kCGImageSourceCreateThumbnailWithTransform: true,
+                    kCGImageSourceThumbnailMaxPixelSize: 2048
+                ]
+                if let cgImage = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) {
+                    loaded = NSImage(cgImage: cgImage, size: NSSize(width: cgImage.width, height: cgImage.height))
+                } else {
+                    loaded = nil
+                }
             } else {
-                loaded = NSImage(contentsOf: targetURL)
+                loaded = nil
             }
 
             await MainActor.run {

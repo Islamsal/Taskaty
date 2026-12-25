@@ -44,6 +44,9 @@ public final class TaskStore {
     /// Currently active ambient focus timer session, if any.
     public private(set) var activeFocusSession: ActiveFocusSession? = nil
 
+    /// Most recent persistence save error description, if any (cleared on next successful save).
+    public private(set) var lastSaveError: String? = nil
+
     // MARK: - Callbacks
 
     /// Invoked immediately when a new `.thisDay` task triggers the pre-midnight alert window.
@@ -63,7 +66,11 @@ public final class TaskStore {
     private let avatarStorage: AvatarStorageManager
 
     @ObservationIgnored
-    private let calendar: Calendar
+    private let calendarProvider: @Sendable () -> Calendar
+
+    private var calendar: Calendar {
+        calendarProvider()
+    }
 
     @ObservationIgnored
     private let nowProvider: @Sendable () -> Date
@@ -94,33 +101,43 @@ public final class TaskStore {
     public init(
         persistence: PersistenceManager = PersistenceManager(),
         avatarStorage: AvatarStorageManager? = nil,
-        calendar: Calendar = .current,
+        calendar: Calendar? = nil,
         nowProvider: @escaping @Sendable () -> Date = { Date() },
         startTimers: Bool = true
     ) {
         self.persistence = persistence
         self.avatarStorage = avatarStorage ?? AvatarStorageManager(baseDirectoryURL: persistence.storageDirectoryURL)
-        self.calendar = calendar
+        if let calendar {
+            self.calendarProvider = { calendar }
+        } else {
+            self.calendarProvider = { Calendar.autoupdatingCurrent }
+        }
         self.nowProvider = nowProvider
         self.timersEnabled = startTimers
 
         let loaded = persistence.load()
         let now = nowProvider()
-        // Deduplicate by ID defensively in case a manually edited state.json contains duplicate task IDs.
+        let activeCal = self.calendarProvider()
+        // Deduplicate active task IDs defensively.
         var seenIDs = Set<UUID>()
         self.tasks = loaded.tasks
             .sorted { $0.sortOrder < $1.sortOrder }
             .filter { seenIDs.insert($0.id).inserted }
-        self.archivedTasks = persistence.pruneOldArchivedTasks(
+        // Deduplicate archived task IDs defensively and exclude any ID already in `tasks`.
+        let prunedArchived = persistence.pruneOldArchivedTasks(
             loaded.archivedTasks,
             referenceDate: now,
-            calendar: calendar
+            calendar: activeCal
         )
+        var seenArchivedIDs = Set<UUID>()
+        self.archivedTasks = prunedArchived.filter { item in
+            !seenIDs.contains(item.id) && seenArchivedIDs.insert(item.id).inserted
+        }
         self.settings = loaded.settings
-        self.titleHistory = loaded.titleHistory
+        self.titleHistory = Self.capAndDeduplicateHistory(loaded.titleHistory)
         self.dailyRecords = loaded.dailyRecords
         self.recurringRecords = loaded.recurringRecords
-        self.dayProgress = DayProgressCalculator.dayProgress(for: now, calendar: calendar)
+        self.dayProgress = DayProgressCalculator.dayProgress(for: now, calendar: activeCal)
         self.lastSweepDate = now
 
         // Reconcile any tasks that expired while the app was closed.
@@ -132,9 +149,22 @@ public final class TaskStore {
     }
 
     deinit {
-        periodicTimer?.invalidate()
-        midnightTimer?.invalidate()
-        focusTimer?.invalidate()
+        let pTimer = periodicTimer
+        let mTimer = midnightTimer
+        let fTimer = focusTimer
+        if Thread.isMainThread {
+            pTimer?.invalidate()
+            mTimer?.invalidate()
+            fTimer?.invalidate()
+        } else {
+            let timers = [pTimer, mTimer, fTimer].compactMap { $0 }
+            let box = UncheckedSendableTimers(timers)
+            DispatchQueue.main.async {
+                for timer in box.timers {
+                    timer.invalidate()
+                }
+            }
+        }
         for token in defaultNotificationTokens {
             NotificationCenter.default.removeObserver(token)
         }
@@ -220,26 +250,35 @@ public final class TaskStore {
 
     // MARK: - Morning Rollover Grace
 
-    /// Local calendar day key (`YYYY-MM-DD`) derived from `lastSweepDate`.
+    /// Local Gregorian calendar day key (`YYYY-MM-DD`) derived from `nowProvider()`.
     public var currentLocalDayKey: String {
-        DashboardMetricsCalculator.dateKey(for: lastSweepDate, calendar: calendar)
+        DashboardMetricsCalculator.dateKey(for: nowProvider(), calendar: calendar)
     }
 
-    /// Unfinished `.thisDay` tasks archived within the previous 36 hours, unless the rollover
-    /// banner has already been dismissed for `currentLocalDayKey`.
+    /// Unfinished `.thisDay` tasks strictly from yesterday's local calendar day,
+    /// unless the rollover banner has already been dismissed for `currentLocalDayKey`.
     public var yesterdayUnfinishedTasks: [TaskItem] {
-        let dayKey = currentLocalDayKey
+        let now = nowProvider()
+        let cal = calendar
+        let dayKey = DashboardMetricsCalculator.dateKey(for: now, calendar: cal)
         guard settings.dismissedRolloverDayKey != dayKey else { return [] }
-        let cutoff = lastSweepDate.addingTimeInterval(-36 * 3600)
+
+        let startOfToday = cal.startOfDay(for: now)
+        guard let yesterdayDate = cal.date(byAdding: .day, value: -1, to: startOfToday) else {
+            return []
+        }
+        let yesterdayKey = DashboardMetricsCalculator.dateKey(for: yesterdayDate, calendar: cal)
+
         return archivedTasks.filter { task in
             guard !task.isCompleted, task.period == .thisDay else { return false }
-            let marker = task.archivedAt ?? task.expirationDate(calendar: calendar)
-            return marker >= cutoff && marker <= lastSweepDate
+            let createdKey = DashboardMetricsCalculator.dateKey(for: task.createdAt, calendar: cal)
+            return createdKey == yesterdayKey
         }
     }
 
-    /// Restores matching `yesterdayUnfinishedTasks` into Today with a fresh `.thisDay` deadline.
-    /// Marks `dismissedRolloverDayKey = currentLocalDayKey` when all candidates are carried over.
+    /// Restores matching `yesterdayUnfinishedTasks` into Today with a fresh `.thisDay` deadline,
+    /// preserving completed progression step states. Marks `dismissedRolloverDayKey = currentLocalDayKey`
+    /// when all candidates are carried over.
     public func carryOverYesterdayTasks(taskIds: [UUID]? = nil) {
         let candidates = yesterdayUnfinishedTasks
         guard !candidates.isEmpty else { return }
@@ -258,22 +297,19 @@ public final class TaskStore {
         let targetIDs = Set(targets.map(\.id))
 
         for var task in targets {
+            guard !tasks.contains(where: { $0.id == task.id }) else { continue }
             task.createdAt = now
             task.period = .thisDay
             task.archivedAt = nil
             task.isCompleted = false
             task.completedAt = nil
-            for stepIdx in task.steps.indices {
-                task.steps[stepIdx].isCompleted = false
-                task.steps[stepIdx].completedAt = nil
-            }
             task.sortOrder = (tasks.map(\.sortOrder).max() ?? -1) + 1
             tasks.append(task)
         }
         archivedTasks.removeAll { targetIDs.contains($0.id) }
 
         if carryAll {
-            settings.dismissedRolloverDayKey = currentLocalDayKey
+            settings.dismissedRolloverDayKey = DashboardMetricsCalculator.dateKey(for: now, calendar: calendar)
         }
         saveState(now: now)
     }
@@ -288,29 +324,43 @@ public final class TaskStore {
 
     // MARK: - Ambient Focus Session
 
-    /// Starts an ambient focus countdown for an active task.
+    /// Starts an ambient focus countdown for an active, incomplete task.
+    /// Clamps `durationMinutes` to `1...480` and uses wall-clock `targetEndDate` tracking.
     public func startFocus(taskId: UUID, durationMinutes: Int = 25) {
-        guard let task = tasks.first(where: { $0.id == taskId }) else { return }
-        let safeDuration = TimeInterval(max(1, durationMinutes) * 60)
+        guard let task = tasks.first(where: { $0.id == taskId && !$0.isCompleted }) else { return }
+        let safeMinutes = min(max(durationMinutes, 1), 480)
+        let safeDuration = TimeInterval(safeMinutes * 60)
+        let now = nowProvider()
         activeFocusSession = ActiveFocusSession(
             taskId: task.id,
             taskTitle: task.title,
             durationSeconds: safeDuration,
             remainingSeconds: safeDuration,
             isPaused: false,
-            startedAt: nowProvider()
+            startedAt: now,
+            targetEndDate: now.addingTimeInterval(safeDuration)
         )
         startFocusTimerIfNeeded()
     }
 
-    /// Pauses or resumes the active focus session, starting/stopping the 1-second timer accordingly.
+    /// Pauses or resumes the active focus session, reconciling against wall-clock time on pause.
     public func togglePauseFocus() {
         guard var session = activeFocusSession else { return }
-        session.isPaused.toggle()
-        activeFocusSession = session
-        if session.isPaused {
+        let now = nowProvider()
+        if !session.isPaused {
+            let remaining = session.syncRemaining(at: now)
+            if remaining <= 0 {
+                stopFocus()
+                return
+            }
+            session.isPaused = true
+            session.targetEndDate = nil
+            activeFocusSession = session
             stopFocusTimer()
         } else {
+            session.isPaused = false
+            session.targetEndDate = now.addingTimeInterval(session.remainingSeconds)
+            activeFocusSession = session
             startFocusTimerIfNeeded()
         }
     }
@@ -320,6 +370,7 @@ public final class TaskStore {
         guard var session = activeFocusSession else { return }
         session.remainingSeconds = session.durationSeconds
         session.isPaused = true
+        session.targetEndDate = nil
         activeFocusSession = session
         stopFocusTimer()
     }
@@ -332,14 +383,27 @@ public final class TaskStore {
 
     /// Advances the active focus countdown when unpaused; stops gracefully once remaining reaches `0`.
     public func tickFocus(elapsedSeconds: TimeInterval = 1.0) {
-        guard elapsedSeconds > 0,
+        guard elapsedSeconds.isFinite, elapsedSeconds > 0,
               var session = activeFocusSession,
               !session.isPaused else { return }
+        let now = nowProvider()
         let updatedRemaining = max(0, session.remainingSeconds - elapsedSeconds)
         if updatedRemaining <= 0 {
             stopFocus()
         } else {
             session.remainingSeconds = updatedRemaining
+            session.targetEndDate = now.addingTimeInterval(updatedRemaining)
+            activeFocusSession = session
+        }
+    }
+
+    /// Reconciles running focus countdown against wall-clock `now` (used on sleep/wake & timer ticks).
+    private func reconcileFocusToWallClock(now: Date) {
+        guard var session = activeFocusSession, !session.isPaused else { return }
+        let remaining = session.syncRemaining(at: now)
+        if remaining <= 0 {
+            stopFocus()
+        } else {
             activeFocusSession = session
         }
     }
@@ -358,14 +422,16 @@ public final class TaskStore {
         steps: [String] = [],
         createdAt: Date? = nil
     ) -> TaskItem? {
-        let trimmedTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmedTitle = TaskTextSanitizer.sanitize(title, maxLength: TaskTextSanitizer.maxTaskTitleLength)
         guard !trimmedTitle.isEmpty else { return nil }
 
         let timestamp = createdAt ?? nowProvider()
-        let cleanedSteps = steps
-            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-            .filter { !$0.isEmpty }
-            .map { ProgressionStep(title: $0) }
+        let cleanedSteps = Array(
+            steps
+                .map { TaskTextSanitizer.sanitize($0, maxLength: TaskTextSanitizer.maxStepTitleLength) }
+                .filter { !$0.isEmpty }
+                .prefix(TaskTextSanitizer.maxStepsPerTask)
+        ).map { ProgressionStep(title: $0) }
 
         let nextOrder = (tasks.map(\.sortOrder).max() ?? -1) + 1
         let item = TaskItem(
@@ -426,12 +492,15 @@ public final class TaskStore {
         if newCompleted, activeFocusSession?.taskId == taskId {
             stopFocus()
         }
+        if newCompleted, activePreMidnightPrompt?.taskId == taskId {
+            activePreMidnightPrompt = nil
+        }
         saveState(now: now)
     }
 
     /// Updates a task's title (ignores whitespace-only input).
     public func updateTaskTitle(taskId: UUID, title: String) {
-        let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmed = TaskTextSanitizer.sanitize(title, maxLength: TaskTextSanitizer.maxTaskTitleLength)
         guard !trimmed.isEmpty,
               let index = tasks.firstIndex(where: { $0.id == taskId }) else { return }
         tasks[index].title = trimmed
@@ -451,7 +520,8 @@ public final class TaskStore {
                 durationSeconds: session.durationSeconds,
                 remainingSeconds: session.remainingSeconds,
                 isPaused: session.isPaused,
-                startedAt: session.startedAt
+                startedAt: session.startedAt,
+                targetEndDate: session.targetEndDate
             )
         }
         saveState()
@@ -497,13 +567,18 @@ public final class TaskStore {
         let now = nowProvider()
         tasks[index].isProgression = true
 
-        let cleaned = initialSteps
-            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-            .filter { !$0.isEmpty }
-            .map { ProgressionStep(title: $0) }
+        let remainingSlots = max(0, TaskTextSanitizer.maxStepsPerTask - tasks[index].steps.count)
+        let cleaned = Array(
+            initialSteps
+                .map { TaskTextSanitizer.sanitize($0, maxLength: TaskTextSanitizer.maxStepTitleLength) }
+                .filter { !$0.isEmpty }
+                .prefix(remainingSlots)
+        ).map { ProgressionStep(title: $0) }
 
         if !cleaned.isEmpty {
             tasks[index].steps.append(contentsOf: cleaned)
+        }
+        if !tasks[index].steps.isEmpty {
             syncProgressionCompletion(at: index, now: now)
         }
         saveState(now: now)
@@ -523,9 +598,10 @@ public final class TaskStore {
         title: String,
         iconName: String? = nil
     ) -> ProgressionStep? {
-        let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmed = TaskTextSanitizer.sanitize(title, maxLength: TaskTextSanitizer.maxStepTitleLength)
         guard !trimmed.isEmpty,
-              let index = tasks.firstIndex(where: { $0.id == taskId }) else { return nil }
+              let index = tasks.firstIndex(where: { $0.id == taskId }),
+              tasks[index].steps.count < TaskTextSanitizer.maxStepsPerTask else { return nil }
 
         let now = nowProvider()
         let step = ProgressionStep(title: trimmed, iconName: iconName)
@@ -558,7 +634,7 @@ public final class TaskStore {
         title: String,
         iconName: String? = nil
     ) {
-        let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmed = TaskTextSanitizer.sanitize(title, maxLength: TaskTextSanitizer.maxStepTitleLength)
         guard !trimmed.isEmpty,
               let taskIndex = tasks.firstIndex(where: { $0.id == taskId }),
               let stepIndex = tasks[taskIndex].steps.firstIndex(where: { $0.id == stepId }) else {
@@ -622,7 +698,12 @@ public final class TaskStore {
     @discardableResult
     public func performExpirationSweep(now: Date? = nil) -> [TaskItem] {
         let currentNow = now ?? nowProvider()
-        dayProgress = min(max(DayProgressCalculator.dayProgress(for: currentNow, calendar: calendar), 0.0), 1.0)
+        let cal = calendar
+        let previousDayKey = DashboardMetricsCalculator.dateKey(for: lastSweepDate, calendar: cal)
+        let currentDayKey = DashboardMetricsCalculator.dateKey(for: currentNow, calendar: cal)
+        let dayChanged = currentDayKey != previousDayKey
+
+        dayProgress = min(max(DayProgressCalculator.dayProgress(for: currentNow, calendar: cal), 0.0), 1.0)
         lastSweepDate = currentNow
 
         var remaining: [TaskItem] = []
@@ -633,7 +714,7 @@ public final class TaskStore {
             // Backward clock-skew guard: never falsely expire a task if system clock jumped earlier than `createdAt`.
             if currentNow < task.createdAt {
                 remaining.append(task)
-            } else if task.isExpired(at: currentNow, calendar: calendar) {
+            } else if task.isExpired(at: currentNow, calendar: cal) {
                 task.archivedAt = currentNow
                 expired.append(task)
             } else {
@@ -644,7 +725,7 @@ public final class TaskStore {
         let prunedArchived = persistence.pruneOldArchivedTasks(
             expired + archivedTasks,
             referenceDate: currentNow,
-            calendar: calendar
+            calendar: cal
         )
         let archivedChanged = prunedArchived != archivedTasks
 
@@ -654,13 +735,13 @@ public final class TaskStore {
                 expired,
                 into: &dailyRecords,
                 recurringRecords: &recurringRecords,
-                calendar: calendar
+                calendar: cal
             )
             DashboardMetricsCalculator.pruneRecords(
                 dailyRecords: &dailyRecords,
                 recurringRecords: &recurringRecords,
                 referenceDate: currentNow,
-                calendar: calendar
+                calendar: cal
             )
 
             tasks = remaining
@@ -680,9 +761,21 @@ public final class TaskStore {
 
             saveState(now: currentNow)
             onTasksExpired?(expired)
-        } else if archivedChanged {
+        } else if archivedChanged || dayChanged {
+            let oldDaily = dailyRecords
+            let oldRecurring = recurringRecords
+            if dayChanged {
+                DashboardMetricsCalculator.pruneRecords(
+                    dailyRecords: &dailyRecords,
+                    recurringRecords: &recurringRecords,
+                    referenceDate: currentNow,
+                    calendar: cal
+                )
+            }
             archivedTasks = prunedArchived
-            saveState(now: currentNow)
+            if archivedChanged || dailyRecords != oldDaily || recurringRecords != oldRecurring {
+                saveState(now: currentNow)
+            }
         }
 
         return expired
@@ -700,6 +793,10 @@ public final class TaskStore {
         guard let index = archivedTasks.firstIndex(where: { $0.id == taskId }) else { return nil }
         let now = nowProvider()
         var restored = archivedTasks.remove(at: index)
+        if tasks.contains(where: { $0.id == restored.id }) {
+            saveState(now: now)
+            return nil
+        }
         restored.createdAt = now
         restored.period = period.normalized
         restored.archivedAt = nil
@@ -739,14 +836,19 @@ public final class TaskStore {
     /// Replaces user preferences, syncing Launch at Login if changed, and persists immediately.
     public func updateSettings(_ newSettings: AppSettings) {
         var sanitized = newSettings
-        sanitized.islandPopupIntervalHours = max(0, sanitized.islandPopupIntervalHours)
-        sanitized.preMidnightThresholdHours = max(0.5, sanitized.preMidnightThresholdHours)
+        sanitized.islandPopupIntervalHours = AppSettings.sanitizePopupInterval(sanitized.islandPopupIntervalHours)
+        sanitized.preMidnightThresholdHours = AppSettings.sanitizePreMidnightThreshold(sanitized.preMidnightThresholdHours)
+        sanitized.userDisplayName = AppSettings.sanitizeDisplayName(sanitized.userDisplayName)
+        sanitized.userICode = AppSettings.sanitizeICode(sanitized.userICode)
         sanitized.profileAvatar.cropOffsetX = ProfileAvatarConfig.clampOffset(sanitized.profileAvatar.cropOffsetX)
         sanitized.profileAvatar.cropOffsetY = ProfileAvatarConfig.clampOffset(sanitized.profileAvatar.cropOffsetY)
         sanitized.profileAvatar.cropScale = ProfileAvatarConfig.clampScale(sanitized.profileAvatar.cropScale)
 
         if sanitized.launchAtLogin != settings.launchAtLogin {
-            _ = LaunchAtLoginManager.setEnabled(sanitized.launchAtLogin)
+            let ok = LaunchAtLoginManager.setEnabled(sanitized.launchAtLogin)
+            if LaunchAtLoginManager.isBundledApp && !ok {
+                sanitized.launchAtLogin = LaunchAtLoginManager.isEnabled
+            }
         }
 
         settings = sanitized
@@ -763,8 +865,7 @@ public final class TaskStore {
     /// Updates the user's display name (trims whitespace, clamps to `AppSettings.maxUserDisplayNameLength`)
     /// and persists immediately.
     public func updateUserDisplayName(_ rawName: String) {
-        let trimmed = rawName.trimmingCharacters(in: .whitespacesAndNewlines)
-        let clamped = String(trimmed.prefix(AppSettings.maxUserDisplayNameLength))
+        let clamped = AppSettings.sanitizeDisplayName(rawName)
         guard settings.userDisplayName != clamped else { return }
         settings.userDisplayName = clamped
         saveState()
@@ -773,14 +874,15 @@ public final class TaskStore {
     // MARK: - Profile Avatar Management (Lossless)
 
     /// Persists the selected profile image verbatim (byte-for-byte, zero re-encoding) alongside
-    /// non-destructive circular crop metadata.
+    /// non-destructive circular crop metadata. Cleans up old avatar files only after `saveState()` succeeds.
     public func setProfileAvatar(
         from sourceURL: URL,
         cropOffsetX: Double = 0.0,
         cropOffsetY: Double = 0.0,
         cropScale: Double = 1.0
     ) throws {
-        let saved = try avatarStorage.saveOriginalImage(from: sourceURL)
+        let previousAvatar = settings.profileAvatar
+        let saved = try avatarStorage.saveOriginalImage(from: sourceURL, cleanupPrevious: false)
         settings.profileAvatar = ProfileAvatarConfig(
             filename: saved.filename,
             cropOffsetX: cropOffsetX,
@@ -791,12 +893,19 @@ public final class TaskStore {
             fileSizeBytes: saved.fileSizeBytes
         )
         saveState()
+        if lastSaveError == nil {
+            avatarStorage.cleanupPreviousAvatars(keeping: saved.filename)
+        } else {
+            // Roll back new file and restore previous metadata if persistence failed.
+            avatarStorage.removeAvatar(filename: saved.filename)
+            settings.profileAvatar = previousAvatar
+        }
     }
 
     /// Updates only the non-destructive crop framing metadata without touching or rewriting
     /// the original stored image bytes on disk.
     public func updateProfileAvatarCrop(offsetX: Double, offsetY: Double, scale: Double) {
-        guard settings.profileAvatar.hasImage else { return }
+        guard settings.profileAvatar.hasImage, profileAvatarURL != nil else { return }
         settings.profileAvatar.cropOffsetX = ProfileAvatarConfig.clampOffset(offsetX)
         settings.profileAvatar.cropOffsetY = ProfileAvatarConfig.clampOffset(offsetY)
         settings.profileAvatar.cropScale = ProfileAvatarConfig.clampScale(scale)
@@ -982,6 +1091,9 @@ public final class TaskStore {
         if allCompleted, activeFocusSession?.taskId == tasks[taskIndex].id {
             stopFocus()
         }
+        if allCompleted, activePreMidnightPrompt?.taskId == tasks[taskIndex].id {
+            activePreMidnightPrompt = nil
+        }
     }
 
     private func reindexSortOrder() {
@@ -1001,7 +1113,45 @@ public final class TaskStore {
             recurringRecords: recurringRecords,
             lastSavedAt: now ?? nowProvider()
         )
-        try? persistence.save(snapshot)
+        do {
+            try persistence.save(snapshot)
+            lastSaveError = nil
+        } catch {
+            lastSaveError = error.localizedDescription
+        }
+    }
+
+    private static func capAndDeduplicateHistory(
+        _ entries: [TaskTitleHistoryEntry],
+        maxEntries: Int = TaskPredictionEngine.defaultMaxEntries
+    ) -> [TaskTitleHistoryEntry] {
+        var merged: [String: TaskTitleHistoryEntry] = [:]
+        for entry in entries {
+            let key = entry.normalizedKey.isEmpty
+                ? TaskPredictionEngine.normalizeKey(entry.title)
+                : entry.normalizedKey
+            guard !key.isEmpty, !entry.title.isEmpty else { continue }
+            if var existing = merged[key] {
+                existing.useCount = max(existing.useCount, entry.useCount)
+                if entry.lastUsedAt > existing.lastUsedAt {
+                    existing.title = entry.title
+                    existing.lastUsedAt = entry.lastUsedAt
+                }
+                if entry.firstUsedAt < existing.firstUsedAt {
+                    existing.firstUsedAt = entry.firstUsedAt
+                }
+                merged[key] = existing
+            } else {
+                var copy = entry
+                copy.normalizedKey = key
+                merged[key] = copy
+            }
+        }
+        let sorted = merged.values.sorted { lhs, rhs in
+            if lhs.useCount != rhs.useCount { return lhs.useCount > rhs.useCount }
+            return lhs.lastUsedAt > rhs.lastUsedAt
+        }
+        return Array(sorted.prefix(max(1, maxEntries)))
     }
 
     private func moveElements<T>(in array: inout [T], fromOffsets source: IndexSet, toOffset destination: Int) {
@@ -1051,7 +1201,16 @@ public final class TaskStore {
                 self?.handleSystemTimeBoundaryEvent()
             }
         }
-        defaultNotificationTokens = [dayChangedToken, tzChangedToken]
+        let clockChangedToken = NotificationCenter.default.addObserver(
+            forName: .NSSystemClockDidChange,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                self?.handleSystemTimeBoundaryEvent()
+            }
+        }
+        defaultNotificationTokens = [dayChangedToken, tzChangedToken, clockChangedToken]
 
         #if canImport(AppKit)
         let wakeToken = NSWorkspace.shared.notificationCenter.addObserver(
@@ -1089,7 +1248,9 @@ public final class TaskStore {
     }
 
     private func handleSystemTimeBoundaryEvent() {
-        performExpirationSweep()
+        let now = nowProvider()
+        performExpirationSweep(now: now)
+        reconcileFocusToWallClock(now: now)
         scheduleNextMidnightTimer()
     }
 
@@ -1100,7 +1261,8 @@ public final class TaskStore {
               !session.isPaused else { return }
         let timer = Timer(timeInterval: 1.0, repeats: true) { [weak self] _ in
             Task { @MainActor [weak self] in
-                self?.tickFocus(elapsedSeconds: 1.0)
+                guard let self else { return }
+                self.reconcileFocusToWallClock(now: self.nowProvider())
             }
         }
         timer.tolerance = 0.05
@@ -1112,4 +1274,9 @@ public final class TaskStore {
         focusTimer?.invalidate()
         focusTimer = nil
     }
+}
+
+private final class UncheckedSendableTimers: @unchecked Sendable {
+    let timers: [Timer]
+    init(_ timers: [Timer]) { self.timers = timers }
 }

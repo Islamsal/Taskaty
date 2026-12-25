@@ -26,8 +26,10 @@ public struct TodayTasksView: View {
     @ViewState private var isArchivedExpanded = false
     @ViewState private var hoveredStarter: StarterIntent?
     @ViewState private var isComposerFocused = false
+    @ViewState private var isComposerComposing = false
     @ViewState private var dismissedPredictionKey: String?
     @ViewState private var isRolloverExpanded = false
+    @ViewState private var isCarryingOver = false
     @ViewState private var celebrationToken = 0
     @ViewState private var wasAllCompleted = false
 
@@ -138,6 +140,7 @@ public struct TodayTasksView: View {
                     }
                     .frame(minHeight: geo.size.height, alignment: .top)
                 }
+                .scrollClipDisabled()
             }
             .animation(layoutTransition, value: isEmpty)
         }
@@ -145,11 +148,23 @@ public struct TodayTasksView: View {
             wasAllCompleted = isAllTasksCompleted
             consumePendingComposerFocusIfNeeded()
         }
-        .onChange(of: store.completedTaskCount) { _, _ in
-            evaluateAllClearTransition()
+        .onChange(of: store.completedTaskCount) { oldCount, newCount in
+            let nowAllDone = isAllTasksCompleted
+            // Only celebrate when the user actively completes the last remaining task (never on delete/expire!)
+            if newCount > oldCount && nowAllDone && !wasAllCompleted {
+                celebrationToken += 1
+            }
+            wasAllCompleted = nowAllDone
         }
         .onChange(of: store.totalTaskCount) { _, _ in
-            evaluateAllClearTransition()
+            // Sync completion baseline silently without celebrating deletion/expiration
+            wasAllCompleted = isAllTasksCompleted
+        }
+        .onChange(of: store.yesterdayUnfinishedTasks.isEmpty) { _, empty in
+            if empty {
+                isRolloverExpanded = false
+                isCarryingOver = false
+            }
         }
         .onChange(of: pendingFocusComposer) { _, _ in
             consumePendingComposerFocusIfNeeded()
@@ -168,16 +183,9 @@ public struct TodayTasksView: View {
         store.totalTaskCount > 0 && store.completedTaskCount == store.totalTaskCount
     }
 
-    private func evaluateAllClearTransition() {
-        let nowAllDone = isAllTasksCompleted
-        if !wasAllCompleted && nowAllDone {
-            celebrationToken += 1
-        }
-        wasAllCompleted = nowAllDone
-    }
-
     private var activePrediction: TaskTitlePrediction? {
-        guard !newTaskTitle.isEmpty,
+        guard !isComposerComposing,
+              !newTaskTitle.isEmpty,
               dismissedPredictionKey != newTaskTitle else {
             return nil
         }
@@ -297,6 +305,7 @@ public struct TodayTasksView: View {
                                 Text(l10n.unfinishedFromYesterday(unfinished.count))
                                     .font(TaskatyTypography.stepTitle.weight(.medium))
                                     .foregroundStyle(palette.textPrimary)
+                                    .lineLimit(1)
 
                                 Image(systemName: isRolloverExpanded ? "chevron.up" : "chevron.down")
                                     .font(.system(size: 8.5, weight: .semibold))
@@ -325,6 +334,8 @@ public struct TodayTasksView: View {
                         Text(l10n.dismissRollover)
                             .font(TaskatyTypography.micro.weight(.medium))
                             .foregroundStyle(palette.textSecondary)
+                            .lineLimit(1)
+                            .fixedSize(horizontal: true, vertical: false)
                             .padding(.horizontal, 9)
                             .frame(height: 26)
                             .background {
@@ -336,14 +347,19 @@ public struct TodayTasksView: View {
                     .buttonStyle(.plain)
 
                     Button {
+                        guard !isCarryingOver, !unfinished.isEmpty else { return }
+                        isCarryingOver = true
                         withAnimation(layoutTransition) {
                             isRolloverExpanded = false
                             store.carryOverYesterdayTasks()
                         }
+                        isCarryingOver = false
                     } label: {
                         Text(l10n.carryIntoToday)
                             .font(TaskatyTypography.micro.weight(.semibold))
                             .foregroundStyle(palette.checkGlyphChecked)
+                            .lineLimit(1)
+                            .fixedSize(horizontal: true, vertical: false)
                             .padding(.horizontal, 11)
                             .frame(height: 26)
                             .background {
@@ -353,6 +369,7 @@ public struct TodayTasksView: View {
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
+                    .disabled(isCarryingOver)
                 }
             }
             .padding(.horizontal, 13)
@@ -366,37 +383,42 @@ public struct TodayTasksView: View {
                         .padding(.horizontal, 13)
                         .padding(.bottom, 4)
 
-                    ForEach(unfinished) { item in
-                        HStack(spacing: 9) {
-                            Circle()
-                                .strokeBorder(palette.textTertiary.opacity(0.55), lineWidth: 1.2)
-                                .frame(width: 12, height: 12)
+                    ScrollView(.vertical, showsIndicators: unfinished.count > 6) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            ForEach(unfinished) { item in
+                                HStack(spacing: 9) {
+                                    Circle()
+                                        .strokeBorder(palette.textTertiary.opacity(0.55), lineWidth: 1.2)
+                                        .frame(width: 12, height: 12)
 
-                            Text(item.title)
-                                .font(TaskatyTypography.caption)
-                                .foregroundStyle(palette.textSecondary)
-                                .lineLimit(1)
+                                    Text(item.title)
+                                        .font(TaskatyTypography.caption)
+                                        .foregroundStyle(palette.textSecondary)
+                                        .lineLimit(1)
 
-                            Spacer(minLength: 8)
+                                    Spacer(minLength: 8)
 
-                            Button {
-                                withAnimation(layoutTransition) {
-                                    store.carryOverYesterdayTasks(taskIds: [item.id])
+                                    Button {
+                                        withAnimation(layoutTransition) {
+                                            store.carryOverYesterdayTasks(taskIds: [item.id])
+                                        }
+                                    } label: {
+                                        Image(systemName: "plus")
+                                            .font(.system(size: 10, weight: .semibold))
+                                            .foregroundStyle(palette.textSecondary)
+                                            .frame(width: 22, height: 22)
+                                            .background(Circle().fill(palette.interactive.opacity(0.7)))
+                                            .contentShape(Circle())
+                                    }
+                                    .buttonStyle(.plain)
+                                    .help(l10n.carryIntoToday)
                                 }
-                            } label: {
-                                Image(systemName: "plus")
-                                    .font(.system(size: 10, weight: .semibold))
-                                    .foregroundStyle(palette.textSecondary)
-                                    .frame(width: 22, height: 22)
-                                    .background(Circle().fill(palette.interactive.opacity(0.7)))
-                                    .contentShape(Circle())
+                                .padding(.horizontal, 15)
+                                .padding(.vertical, 5)
                             }
-                            .buttonStyle(.plain)
-                            .help(l10n.carryIntoToday)
                         }
-                        .padding(.horizontal, 15)
-                        .padding(.vertical, 5)
                     }
+                    .frame(maxHeight: min(CGFloat(unfinished.count) * 34, 220))
                 }
                 .padding(.bottom, 8)
                 .transition(.opacity.combined(with: .move(edge: .top)))
@@ -461,6 +483,7 @@ public struct TodayTasksView: View {
                 placeholderColor: NSColor(palette.textTertiary),
                 ghostColor: NSColor(palette.textSecondary.opacity(palette.isDark ? 0.42 : 0.48)),
                 isFocused: $isComposerFocused,
+                isComposing: $isComposerComposing,
                 onSubmit: {
                     submitNewTask()
                 },
@@ -472,7 +495,14 @@ public struct TodayTasksView: View {
                 }
             )
             .frame(height: 22)
-            .onChange(of: newTaskTitle) { _, _ in
+            .onChange(of: newTaskTitle) { _, newValue in
+                let stripped = TaskTextSanitizer.stripControlAndBiDi(
+                    newValue,
+                    maxLength: TaskTextSanitizer.maxTaskTitleLength
+                )
+                if stripped != newValue {
+                    newTaskTitle = stripped
+                }
                 if dismissedPredictionKey != nil && dismissedPredictionKey != newTaskTitle {
                     dismissedPredictionKey = nil
                 }
@@ -501,7 +531,7 @@ public struct TodayTasksView: View {
                     isComposerFocused = true
                 } label: {
                     HStack(spacing: 4) {
-                        Text("24h")
+                        Text(l10n.isArabic ? "24 س" : "24h")
                             .font(TaskatyTypography.micro.weight(.semibold))
                         Image(systemName: "xmark")
                             .font(.system(size: 8.5, weight: .bold))
@@ -534,7 +564,7 @@ public struct TodayTasksView: View {
                     Image(systemName: "point.topleft.down.to.point.bottomright.curvepath")
                         .font(.system(size: 10.5, weight: .medium))
                     if createAsProgression {
-                        Text("Progression")
+                        Text(l10n.progressionBadge)
                             .font(TaskatyTypography.micro)
                     }
                 }
@@ -772,7 +802,7 @@ public struct TodayTasksView: View {
                     Spacer()
 
                     if isArchivedExpanded {
-                        Button("Clear") {
+                        Button(l10n.isArabic ? "مسح" : "Clear") {
                             withAnimation(TaskatyMetrics.easeHover) {
                                 store.clearArchivedTasks()
                             }
@@ -803,7 +833,7 @@ public struct TodayTasksView: View {
 
                             Spacer(minLength: 8)
 
-                            Button("Restore") {
+                            Button(l10n.isArabic ? "استعادة" : "Restore") {
                                 withAnimation(layoutTransition) {
                                     _ = store.restoreArchivedTask(taskId: item.id, period: .thisDay)
                                 }
@@ -857,15 +887,15 @@ public struct TodayTasksView: View {
     // MARK: - Actions
 
     private func submitNewTask() {
-        let trimmed = newTaskTitle.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return }
+        let sanitized = TaskTextSanitizer.sanitizeTitle(newTaskTitle)
+        guard !sanitized.isEmpty else { return }
 
         let targetPeriod: TaskPeriod = createAs24Hours ? .twentyFourHours : .thisDay
         let asProgression = createAsProgression
 
         withAnimation(layoutTransition) {
             _ = store.addTask(
-                title: trimmed,
+                title: sanitized,
                 period: targetPeriod,
                 isProgression: asProgression
             )

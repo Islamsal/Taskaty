@@ -2,12 +2,14 @@ import AppKit
 import SwiftUI
 import TaskatyCore
 
-// MARK: - Predictive Inline Ghost-Text Field (AppKit-Backed)
+// MARK: - Predictive Inline Ghost-Text Field (AppKit-Backed, RTL & IME Safe)
 
 /// Borderless single-line AppKit text field with pixel-aligned inline ghost completion shadow
-/// and deterministic `Tab` / `→` / `Esc` / `Return` keyboard handling.
+/// and deterministic `Tab` / `→` (or `←` in RTL) / `Esc` / `Return` keyboard handling.
 /// Shared across the Main Window composer and the Dynamic Island Quick-Add bar.
 public struct PredictiveTaskTextField: NSViewRepresentable {
+    @Environment(\.layoutDirection) private var layoutDirection
+
     @Binding public var text: String
     public var placeholder: String
     public var prediction: TaskTitlePrediction?
@@ -16,6 +18,7 @@ public struct PredictiveTaskTextField: NSViewRepresentable {
     public var placeholderColor: NSColor
     public var ghostColor: NSColor
     public var isFocused: Binding<Bool>?
+    public var isComposing: Binding<Bool>?
     public var onSubmit: () -> Void
     public var onAcceptPrediction: ((TaskTitlePrediction) -> Void)?
     public var onDismissPrediction: (() -> Void)?
@@ -30,6 +33,7 @@ public struct PredictiveTaskTextField: NSViewRepresentable {
         placeholderColor: NSColor = .placeholderTextColor,
         ghostColor: NSColor = NSColor.labelColor.withAlphaComponent(0.32),
         isFocused: Binding<Bool>? = nil,
+        isComposing: Binding<Bool>? = nil,
         onSubmit: @escaping () -> Void,
         onAcceptPrediction: ((TaskTitlePrediction) -> Void)? = nil,
         onDismissPrediction: (() -> Void)? = nil,
@@ -43,6 +47,7 @@ public struct PredictiveTaskTextField: NSViewRepresentable {
         self.placeholderColor = placeholderColor
         self.ghostColor = ghostColor
         self.isFocused = isFocused
+        self.isComposing = isComposing
         self.onSubmit = onSubmit
         self.onAcceptPrediction = onAcceptPrediction
         self.onDismissPrediction = onDismissPrediction
@@ -54,8 +59,12 @@ public struct PredictiveTaskTextField: NSViewRepresentable {
     }
 
     public func makeNSView(context: Context) -> PredictiveTextFieldContainer {
+        let isRTL = layoutDirection == .rightToLeft
         let container = PredictiveTextFieldContainer()
         let textField = container.textField
+        context.coordinator.container = container
+        context.coordinator.isRTL = isRTL
+
         textField.delegate = context.coordinator
         textField.isBordered = false
         textField.isBezeled = false
@@ -67,25 +76,26 @@ public struct PredictiveTaskTextField: NSViewRepresentable {
         textField.cell?.wraps = false
         textField.font = font
         textField.textColor = textColor
+        textField.userInterfaceLayoutDirection = isRTL ? .rightToLeft : .leftToRight
+        textField.alignment = isRTL ? .right : .left
         textField.stringValue = text
-        textField.placeholderAttributedString = NSAttributedString(
-            string: placeholder,
-            attributes: [
-                .font: font,
-                .foregroundColor: placeholderColor
-            ]
-        )
+        textField.placeholderAttributedString = makePlaceholderAttributed(isRTL: isRTL)
+
         container.updateGhost(
             prediction: prediction,
             typedText: text,
             font: font,
-            ghostColor: ghostColor
+            ghostColor: ghostColor,
+            isRTL: isRTL
         )
         return container
     }
 
     public func updateNSView(_ container: PredictiveTextFieldContainer, context: Context) {
+        let isRTL = layoutDirection == .rightToLeft
         context.coordinator.parent = self
+        context.coordinator.container = container
+        context.coordinator.isRTL = isRTL
         let textField = container.textField
 
         if textField.font != font {
@@ -95,18 +105,24 @@ public struct PredictiveTaskTextField: NSViewRepresentable {
             textField.textColor = textColor
         }
 
-        let desiredPlaceholder = NSAttributedString(
-            string: placeholder,
-            attributes: [
-                .font: font,
-                .foregroundColor: placeholderColor
-            ]
-        )
+        let desiredDir: NSUserInterfaceLayoutDirection = isRTL ? .rightToLeft : .leftToRight
+        let desiredAlign: NSTextAlignment = isRTL ? .right : .left
+        if textField.userInterfaceLayoutDirection != desiredDir {
+            textField.userInterfaceLayoutDirection = desiredDir
+        }
+        if textField.alignment != desiredAlign {
+            textField.alignment = desiredAlign
+        }
+
+        let desiredPlaceholder = makePlaceholderAttributed(isRTL: isRTL)
         if textField.placeholderAttributedString != desiredPlaceholder {
             textField.placeholderAttributedString = desiredPlaceholder
         }
 
-        if textField.stringValue != text {
+        // Never overwrite stringValue while an IME composition (marked text) is active!
+        let activeEditor = textField.currentEditor() as? NSTextView
+        let hasMarked = activeEditor?.hasMarkedText() ?? false
+        if !hasMarked && textField.stringValue != text {
             context.coordinator.isUpdatingFromSwiftUI = true
             textField.stringValue = text
             if let editor = textField.currentEditor() as? NSTextView {
@@ -144,10 +160,25 @@ public struct PredictiveTaskTextField: NSViewRepresentable {
         }
 
         container.updateGhost(
-            prediction: prediction,
+            prediction: hasMarked ? nil : prediction,
             typedText: text,
             font: font,
-            ghostColor: ghostColor
+            ghostColor: ghostColor,
+            isRTL: isRTL
+        )
+    }
+
+    private func makePlaceholderAttributed(isRTL: Bool) -> NSAttributedString {
+        let style = NSMutableParagraphStyle()
+        style.alignment = isRTL ? .right : .left
+        style.baseWritingDirection = isRTL ? .rightToLeft : .leftToRight
+        return NSAttributedString(
+            string: placeholder,
+            attributes: [
+                .font: font,
+                .foregroundColor: placeholderColor,
+                .paragraphStyle: style
+            ]
         )
     }
 
@@ -162,6 +193,8 @@ public struct PredictiveTaskTextField: NSViewRepresentable {
     @MainActor
     public final class Coordinator: NSObject, NSTextFieldDelegate {
         var parent: PredictiveTaskTextField
+        weak var container: PredictiveTextFieldContainer?
+        var isRTL = false
         var isUpdatingFromSwiftUI = false
 
         init(parent: PredictiveTaskTextField) {
@@ -179,13 +212,16 @@ public struct PredictiveTaskTextField: NSViewRepresentable {
             if let binding = parent.isFocused, binding.wrappedValue {
                 binding.wrappedValue = false
             }
-            if let textField = obj.object as? NSTextField,
-               let container = textField.superview as? PredictiveTextFieldContainer {
-                container.updateGhost(
+            if let binding = parent.isComposing, binding.wrappedValue {
+                binding.wrappedValue = false
+            }
+            if let textField = obj.object as? NSTextField {
+                container?.updateGhost(
                     prediction: nil,
                     typedText: textField.stringValue,
                     font: parent.font,
-                    ghostColor: parent.ghostColor
+                    ghostColor: parent.ghostColor,
+                    isRTL: isRTL
                 )
             }
         }
@@ -193,6 +229,13 @@ public struct PredictiveTaskTextField: NSViewRepresentable {
         public func controlTextDidChange(_ obj: Notification) {
             guard !isUpdatingFromSwiftUI,
                   let textField = obj.object as? NSTextField else { return }
+
+            let editor = textField.currentEditor() as? NSTextView
+            let composing = editor?.hasMarkedText() ?? false
+            if let binding = parent.isComposing, binding.wrappedValue != composing {
+                binding.wrappedValue = composing
+            }
+
             let newValue = textField.stringValue
             if parent.text != newValue {
                 parent.text = newValue
@@ -207,8 +250,17 @@ public struct PredictiveTaskTextField: NSViewRepresentable {
         ) -> Bool {
             // Respect active IME / multi-keystroke composition
             if textView.hasMarkedText() {
+                if let binding = parent.isComposing, !binding.wrappedValue {
+                    binding.wrappedValue = true
+                }
                 return false
+            } else if let binding = parent.isComposing, binding.wrappedValue {
+                binding.wrappedValue = false
             }
+
+            let acceptArrowSelector: Selector = isRTL
+                ? #selector(NSResponder.moveLeft(_:))
+                : #selector(NSResponder.moveRight(_:))
 
             switch commandSelector {
             case #selector(NSResponder.insertTab(_:)):
@@ -218,7 +270,7 @@ public struct PredictiveTaskTextField: NSViewRepresentable {
                 }
                 return false
 
-            case #selector(NSResponder.moveRight(_:)):
+            case acceptArrowSelector:
                 let selection = textView.selectedRange()
                 let length = (textView.string as NSString).length
                 if selection.length == 0,
@@ -258,31 +310,32 @@ public struct PredictiveTaskTextField: NSViewRepresentable {
             let accepted = prediction.canonicalTitle
             isUpdatingFromSwiftUI = true
             textView.string = accepted
-            let end = (accepted as NSString).length
+            let end = max(0, (accepted as NSString).length)
             textView.setSelectedRange(NSRange(location: end, length: 0))
             isUpdatingFromSwiftUI = false
             parent.text = accepted
             if let onAccept = parent.onAcceptPrediction {
                 onAccept(prediction)
             }
-            if let container = textView.enclosingScrollView?.superview?.superview as? PredictiveTextFieldContainer {
-                container.updateGhost(
-                    prediction: nil,
-                    typedText: accepted,
-                    font: parent.font,
-                    ghostColor: parent.ghostColor
-                )
-            }
+            container?.updateGhost(
+                prediction: nil,
+                typedText: accepted,
+                font: parent.font,
+                ghostColor: parent.ghostColor,
+                isRTL: isRTL
+            )
         }
 
         private func refreshGhost(from notification: Notification) {
-            guard let textField = notification.object as? NSTextField,
-                  let container = textField.superview as? PredictiveTextFieldContainer else { return }
-            container.updateGhost(
-                prediction: parent.prediction,
+            guard let textField = notification.object as? NSTextField else { return }
+            let editor = textField.currentEditor() as? NSTextView
+            let composing = editor?.hasMarkedText() ?? false
+            container?.updateGhost(
+                prediction: composing ? nil : parent.prediction,
                 typedText: textField.stringValue,
                 font: parent.font,
-                ghostColor: parent.ghostColor
+                ghostColor: parent.ghostColor,
+                isRTL: isRTL
             )
         }
     }
@@ -291,7 +344,7 @@ public struct PredictiveTaskTextField: NSViewRepresentable {
 // MARK: - Container View with Baseline-Aligned Ghost Overlay
 
 /// Hosts the live `NSTextField` and a non-interactive ghost-suffix drawing layer aligned to
-/// exact CoreText cell metrics and horizontal field-editor scroll offset.
+/// exact CoreText cell metrics, RTL/LTR writing direction, and horizontal field-editor scroll offset.
 public final class PredictiveTextFieldContainer: NSView {
     public let textField = NSTextField(frame: .zero)
     private let ghostOverlay = GhostSuffixOverlayView(frame: .zero)
@@ -316,7 +369,6 @@ public final class PredictiveTextFieldContainer: NSView {
 
     public override func layout() {
         super.layout()
-        // Center single-line field vertically inside SwiftUI's frame
         let cellHeight = ceil(textField.cell?.cellSize.height ?? bounds.height)
         let yOffset = floor((bounds.height - cellHeight) * 0.5)
         let fieldFrame = NSRect(
@@ -335,13 +387,15 @@ public final class PredictiveTextFieldContainer: NSView {
         prediction: TaskTitlePrediction?,
         typedText: String,
         font: NSFont,
-        ghostColor: NSColor
+        ghostColor: NSColor,
+        isRTL: Bool = false
     ) {
         ghostOverlay.targetTextField = textField
         ghostOverlay.prediction = prediction
         ghostOverlay.typedText = typedText
         ghostOverlay.textFont = font
         ghostOverlay.ghostColor = ghostColor
+        ghostOverlay.isRTL = isRTL
         ghostOverlay.needsDisplay = true
     }
 }
@@ -354,6 +408,7 @@ private final class GhostSuffixOverlayView: NSView {
     var typedText: String = ""
     var textFont: NSFont = .systemFont(ofSize: 13.5)
     var ghostColor: NSColor = NSColor.labelColor.withAlphaComponent(0.32)
+    var isRTL: Bool = false
 
     override func hitTest(_ point: NSPoint) -> NSView? {
         nil
@@ -362,35 +417,42 @@ private final class GhostSuffixOverlayView: NSView {
     override func draw(_ dirtyRect: NSRect) {
         super.draw(dirtyRect)
 
+        // Require an active field editor so ghost text never leaks over an unfocused field
         guard let prediction,
               !prediction.ghostSuffix.isEmpty,
               !typedText.isEmpty,
               let textField = targetTextField,
-              let cell = textField.cell else {
+              let cell = textField.cell,
+              let editor = textField.currentEditor() as? NSTextView else {
             return
         }
 
         // Hide while composing IME / marked text or when caret is not at the end
-        var horizontalScrollOffset: CGFloat = 0
-        if let editor = textField.currentEditor() as? NSTextView {
-            if editor.hasMarkedText() { return }
-            let selection = editor.selectedRange()
-            let len = (editor.string as NSString).length
-            if selection.length > 0 || selection.location != len {
-                return
-            }
-            if let clipView = editor.superview as? NSClipView {
-                horizontalScrollOffset = clipView.bounds.origin.x
-            }
+        if editor.hasMarkedText() { return }
+        let selection = editor.selectedRange()
+        let len = (editor.string as NSString).length
+        if selection.length > 0 || selection.location != len {
+            return
         }
 
-        // Align using the exact attributed string prefix so CoreText kerning matches the field editor
+        var horizontalScrollOffset: CGFloat = 0
+        if let clipView = editor.superview as? NSClipView {
+            horizontalScrollOffset = clipView.bounds.origin.x
+        }
+
+        let style = NSMutableParagraphStyle()
+        style.alignment = isRTL ? .right : .left
+        style.baseWritingDirection = isRTL ? .rightToLeft : .leftToRight
+        style.lineBreakMode = .byClipping
+
         let displayPrefix = typedText
         let ghostSuffix = prediction.ghostSuffix
-
         let fullAttributed = NSMutableAttributedString(
             string: displayPrefix + ghostSuffix,
-            attributes: [.font: textFont]
+            attributes: [
+                .font: textFont,
+                .paragraphStyle: style
+            ]
         )
         let prefixLength = (displayPrefix as NSString).length
         let suffixLength = (ghostSuffix as NSString).length
@@ -407,9 +469,14 @@ private final class GhostSuffixOverlayView: NSView {
         )
 
         var drawRect = cell.titleRect(forBounds: bounds)
-        // Match AppKit NSTextField single-line field editor horizontal padding (~2pt)
-        drawRect.origin.x += 2 - horizontalScrollOffset
-        drawRect.size.width = max(drawRect.width, bounds.width + horizontalScrollOffset + 200)
+        if isRTL {
+            // Keep right edge pinned inside the field bounds for right-aligned RTL drawing
+            drawRect.origin.x -= 2
+            drawRect.size.width = max(drawRect.width, bounds.width - 2)
+        } else {
+            drawRect.origin.x += 2 - horizontalScrollOffset
+            drawRect.size.width = max(drawRect.width, bounds.width + horizontalScrollOffset + 200)
+        }
 
         NSGraphicsContext.saveGraphicsState()
         bounds.clip()

@@ -20,6 +20,7 @@ public struct TaskCustomizationPopover: View {
     @ViewState private var editedTitle: String
     @ViewState private var isCustomExpanded: Bool
     @ViewState private var hoveredOption: String?
+    @FocusState private var isTitleFocused: Bool
 
     public init(
         task: TaskItem,
@@ -123,9 +124,18 @@ public struct TaskCustomizationPopover: View {
                             onDismiss()
                         }
                     } else {
+                        let isSwitching = store.activeFocusSession != nil
+                        let focusTitle: String = {
+                            if isSwitching {
+                                return l10n.isArabic
+                                    ? "نقل التركيز لهذه المهمة (25 د)"
+                                    : "Switch Focus to This Task (25m)"
+                            }
+                            return l10n.focusInIsland25m
+                        }()
                         actionRow(
                             id: "startFocus25",
-                            title: l10n.focusInIsland25m,
+                            title: focusTitle,
                             icon: "timer",
                             tint: palette.textPrimary
                         ) {
@@ -180,16 +190,17 @@ public struct TaskCustomizationPopover: View {
 
             sectionDivider
 
-            // 3. Rename & Delete Section
+            // 4. Rename & Delete Section
             VStack(alignment: .leading, spacing: 8) {
-                Text("Task")
+                Text(l10n.isArabic ? "المهمة" : "Task")
                     .taskatySectionLabel(palette: palette)
                     .padding(.horizontal, 4)
 
-                TextField("Task title", text: $editedTitle)
+                TextField(l10n.isArabic ? "عنوان المهمة" : "Task title", text: $editedTitle)
                     .textFieldStyle(.plain)
                     .font(TaskatyTypography.stepTitle)
                     .foregroundStyle(palette.textPrimary)
+                    .focused($isTitleFocused)
                     .padding(.horizontal, 10)
                     .padding(.vertical, 7)
                     .background {
@@ -203,16 +214,15 @@ public struct TaskCustomizationPopover: View {
                     .onSubmit {
                         commitRename()
                     }
-                    .onChange(of: editedTitle) { _, newValue in
-                        let trimmed = newValue.trimmingCharacters(in: .whitespacesAndNewlines)
-                        if !trimmed.isEmpty && trimmed != task.title {
-                            store.updateTaskTitle(taskId: task.id, title: trimmed)
+                    .onChange(of: isTitleFocused) { _, focused in
+                        if !focused {
+                            commitRename()
                         }
                     }
 
                 actionRow(
                     id: "delete",
-                    title: "Delete Task",
+                    title: l10n.isArabic ? "حذف المهمة" : "Delete Task",
                     icon: "trash",
                     tint: palette.danger
                 ) {
@@ -227,6 +237,9 @@ public struct TaskCustomizationPopover: View {
         .padding(14)
         .frame(width: 274)
         .smokedGlassSurface(cornerRadius: TaskatyMetrics.radiusPanel, elevated: true)
+        .onDisappear {
+            commitRename()
+        }
     }
 
     // MARK: - Subviews
@@ -300,7 +313,7 @@ public struct TaskCustomizationPopover: View {
 
     private var customHoursStepper: some View {
         HStack(spacing: 8) {
-            Text("Duration")
+            Text(l10n.isArabic ? "المدة" : "Duration")
                 .font(TaskatyTypography.caption)
                 .foregroundStyle(palette.textSecondary)
 
@@ -325,7 +338,7 @@ public struct TaskCustomizationPopover: View {
             .buttonStyle(.plain)
             .disabled(customHours <= 1)
 
-            Text("\(customHours)h")
+            Text(l10n.isArabic ? "\(customHours) س" : "\(customHours)h")
                 .font(TaskatyTypography.numeric)
                 .foregroundStyle(palette.textPrimary)
                 .frame(minWidth: 38, alignment: .center)
@@ -415,10 +428,11 @@ public struct TaskCustomizationPopover: View {
     }
 
     private func commitRename() {
-        let trimmed = editedTitle.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !trimmed.isEmpty {
-            store.updateTaskTitle(taskId: task.id, title: trimmed)
-        } else {
+        let sanitized = TaskTextSanitizer.sanitizeTitle(editedTitle)
+        if !sanitized.isEmpty && sanitized != task.title {
+            store.updateTaskTitle(taskId: task.id, title: sanitized)
+            editedTitle = sanitized
+        } else if sanitized.isEmpty {
             editedTitle = task.title
         }
     }

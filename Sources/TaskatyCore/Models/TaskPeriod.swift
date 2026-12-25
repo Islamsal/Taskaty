@@ -95,14 +95,56 @@ public enum TaskPeriod: Codable, Equatable, Hashable, Sendable {
         return "\(Self.formatDuration(remaining)) left"
     }
 
+    private enum CodingKeys: String, CodingKey {
+        case thisDay
+        case twentyFourHours
+        case customHours
+    }
+
+    private enum CustomHoursKeys: String, CodingKey {
+        case _0
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        if container.contains(.thisDay) {
+            self = .thisDay
+        } else if container.contains(.twentyFourHours) {
+            self = .twentyFourHours
+        } else if container.contains(.customHours) {
+            let nested = try container.nestedContainer(keyedBy: CustomHoursKeys.self, forKey: .customHours)
+            let rawHours = (try? nested.decode(Int.self, forKey: ._0)) ?? 24
+            self = TaskPeriod.customHours(rawHours).normalized
+        } else {
+            self = .thisDay
+        }
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        switch self.normalized {
+        case .thisDay:
+            _ = container.nestedContainer(keyedBy: CustomHoursKeys.self, forKey: .thisDay)
+        case .twentyFourHours:
+            _ = container.nestedContainer(keyedBy: CustomHoursKeys.self, forKey: .twentyFourHours)
+        case .customHours(let hours):
+            var nested = container.nestedContainer(keyedBy: CustomHoursKeys.self, forKey: .customHours)
+            try nested.encode(hours, forKey: ._0)
+        }
+    }
+
     /// Formats a positive duration interval cleanly (e.g. `"2d 4h"`, `"2h 15m"`, `"42m"`, `"< 1m"`).
     public static func formatDuration(_ interval: TimeInterval) -> String {
+        guard interval.isFinite else {
+            return interval > 0 ? "∞" : "< 1m"
+        }
         let clamped = max(0, interval)
         if clamped < 60 {
             return "< 1m"
         }
 
-        let totalMinutes = Int(floor(clamped / 60))
+        let maxMinutes = Double(Int.max / 4)
+        let totalMinutes = Int(floor(min(clamped / 60, maxMinutes)))
         let totalHours = totalMinutes / 60
         let minutes = totalMinutes % 60
 

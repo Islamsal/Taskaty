@@ -256,7 +256,7 @@ public struct PerimeterProgressRingOverlay: View {
     private let overridePalette: TaskatyPalette?
 
     @ViewState private var isCelebrating: Bool = false
-    @ViewState private var rippleScale: CGFloat = 1.0
+    @ViewState private var rippleProgress: CGFloat = 0.0
     @ViewState private var rippleOpacity: Double = 0.0
     @ViewState private var rippleGeneration: Int = 0
 
@@ -438,6 +438,10 @@ public struct PerimeterProgressRingOverlay: View {
                 // 5. Organic All-Clear sculptural outward halo ripple (zero GPU cost when idle)
                 if isCelebrating {
                     let rippleBleed = Self.rippleBleed
+                    let maxDim = max(proxy.size.width, proxy.size.height, 1.0)
+                    let targetScale = 1.0 + min(14.0 / maxDim, 0.032)
+                    let currentScale = 1.0 + (targetScale - 1.0) * rippleProgress
+
                     ZStack {
                         ringShape
                             .stroke(
@@ -463,7 +467,7 @@ public struct PerimeterProgressRingOverlay: View {
                             .padding(rippleBleed + effectiveInset)
                             .blur(radius: 1.0)
                     }
-                    .scaleEffect(rippleScale)
+                    .scaleEffect(currentScale)
                     .frame(
                         width: proxy.size.width + rippleBleed * 2,
                         height: proxy.size.height + rippleBleed * 2
@@ -478,6 +482,7 @@ public struct PerimeterProgressRingOverlay: View {
                     .opacity(rippleOpacity)
                     .position(x: proxy.size.width * 0.5, y: proxy.size.height * 0.5)
                     .allowsHitTesting(false)
+                    .id(rippleGeneration)
                 }
             }
         }
@@ -498,14 +503,14 @@ public struct PerimeterProgressRingOverlay: View {
         resetTransaction.disablesAnimations = true
         withTransaction(resetTransaction) {
             isCelebrating = true
-            rippleScale = 1.0
+            rippleProgress = 0.0
             rippleOpacity = 0.65
         }
 
         DispatchQueue.main.async {
             guard rippleGeneration == activeGeneration else { return }
             withAnimation(.easeOut(duration: 1.15)) {
-                rippleScale = 1.032
+                rippleProgress = 1.0
                 rippleOpacity = 0.0
             }
         }
@@ -513,7 +518,7 @@ public struct PerimeterProgressRingOverlay: View {
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.22) {
             guard rippleGeneration == activeGeneration else { return }
             isCelebrating = false
-            rippleScale = 1.0
+            rippleProgress = 0.0
             rippleOpacity = 0.0
         }
     }

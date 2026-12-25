@@ -24,9 +24,9 @@ public struct NotchGeometry: Equatable, Sendable {
     public let isDynamicIslandStyle: Bool
     /// Corner radius for the floating card housing.
     public let bottomCornerRadius: CGFloat
-    /// Exact visual width of the floating `"Tasks for Today"` card (excluding transparent shadow gutter).
+    /// Preferred visual width of the floating `"Tasks for Today"` card (excluding shadow gutter).
     public let expandedCardWidth: CGFloat
-    /// Transparent left/right margin reserved inside the panel for floating drop shadow & ring bloom.
+    /// Preferred transparent left/right margin reserved inside the panel for floating drop shadow & ring bloom.
     public let horizontalShadowGutter: CGFloat
     /// Transparent bottom margin reserved inside the panel so the bottom edge, ring & shadow never clip.
     public let bottomShadowGutter: CGFloat
@@ -53,6 +53,19 @@ public struct NotchGeometry: Equatable, Sendable {
         hasHardwareCutout ? (safeAreaTop + 10) : 16
     }
 
+    /// Effective horizontal shadow gutter scaled down gracefully on narrow/portrait displays (< 424pt).
+    public var effectiveHorizontalGutter: CGFloat {
+        let maxPanelW = expandedPanelWidth
+        let maxGutter = max(8, (maxPanelW - 260) * 0.5)
+        return min(horizontalShadowGutter, maxGutter)
+    }
+
+    /// Effective visual width of the floating card that always fits cleanly inside `expandedPanelWidth`.
+    public var effectiveCardWidth: CGFloat {
+        let available = max(240, expandedPanelWidth - (effectiveHorizontalGutter * 2))
+        return min(expandedCardWidth, available)
+    }
+
     /// Generous device-specific hover activation zone in global screen coordinates
     /// (bottom-left origin matching `NSEvent.mouseLocation` and `NSScreen.frame`).
     /// Approaching the camera pill or top center from ANY direction hits cleanly on the first try.
@@ -75,9 +88,26 @@ public struct NotchGeometry: Equatable, Sendable {
             height = 40
         }
 
-        let originX = anchorCenterX - (width * 0.5)
+        let clampedWidth = min(width, max(96, screenFrame.width - 16))
+        let originX = anchorCenterX - (clampedWidth * 0.5)
         let originY = anchorTopY - height
-        return NSRect(x: round(originX), y: round(originY), width: round(width), height: round(height))
+        return NSRect(x: round(originX), y: round(originY), width: round(clampedWidth), height: round(height))
+    }
+
+    /// Tight click-hit rect while collapsed (in top-left panel coordinates inside `collapsedFrame`).
+    /// Ensures clicks on neighboring menu bar items & underlying app toolbars pass straight through.
+    public var collapsedLocalHitRect: NSRect {
+        let frame = collapsedFrame
+        switch deviceProfile {
+        case .dynamicIsland, .wideNotch:
+            let w = min(frame.width, cutoutRect.width + 16)
+            let h = min(frame.height, safeAreaTop + 10)
+            return NSRect(x: (frame.width - w) * 0.5, y: 0, width: w, height: h)
+        case .noCutout:
+            let w: CGFloat = 76
+            let h: CGFloat = 28
+            return NSRect(x: (frame.width - w) * 0.5, y: 4, width: w, height: h)
+        }
     }
 
     /// Collapsed panel frame matching `hoverTriggerRect` so touch taps and visual cues align cleanly.
@@ -87,7 +117,7 @@ public struct NotchGeometry: Equatable, Sendable {
 
     /// Total width of the expanded transparent `NSPanel` (floating card + left/right shadow gutters).
     public var expandedPanelWidth: CGFloat {
-        let maxAvailableWidth = max(280, screenFrame.width - 16)
+        let maxAvailableWidth = max(260, screenFrame.width - 16)
         return min(expandedCardWidth + (horizontalShadowGutter * 2), maxAvailableWidth)
     }
 
@@ -114,17 +144,30 @@ public struct NotchGeometry: Equatable, Sendable {
 
     /// Returns the floating card's visual rect inside global screen coordinates.
     public func expandedCardScreenRect(for expandedPanelFrame: NSRect) -> NSRect {
-        let cardX = expandedPanelFrame.minX + horizontalShadowGutter
-        let cardW = max(0, expandedPanelFrame.width - (horizontalShadowGutter * 2))
+        let gutter = effectiveHorizontalGutter
+        let cardX = expandedPanelFrame.minX + gutter
+        let cardW = max(0, expandedPanelFrame.width - (gutter * 2))
         let cardTop = expandedPanelFrame.maxY - topBridgeHeight
         let cardH = max(0, expandedPanelFrame.height - topBridgeHeight - bottomShadowGutter)
         return NSRect(x: cardX, y: cardTop - cardH, width: cardW, height: cardH)
     }
 
     /// Continuous safe zone uniting `hoverTriggerRect`, the floating card, and the full vertical
-    /// bridge connecting them — zero dead gap anywhere when moving from camera pill into card.
+    /// bridge connecting them — zero dead gap anywhere when moving from camera pill into card,
+    /// and clamped to `screenFrame.maxY` so stacked vertical monitors never bleed across displays.
     public func isPointInExpandedSafeZone(_ screenPoint: NSPoint, expandedPanelFrame: NSRect) -> Bool {
-        let paddedTrigger = hoverTriggerRect.insetBy(dx: -14, dy: -8)
+        guard screenPoint.y <= screenFrame.maxY else {
+            return false
+        }
+
+        let rawTrigger = hoverTriggerRect.insetBy(dx: -14, dy: -8)
+        let triggerMaxY = min(rawTrigger.maxY, screenFrame.maxY)
+        let paddedTrigger = NSRect(
+            x: rawTrigger.minX,
+            y: rawTrigger.minY,
+            width: rawTrigger.width,
+            height: max(0, triggerMaxY - rawTrigger.minY)
+        )
         if paddedTrigger.contains(screenPoint) {
             return true
         }
@@ -138,7 +181,7 @@ public struct NotchGeometry: Equatable, Sendable {
         // Seamless bridge spanning from top of trigger down to top of card.
         let bridgeWidth = max(paddedTrigger.width, paddedCard.width)
         let bridgeBottom = min(paddedTrigger.minY, paddedCard.maxY)
-        let bridgeTop = max(paddedTrigger.maxY, paddedCard.maxY)
+        let bridgeTop = min(max(paddedTrigger.maxY, paddedCard.maxY), screenFrame.maxY)
         let bridgeRect = NSRect(
             x: anchorCenterX - (bridgeWidth * 0.5),
             y: bridgeBottom,
@@ -173,12 +216,16 @@ public struct NotchGeometry: Equatable, Sendable {
     ) -> NotchGeometry {
         let hasTopInset = safeAreaTop > 0
 
-        if hasTopInset, let left = auxiliaryTopLeft, let right = auxiliaryTopRight {
+        if hasTopInset,
+           let left = auxiliaryTopLeft,
+           let right = auxiliaryTopRight,
+           left.width > 0,
+           right.width > 0 {
             let cutoutMinX = left.maxX
             let cutoutMaxX = right.minX
             let rawWidth = cutoutMaxX - cutoutMinX
 
-            if rawWidth > 8 {
+            if rawWidth > 8 && rawWidth < (screenFrame.width * 0.5) {
                 let cutoutRect = NSRect(
                     x: cutoutMinX,
                     y: screenFrame.maxY - safeAreaTop,
@@ -233,16 +280,11 @@ public struct NotchGeometry: Equatable, Sendable {
         )
     }
 
-    /// Computes geometry for the given `NSScreen` (or the best available active screen).
+    /// Computes geometry for the given `NSScreen` (or `nil` if no screens are currently attached).
     @MainActor
-    public static func current(for screen: NSScreen? = nil) -> NotchGeometry {
+    public static func currentOrNil(for screen: NSScreen? = nil) -> NotchGeometry? {
         guard let target = screen ?? preferredScreen() else {
-            return compute(
-                screenFrame: NSRect(x: 0, y: 0, width: 1512, height: 993),
-                safeAreaTop: 40,
-                auxiliaryTopLeft: NSRect(x: 0, y: 953, width: 726.5, height: 40),
-                auxiliaryTopRight: NSRect(x: 785.5, y: 953, width: 726.5, height: 40)
-            )
+            return nil
         }
 
         if #available(macOS 12.0, *) {
@@ -260,6 +302,18 @@ public struct NotchGeometry: Equatable, Sendable {
                 auxiliaryTopRight: nil
             )
         }
+    }
+
+    /// Computes geometry for the given `NSScreen` (falling back to M5 Pro metrics only when
+    /// running headless/without attached displays, e.g. offscreen snapshot rendering).
+    @MainActor
+    public static func current(for screen: NSScreen? = nil) -> NotchGeometry {
+        currentOrNil(for: screen) ?? compute(
+            screenFrame: NSRect(x: 0, y: 0, width: 1512, height: 993),
+            safeAreaTop: 40,
+            auxiliaryTopLeft: NSRect(x: 0, y: 953, width: 726.5, height: 40),
+            auxiliaryTopRight: NSRect(x: 785.5, y: 953, width: 726.5, height: 40)
+        )
     }
 
     /// Chooses the built-in notch/island display if present, otherwise the screen under

@@ -1,11 +1,13 @@
 import Foundation
 import ImageIO
+import UniformTypeIdentifiers
 
 /// Errors thrown while validating or persisting an original profile avatar file.
 public enum AvatarStorageError: Error, LocalizedError, Equatable, Sendable {
     case isDirectory
     case emptyFile
     case unreadableImage
+    case fileTooLarge
 
     public var errorDescription: String? {
         switch self {
@@ -15,15 +17,28 @@ public enum AvatarStorageError: Error, LocalizedError, Equatable, Sendable {
             return "The selected image file is empty."
         case .unreadableImage:
             return "The selected file is not a valid readable image."
+        case .fileTooLarge:
+            return "The selected image file exceeds the 25 MB size limit."
         }
     }
 }
 
 /// Persists user profile avatar files verbatim (byte-for-byte) with zero re-encoding,
-/// zero compression, and zero downsampling under `<baseDirectoryURL>/Avatars/`.
+/// zero compression, and zero downsampling under `<baseDirectoryURL>/Avatars/`
+/// using owner-only POSIX permissions (`0700`/`0600`) and strict symlink/bomb defenses.
 public final class AvatarStorageManager: Sendable {
     public static let avatarsFolderName: String = "Avatars"
+    public static let maxFileSizeBytes: Int = 25 * 1024 * 1024
+    public static let maxPixelDimension: Int = 16_384
+    public static let maxTotalPixels: Int = 100_000_000
+
     private static let filePrefix: String = "profile_avatar_"
+    private static let dangerousExtensions: Set<String> = [
+        "html", "htm", "xhtml", "svg", "svgz", "xml",
+        "js", "mjs", "cjs", "php", "py", "rb", "pl",
+        "sh", "bash", "zsh", "command", "app", "scpt", "applescript",
+        "plist", "exe", "dmg", "pkg", "bat", "cmd", "ps1", "pdf"
+    ]
 
     public let baseDirectoryURL: URL
     public let avatarsDirectoryURL: URL
@@ -44,10 +59,11 @@ public final class AvatarStorageManager: Sendable {
     }
 
     /// Copies the exact raw bytes of `sourceURL` atomically into `Avatars/profile_avatar_<uuid>.<ext>`,
-    /// inspects pixel dimensions read-only via ImageIO (respecting EXIF orientation 5–8),
-    /// and cleans up any previous avatar files only after the new file is safely written.
+    /// validates regular-file/size/raster-UTType/pixel-dimension bounds read-only via ImageIO
+    /// (respecting EXIF orientation 5–8), and optionally cleans up previous avatar files.
     public func saveOriginalImage(
-        from sourceURL: URL
+        from sourceURL: URL,
+        cleanupPrevious: Bool = true
     ) throws -> (filename: String, pixelWidth: Int?, pixelHeight: Int?, fileSizeBytes: Int) {
         let didStartAccess = sourceURL.startAccessingSecurityScopedResource()
         defer {
@@ -56,22 +72,56 @@ public final class AvatarStorageManager: Sendable {
             }
         }
 
-        var isDir: ObjCBool = false
-        guard FileManager.default.fileExists(atPath: sourceURL.path, isDirectory: &isDir),
-              !isDir.boolValue else {
+        let values = try? sourceURL.resourceValues(
+            forKeys: [.isDirectoryKey, .isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey]
+        )
+        if values?.isDirectory == true {
             throw AvatarStorageError.isDirectory
+        }
+        guard values?.isSymbolicLink != true,
+              values?.isRegularFile == true else {
+            // Double-check directories that may not report resourceValues identically
+            var isDir: ObjCBool = false
+            if FileManager.default.fileExists(atPath: sourceURL.path, isDirectory: &isDir), isDir.boolValue {
+                throw AvatarStorageError.isDirectory
+            }
+            throw AvatarStorageError.unreadableImage
+        }
+
+        if let size = values?.fileSize {
+            if size <= 0 {
+                throw AvatarStorageError.emptyFile
+            }
+            if size > Self.maxFileSizeBytes {
+                throw AvatarStorageError.fileTooLarge
+            }
         }
 
         let rawData = try Data(contentsOf: sourceURL)
         guard !rawData.isEmpty else {
             throw AvatarStorageError.emptyFile
         }
+        guard rawData.count <= Self.maxFileSizeBytes else {
+            throw AvatarStorageError.fileTooLarge
+        }
 
-        // Validate that the bytes represent a real image with at least 1 readable frame
-        // WITHOUT decoding pixel buffers or re-encoding the original file.
+        // Validate real raster image header WITHOUT decoding pixel buffers or re-encoding.
         let validationOptions: [CFString: Any] = [kCGImageSourceShouldCache: false]
         guard let imageSource = CGImageSourceCreateWithData(rawData as CFData, validationOptions as CFDictionary),
-              CGImageSourceGetCount(imageSource) >= 1 else {
+              CGImageSourceGetCount(imageSource) >= 1,
+              let utiString = CGImageSourceGetType(imageSource) as String?,
+              let sourceType = UTType(utiString),
+              sourceType.conforms(to: .image),
+              !sourceType.conforms(to: .pdf),
+              !sourceType.conforms(to: .svg) else {
+            throw AvatarStorageError.unreadableImage
+        }
+
+        // Require readable positive dimensions and reject decompression bombs.
+        guard let dimensions = Self.readPixelDimensions(from: imageSource),
+              dimensions.width <= Self.maxPixelDimension,
+              dimensions.height <= Self.maxPixelDimension,
+              Int64(dimensions.width) * Int64(dimensions.height) <= Int64(Self.maxTotalPixels) else {
             throw AvatarStorageError.unreadableImage
         }
 
@@ -79,39 +129,48 @@ public final class AvatarStorageManager: Sendable {
             .trimmingCharacters(in: .whitespacesAndNewlines)
             .lowercased()
         let sanitizedExt = rawExt.filter { $0.isASCII && ($0.isLetter || $0.isNumber) }
-        let fileExt = sanitizedExt.isEmpty ? "img" : sanitizedExt
+        let fileExt: String
+        if sanitizedExt.isEmpty {
+            fileExt = "img"
+        } else if Self.dangerousExtensions.contains(sanitizedExt) {
+            fileExt = sourceType.preferredFilenameExtension ?? "img"
+        } else {
+            fileExt = sanitizedExt
+        }
         let filename = "\(Self.filePrefix)\(UUID().uuidString.lowercased()).\(fileExt)"
 
-        try FileManager.default.createDirectory(
-            at: avatarsDirectoryURL,
-            withIntermediateDirectories: true,
-            attributes: nil
-        )
-
+        try PersistenceManager.ensureSecureDirectory(at: avatarsDirectoryURL)
         let destinationURL = avatarsDirectoryURL.appendingPathComponent(filename, isDirectory: false)
-        try rawData.write(to: destinationURL, options: [.atomic])
+        try PersistenceManager.writeAtomicallySecure(data: rawData, to: destinationURL)
 
-        let dimensions = Self.readPixelDimensions(from: imageSource)
-        cleanupPreviousAvatars(keeping: filename)
+        if cleanupPrevious {
+            cleanupPreviousAvatars(keeping: filename)
+        }
 
         return (
             filename: filename,
-            pixelWidth: dimensions?.width,
-            pixelHeight: dimensions?.height,
+            pixelWidth: dimensions.width,
+            pixelHeight: dimensions.height,
             fileSizeBytes: rawData.count
         )
     }
 
-    /// Resolves the on-disk file URL for `config` if a valid, readable regular avatar file exists.
+    /// Resolves the on-disk file URL for `config` if a valid, regular, non-symlink avatar file exists
+    /// strictly inside `avatarsDirectoryURL`.
     public func avatarURL(for config: ProfileAvatarConfig) -> URL? {
         guard let filename = config.filename, Self.isSafeFilename(filename) else {
             return nil
         }
         let candidate = avatarsDirectoryURL.appendingPathComponent(filename, isDirectory: false)
-        var isDir: ObjCBool = false
-        guard FileManager.default.fileExists(atPath: candidate.path, isDirectory: &isDir),
-              !isDir.boolValue,
+        guard let values = try? candidate.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey]),
+              values.isSymbolicLink == false,
+              values.isRegularFile == true,
               FileManager.default.isReadableFile(atPath: candidate.path) else {
+            return nil
+        }
+        let resolvedDir = avatarsDirectoryURL.resolvingSymlinksInPath().standardizedFileURL.path
+        let resolvedFile = candidate.resolvingSymlinksInPath().standardizedFileURL.path
+        guard resolvedFile.hasPrefix(resolvedDir + "/") else {
             return nil
         }
         return candidate
@@ -122,20 +181,25 @@ public final class AvatarStorageManager: Sendable {
         if let filename {
             guard Self.isSafeFilename(filename) else { return }
             let target = avatarsDirectoryURL.appendingPathComponent(filename, isDirectory: false)
-            if FileManager.default.fileExists(atPath: target.path) {
-                try? FileManager.default.removeItem(at: target)
+            guard let values = try? target.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey]),
+                  values.isSymbolicLink == false,
+                  values.isRegularFile == true else {
+                return
             }
+            let resolvedDir = avatarsDirectoryURL.resolvingSymlinksInPath().standardizedFileURL.path
+            let resolvedFile = target.resolvingSymlinksInPath().standardizedFileURL.path
+            guard resolvedFile.hasPrefix(resolvedDir + "/") else { return }
+            try? FileManager.default.removeItem(at: target)
         } else {
             cleanupPreviousAvatars(keeping: nil)
         }
     }
 
-    // MARK: - Private Helpers
-
-    private func cleanupPreviousAvatars(keeping keptFilename: String?) {
+    /// Deletes any previous `profile_avatar_*` files inside `avatarsDirectoryURL` except `keptFilename`.
+    public func cleanupPreviousAvatars(keeping keptFilename: String?) {
         guard let entries = try? FileManager.default.contentsOfDirectory(
             at: avatarsDirectoryURL,
-            includingPropertiesForKeys: nil,
+            includingPropertiesForKeys: [.isSymbolicLinkKey],
             options: [.skipsHiddenFiles]
         ) else {
             return
@@ -149,11 +213,16 @@ public final class AvatarStorageManager: Sendable {
         }
     }
 
+    // MARK: - Private Helpers
+
     private static func isSafeFilename(_ filename: String) -> Bool {
         guard !filename.isEmpty,
+              filename.hasPrefix(filePrefix),
+              !filename.hasPrefix("."),
               !filename.contains("/"),
               !filename.contains("\\"),
-              !filename.contains("..") else {
+              !filename.contains(".."),
+              !filename.unicodeScalars.contains(where: { $0.value <= 0x1F || $0.value == 0x7F }) else {
             return false
         }
         return true

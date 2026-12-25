@@ -1,5 +1,23 @@
+import Observation
 import SwiftUI
 import TaskatyCore
+
+/// Lightweight observable bridge owned by `DynamicIslandController` so `NSHostingView.rootView`
+/// is allocated **once** and never thrashed on 1-second focus ticks or mouse movement.
+@MainActor
+@Observable
+public final class DynamicIslandBridge {
+    public var geometry: NotchGeometry
+    public var isExpanded: Bool = false
+    public var isHoveringCollapsed: Bool = false
+    public var showsQuickAdd: Bool = false
+    public var isRingHovered: Bool = false
+    public var showsTimerLens: Bool = false
+
+    public init(geometry: NotchGeometry) {
+        self.geometry = geometry
+    }
+}
 
 /// Reports the exact rendered height of the floating Dynamic Island card so the host `NSPanel`
 /// always sizes tightly around it with generous shadow/glow clearance and ZERO bottom clipping.
@@ -23,24 +41,16 @@ private struct DynamicIslandRingFrameKey: PreferenceKey {
 }
 
 /// Collapsed & expanded SwiftUI surface rendered inside the transparent floating `DynamicIslandPanel`.
-///
-/// Design rules:
-/// - **True floating box** directly below the hardware Dynamic Island / camera pill — NO giant
-///   black background slab extending around all edges!
-/// - **Collapsed state**: Invisible hover/tap trigger aligned flush over the camera pill with only
-///   a whisper-subtle thin luminous micro-indicator tucked beneath it (never blocking menu bar items).
-/// - **NO orange "Reminders" header** — starts directly with **"Tasks for Today"**.
-/// - **Default Dark Theme** (deep obsidian floating card + glowing white perimeter ring), switching
-///   smoothly to **Warm Ivory Light Theme** (`#FDFBF7` floating card + crisp charcoal perimeter ring).
-/// - **Zero direct countdown text** — surrounding `PerimeterProgressRing` alone conveys day progress.
 public struct DynamicIslandCardView: View {
     public let store: TaskStore
-    public let geometry: NotchGeometry
-    public let isExpanded: Bool
-    public let isHoveringCollapsed: Bool
-    public let showsQuickAdd: Bool
-    public let isRingHovered: Bool
-    public let showsTimerLens: Bool
+    private let bridge: DynamicIslandBridge?
+    private let staticGeometry: NotchGeometry
+    private let staticIsExpanded: Bool
+    private let staticIsHoveringCollapsed: Bool
+    private let staticShowsQuickAdd: Bool
+    private let staticIsRingHovered: Bool
+    private let staticShowsTimerLens: Bool
+
     public let onToggleExpand: () -> Void
     public let onOpenMainWindow: () -> Void
     public let onSetQuickAddVisible: (Bool) -> Void
@@ -56,7 +66,43 @@ public struct DynamicIslandCardView: View {
     @ViewState private var isQuickAddFocused: Bool = false
     @ViewState private var dismissedPredictionDraft: String?
     @ViewState private var selectedTimerSlotIndex: Int = 0
+    @ViewState private var quickAddFocusTask: Task<Void, Never>? = nil
 
+    /// Live controller-backed initializer (zero `rootView` replacement).
+    public init(
+        store: TaskStore,
+        bridge: DynamicIslandBridge,
+        onToggleExpand: @escaping () -> Void = {},
+        onOpenMainWindow: @escaping () -> Void = {},
+        onSetQuickAddVisible: @escaping (Bool) -> Void = { _ in },
+        onSubmitQuickAdd: @escaping (String) -> Void = { _ in },
+        onTaskInteraction: @escaping () -> Void = {},
+        onMeasuredHeightChange: @escaping (CGFloat) -> Void = { _ in },
+        onRingFrameChange: @escaping (CGRect) -> Void = { _ in },
+        onSetTimerLensVisible: @escaping (Bool) -> Void = { _ in }
+    ) {
+        self.store = store
+        self.bridge = bridge
+        self.staticGeometry = bridge.geometry
+        self.staticIsExpanded = bridge.isExpanded
+        self.staticIsHoveringCollapsed = bridge.isHoveringCollapsed
+        self.staticShowsQuickAdd = bridge.showsQuickAdd
+        self.staticIsRingHovered = bridge.isRingHovered
+        self.staticShowsTimerLens = bridge.showsTimerLens
+        self.onToggleExpand = onToggleExpand
+        self.onOpenMainWindow = onOpenMainWindow
+        self.onSetQuickAddVisible = onSetQuickAddVisible
+        self.onSubmitQuickAdd = onSubmitQuickAdd
+        self.onTaskInteraction = onTaskInteraction
+        self.onMeasuredHeightChange = onMeasuredHeightChange
+        self.onRingFrameChange = onRingFrameChange
+        self.onSetTimerLensVisible = onSetTimerLensVisible
+        self.forceExpandForSnapshot = false
+        self.forceRingHoverForSnapshot = false
+        self._quickAddText = State(initialValue: "")
+    }
+
+    /// Snapshot / static initializer preserving full backward compatibility.
     public init(
         store: TaskStore,
         geometry: NotchGeometry,
@@ -79,12 +125,13 @@ public struct DynamicIslandCardView: View {
         forceRingHoverForSnapshot: Bool = false
     ) {
         self.store = store
-        self.geometry = geometry
-        self.isExpanded = isExpanded
-        self.isHoveringCollapsed = isHoveringCollapsed
-        self.showsQuickAdd = showsQuickAdd
-        self.isRingHovered = isRingHovered
-        self.showsTimerLens = forceExpandForSnapshot ? (initialShowsTimerLens || showsTimerLens) : showsTimerLens
+        self.bridge = nil
+        self.staticGeometry = geometry
+        self.staticIsExpanded = isExpanded
+        self.staticIsHoveringCollapsed = isHoveringCollapsed
+        self.staticShowsQuickAdd = showsQuickAdd
+        self.staticIsRingHovered = isRingHovered
+        self.staticShowsTimerLens = forceExpandForSnapshot ? (initialShowsTimerLens || showsTimerLens) : showsTimerLens
         self.onToggleExpand = onToggleExpand
         self.onOpenMainWindow = onOpenMainWindow
         self.onSetQuickAddVisible = onSetQuickAddVisible
@@ -98,6 +145,15 @@ public struct DynamicIslandCardView: View {
         self._quickAddText = State(initialValue: initialQuickAddText)
     }
 
+    // MARK: - Live State Accessors
+
+    private var geometry: NotchGeometry { bridge?.geometry ?? staticGeometry }
+    private var isExpanded: Bool { bridge?.isExpanded ?? staticIsExpanded }
+    private var isHoveringCollapsed: Bool { bridge?.isHoveringCollapsed ?? staticIsHoveringCollapsed }
+    private var showsQuickAdd: Bool { bridge?.showsQuickAdd ?? staticShowsQuickAdd }
+    private var isRingHovered: Bool { bridge?.isRingHovered ?? staticIsRingHovered }
+    private var showsTimerLens: Bool { bridge?.showsTimerLens ?? staticShowsTimerLens }
+
     private var palette: TaskatyPalette {
         TaskatyPalette.resolve(from: store.settings)
     }
@@ -110,6 +166,18 @@ public struct DynamicIslandCardView: View {
         forceExpandForSnapshot || isExpanded
     }
 
+    /// Fallback task-list content height estimate (used both for layout cap & scrolling decision).
+    private static func estimatedTaskRowsHeight(for store: TaskStore) -> CGFloat {
+        if store.activeTasks.isEmpty {
+            return 52
+        }
+        var sum: CGFloat = 0
+        for task in store.activeTasks {
+            sum += (task.isProgression && !task.steps.isEmpty) ? 108 : 42
+        }
+        return sum
+    }
+
     /// Fallback height estimate before the first layout measurement pass reports exact height.
     public static func estimatedCardHeight(
         for store: TaskStore,
@@ -119,21 +187,7 @@ public struct DynamicIslandCardView: View {
         let preMidnightHeight: CGFloat = store.activePreMidnightPrompt != nil ? 76 : 0
         let focusPulseHeight: CGFloat = store.activeFocusSession != nil ? 48 : 0
         let quickAddHeight: CGFloat = showsQuickAdd ? 52 : 0
-
-        let taskRowsHeight: CGFloat
-        if store.activeTasks.isEmpty {
-            taskRowsHeight = 52
-        } else {
-            var sum: CGFloat = 0
-            for task in store.activeTasks {
-                if task.isProgression && !task.steps.isEmpty {
-                    sum += 108
-                } else {
-                    sum += 42
-                }
-            }
-            taskRowsHeight = min(sum, 320)
-        }
+        let taskRowsHeight = min(estimatedTaskRowsHeight(for: store), 286)
 
         return headerAndFooter + preMidnightHeight + focusPulseHeight + quickAddHeight + taskRowsHeight
     }
@@ -148,17 +202,19 @@ public struct DynamicIslandCardView: View {
     }
 
     public var body: some View {
-        ZStack(alignment: .top) {
+        let effectiveWidth = geometry.effectiveCardWidth
+        let effectiveGutter = geometry.effectiveHorizontalGutter
+
+        return ZStack(alignment: .top) {
             if effectivelyExpanded {
                 VStack(spacing: 0) {
-                    // Invisible hover bridge spanning the hardware camera pill & tiny gap
-                    // so moving the cursor from the camera down into the floating box never triggers mouseExited.
+                    // Invisible hover bridge spanning the hardware camera pill & tiny gap.
                     Color.clear
-                        .frame(width: geometry.expandedCardWidth, height: geometry.topBridgeHeight)
-                        .contentShape(Rectangle())
+                        .frame(width: effectiveWidth, height: geometry.topBridgeHeight)
+                        .allowsHitTesting(false)
 
                     floatingExpandedCard
-                        .frame(width: geometry.expandedCardWidth)
+                        .frame(width: effectiveWidth)
                         .background {
                             GeometryReader { proxy in
                                 Color.clear
@@ -178,7 +234,7 @@ public struct DynamicIslandCardView: View {
                         .frame(height: geometry.bottomShadowGutter)
                         .allowsHitTesting(false)
                 }
-                .padding(.horizontal, geometry.horizontalShadowGutter)
+                .padding(.horizontal, effectiveGutter)
                 .frame(maxWidth: .infinity, alignment: .top)
                 .transition(
                     .opacity
@@ -207,9 +263,12 @@ public struct DynamicIslandCardView: View {
         .taskatyLanguage(store.settings.language)
         .environment(\.colorScheme, palette.colorScheme)
         .onChange(of: showsQuickAdd) { _, visible in
+            quickAddFocusTask?.cancel()
+            quickAddFocusTask = nil
             if visible {
-                Task { @MainActor in
+                quickAddFocusTask = Task { @MainActor in
                     try? await Task.sleep(nanoseconds: 60_000_000)
+                    guard !Task.isCancelled, self.showsQuickAdd else { return }
                     isQuickAddFocused = true
                 }
             } else {
@@ -227,6 +286,8 @@ public struct DynamicIslandCardView: View {
         }
         .onChange(of: isExpanded) { _, expanded in
             if !expanded && !forceExpandForSnapshot {
+                quickAddFocusTask?.cancel()
+                quickAddFocusTask = nil
                 selectedTimerSlotIndex = 0
             }
         }
@@ -234,6 +295,10 @@ public struct DynamicIslandCardView: View {
             if !visible {
                 selectedTimerSlotIndex = 0
             }
+        }
+        .onDisappear {
+            quickAddFocusTask?.cancel()
+            quickAddFocusTask = nil
         }
     }
 
@@ -252,13 +317,10 @@ public struct DynamicIslandCardView: View {
             onToggleExpand()
         } label: {
             ZStack(alignment: .top) {
-                // Fully transparent generous hit target spanning the physical cutout & margins.
                 Color.clear
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .contentShape(Rectangle())
 
-                // Cutout displays (M5 Pro Dynamic Island / M1–M4 Notch): whisper pearl dot ONLY
-                // when tasks remain, focusing, or on hover dwell — zero awkward floating horizontal line!
                 if geometry.hasHardwareCutout {
                     if showDot {
                         Circle()
@@ -309,8 +371,7 @@ public struct DynamicIslandCardView: View {
         .animation(TaskatyMetrics.easeHover, value: isHoveringCollapsed)
         .animation(TaskatyMetrics.easeHover, value: showDot)
         .animation(TaskatyMetrics.easeHover, value: isFocusing)
-        .accessibilityLabel("Expand Taskaty Dynamic Island")
-        .accessibilityValue("\(incompleteCount) tasks remaining")
+        .accessibilityLabel(l10n.showIsland)
     }
 
     // MARK: - Floating Expanded Box ("Tasks for Today" + Interactive Perimeter Ring + Single-Slot Cycle Lens)
@@ -321,20 +382,39 @@ public struct DynamicIslandCardView: View {
         let pagerLabel: String
         let remaining: TimeInterval
         let totalHours: Double
+        let isFocusSession: Bool
         let subtitleDetail: String
     }
 
     private func buildTimerSlots(at now: Date) -> [TimerSlot] {
         var slots: [TimerSlot] = []
+
+        // Prepend active Focus session as slot 0 so Timer Lens matches the active perimeter ring!
+        if let focus = store.activeFocusSession {
+            let trimmed = focus.taskTitle.trimmingCharacters(in: .whitespacesAndNewlines)
+            slots.append(
+                TimerSlot(
+                    id: "focus-\(focus.taskId.uuidString)",
+                    eyebrow: l10n.focusPulseLabel.uppercased(),
+                    pagerLabel: l10n.isArabic ? "تركيز" : "Focus",
+                    remaining: max(0, focus.remainingSeconds),
+                    totalHours: max(1.0 / 60.0, focus.durationSeconds / 3600.0),
+                    isFocusSession: true,
+                    subtitleDetail: trimmed
+                )
+            )
+        }
+
         let todayRemaining = max(0, DayProgressCalculator.timeUntilMidnight(from: now))
         slots.append(
             TimerSlot(
                 id: "today",
-                eyebrow: "TODAY",
-                pagerLabel: "Today",
+                eyebrow: l10n.isArabic ? "اليوم" : "TODAY",
+                pagerLabel: l10n.isArabic ? "اليوم" : "Today",
                 remaining: todayRemaining,
                 totalHours: 24.0,
-                subtitleDetail: "ends 12:00 AM"
+                isFocusSession: false,
+                subtitleDetail: l10n.isArabic ? "ينتهي ١٢:٠٠ ص" : "ends 12:00 AM"
             )
         )
 
@@ -356,10 +436,13 @@ public struct DynamicIslandCardView: View {
             slots.append(
                 TimerSlot(
                     id: task.id.uuidString,
-                    eyebrow: task.period.shortLabel.uppercased() + " TASK",
+                    eyebrow: l10n.isArabic
+                        ? "\(task.period.shortLabel)"
+                        : task.period.shortLabel.uppercased() + " TASK",
                     pagerLabel: pager,
                     remaining: max(0, task.remainingTime(at: now)),
                     totalHours: totalHours,
+                    isFocusSession: false,
                     subtitleDetail: trimmed
                 )
             )
@@ -367,11 +450,21 @@ public struct DynamicIslandCardView: View {
         return slots
     }
 
-    private func formattedHeroDuration(_ interval: TimeInterval) -> String {
+    private func formattedHeroDuration(_ interval: TimeInterval, isFocus: Bool = false) -> String {
         let totalSeconds = max(0, Int(interval.rounded(.down)))
+        if isFocus {
+            let minutes = totalSeconds / 60
+            let seconds = totalSeconds % 60
+            return String(format: "%02d:%02d", minutes, seconds)
+        }
         let hours = totalSeconds / 3600
         let minutes = (totalSeconds % 3600) / 60
         let seconds = totalSeconds % 60
+        if l10n.isArabic {
+            if hours >= 1 { return "\(hours) س \(minutes) د" }
+            if minutes >= 1 { return "\(minutes) د \(String(format: "%02d", seconds)) ث" }
+            return "\(seconds) ث"
+        }
         if hours >= 1 {
             return "\(hours)h \(minutes)m"
         }
@@ -396,6 +489,7 @@ public struct DynamicIslandCardView: View {
         let outerShape = RoundedRectangle(cornerRadius: outerRadius, style: .continuous)
         let innerShape = RoundedRectangle(cornerRadius: outerRadius - 4, style: .continuous)
         let effectiveRingHover = forceRingHoverForSnapshot || isRingHovered || showsTimerLens
+        let activeFocusRunning = (store.activeFocusSession.map { !$0.isPaused }) ?? false
         let ringProgress = store.activeFocusSession?.progress ?? store.dayProgress
 
         return PerimeterProgressRing(
@@ -404,7 +498,7 @@ public struct DynamicIslandCardView: View {
             lineWidth: 2.75,
             ringPadding: 4.5,
             showsLeadingTip: true,
-            showsGlow: palette.isDark || effectiveRingHover || store.activeFocusSession != nil,
+            showsGlow: palette.isDark || effectiveRingHover || activeFocusRunning,
             forceDarkRing: false,
             isHoverHighlighted: effectiveRingHover,
             palette: palette
@@ -459,7 +553,6 @@ public struct DynamicIslandCardView: View {
             .clipShape(innerShape)
         }
         .background {
-            // Crisp floating backdrop fitted tightly to the perimeter ring — NO giant black outer slab!
             outerShape
                 .fill(palette.isDark ? Color(hex: 0x0B0B0E).opacity(0.96) : palette.islandCard.opacity(0.98))
                 .overlay {
@@ -508,13 +601,18 @@ public struct DynamicIslandCardView: View {
                     .lineLimit(1)
                     .truncationMode(.tail)
             }
+            .frame(minWidth: 0, alignment: .leading)
+            .layoutPriority(0)
 
-            Spacer(minLength: 6)
+            Spacer(minLength: 4)
 
             Text(focus.formattedRemaining)
                 .font(.system(size: 13, weight: .semibold, design: .default).monospacedDigit())
                 .foregroundStyle(focus.isPaused ? palette.textSecondary : palette.textPrimary)
                 .contentTransition(.numericText())
+                .lineLimit(1)
+                .fixedSize(horizontal: true, vertical: false)
+                .layoutPriority(1)
 
             HStack(spacing: 3) {
                 focusControlButton(
@@ -541,6 +639,8 @@ public struct DynamicIslandCardView: View {
                     store.stopFocus()
                 }
             }
+            .fixedSize(horizontal: true, vertical: false)
+            .layoutPriority(1)
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 7)
@@ -593,9 +693,19 @@ public struct DynamicIslandCardView: View {
         let safeIndex = min(max(selectedTimerSlotIndex, 0), max(0, slots.count - 1))
         let slot = slots[safeIndex]
         let elapsedHours = max(0, min(slot.totalHours, slot.totalHours - (slot.remaining / 3600.0)))
+        let subtitle: String
+        if slot.isFocusSession {
+            let totalMins = Int((slot.totalHours * 60.0).rounded())
+            subtitle = l10n.isArabic
+                ? "من \(totalMins) د · \(slot.subtitleDetail)"
+                : "of \(totalMins)m · \(slot.subtitleDetail)"
+        } else {
+            subtitle = l10n.isArabic
+                ? String(format: "%.1f س من %.0f س · %@", elapsedHours, slot.totalHours, slot.subtitleDetail)
+                : String(format: "%.1fh of %.0fh · %@", elapsedHours, slot.totalHours, slot.subtitleDetail)
+        }
 
         return ZStack {
-            // Background frosted lens fill (tap anywhere in open air to cycle when mixed, or close when single)
             Color.clear
                 .contentShape(Rectangle())
                 .onTapGesture {
@@ -610,13 +720,12 @@ public struct DynamicIslandCardView: View {
                 }
 
             VStack(spacing: 0) {
-                // Top row: quiet eyebrow + subtle close button
                 HStack(alignment: .center) {
                     Spacer(minLength: 28)
 
                     Text(slot.eyebrow)
                         .font(.system(size: 10.5, weight: .semibold))
-                        .tracking(1.3)
+                        .tracking(l10n.isArabic ? 0 : 1.3)
                         .foregroundStyle(palette.textTertiary)
                         .lineLimit(1)
 
@@ -633,23 +742,22 @@ public struct DynamicIslandCardView: View {
                             .contentShape(Circle())
                     }
                     .buttonStyle(.plain)
-                    .help("Back to tasks")
-                    .accessibilityLabel("Close timer lens")
+                    .help(l10n.isArabic ? "العودة للمهام" : "Back to tasks")
+                    .accessibilityLabel(l10n.isArabic ? "إغلاق المؤقت" : "Close timer lens")
                 }
                 .padding(.horizontal, 14)
                 .padding(.top, 12)
 
                 Spacer(minLength: 16)
 
-                // Strictly ONE centered hero numeral in generous negative space
                 VStack(spacing: 6) {
-                    Text(formattedHeroDuration(slot.remaining))
+                    Text(formattedHeroDuration(slot.remaining, isFocus: slot.isFocusSession))
                         .font(.system(size: 42, weight: .semibold, design: .default).monospacedDigit())
                         .tracking(-1.0)
                         .foregroundStyle(palette.textPrimary)
                         .contentTransition(.numericText())
 
-                    Text(String(format: "%.1fh of %.0fh · %@", elapsedHours, slot.totalHours, slot.subtitleDetail))
+                    Text(subtitle)
                         .font(.system(size: 12, weight: .medium).monospacedDigit())
                         .foregroundStyle(palette.textSecondary)
                         .lineLimit(1)
@@ -660,7 +768,6 @@ public struct DynamicIslandCardView: View {
 
                 Spacer(minLength: 16)
 
-                // Mixed timers ONLY: whisper-subtle bottom dot/label switcher. Zero clutter when all share midnight!
                 if slots.count > 1 {
                     HStack(spacing: 14) {
                         ForEach(Array(slots.enumerated()), id: \.element.id) { idx, item in
@@ -703,7 +810,7 @@ public struct DynamicIslandCardView: View {
 
     private var headerRow: some View {
         HStack(alignment: .center, spacing: 8) {
-            Text(TaskatyL10n(store.settings.language).tasksForToday)
+            Text(l10n.tasksForToday)
                 .font(.system(size: 17, weight: .bold, design: .default))
                 .foregroundStyle(palette.textPrimary)
                 .lineLimit(1)
@@ -741,8 +848,8 @@ public struct DynamicIslandCardView: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .help("Open Taskaty window")
-            .accessibilityLabel("Open Taskaty main window")
+            .help(l10n.openTaskaty)
+            .accessibilityLabel(l10n.openTaskaty)
         }
     }
 
@@ -754,7 +861,9 @@ public struct DynamicIslandCardView: View {
                 Image(systemName: "moon.stars")
                     .font(.system(size: 11.5, weight: .semibold))
                     .foregroundStyle(palette.warning)
-                Text("\(prompt.formattedRemaining) until midnight reset")
+                Text(l10n.isArabic
+                     ? "متبقي \(prompt.formattedRemaining) حتى منتصف الليل"
+                     : "\(prompt.formattedRemaining) until midnight reset")
                     .font(.system(size: 11.5, weight: .semibold))
                     .foregroundStyle(palette.textPrimary)
                     .lineLimit(1)
@@ -765,7 +874,7 @@ public struct DynamicIslandCardView: View {
                     onTaskInteraction()
                     store.switchTaskTo24h(taskId: prompt.taskId)
                 } label: {
-                    Text("Switch to 24h")
+                    Text(l10n.switchTo24h)
                         .font(.system(size: 11, weight: .semibold))
                         .foregroundStyle(palette.isDark ? Color(hex: 0x0E0E10) : Color(hex: 0xFDFBF7))
                         .padding(.horizontal, 10)
@@ -782,7 +891,7 @@ public struct DynamicIslandCardView: View {
                     onTaskInteraction()
                     store.dismissPreMidnightPrompt()
                 } label: {
-                    Text("Keep This Day")
+                    Text(l10n.keepThisDay)
                         .font(.system(size: 11, weight: .medium))
                         .foregroundStyle(palette.textSecondary)
                         .padding(.horizontal, 9)
@@ -812,13 +921,16 @@ public struct DynamicIslandCardView: View {
     // MARK: - Task List
 
     private var taskListSection: some View {
-        Group {
+        let rawRowsHeight = Self.estimatedTaskRowsHeight(for: store)
+        let needsScroll = !forceExpandForSnapshot && rawRowsHeight > 286
+
+        return Group {
             if store.activeTasks.isEmpty {
                 HStack(spacing: 8) {
                     Image(systemName: "sparkles")
                         .font(.system(size: 13, weight: .medium))
                         .foregroundStyle(palette.textTertiary)
-                    Text(TaskatyL10n(store.settings.language).isArabic
+                    Text(l10n.isArabic
                          ? "لا توجد مهام اليوم. اضغط + للإضافة."
                          : "All clear for today. Tap + to add a task.")
                         .font(TaskatyTypography.caption)
@@ -826,13 +938,23 @@ public struct DynamicIslandCardView: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.vertical, 12)
-            } else if forceExpandForSnapshot || store.activeTasks.count <= 5 {
+            } else if !needsScroll {
                 taskRowsStack
             } else {
-                ScrollView(.vertical, showsIndicators: false) {
+                ScrollView(.vertical, showsIndicators: true) {
                     taskRowsStack
+                        .padding(.bottom, 10)
                 }
                 .frame(maxHeight: 286)
+                .overlay(alignment: .bottom) {
+                    LinearGradient(
+                        colors: [palette.islandCard.opacity(0), palette.islandCard.opacity(0.92)],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                    .frame(height: 18)
+                    .allowsHitTesting(false)
+                }
             }
         }
     }
@@ -1003,7 +1125,7 @@ public struct DynamicIslandCardView: View {
 
             HStack(spacing: 4) {
                 if let activeStep {
-                    Text("Next:")
+                    Text(l10n.isArabic ? "التالي:" : "Next:")
                         .font(.system(size: 11, weight: .medium))
                         .foregroundStyle(palette.textTertiary)
                     Text(activeStep.title)
@@ -1011,7 +1133,7 @@ public struct DynamicIslandCardView: View {
                         .foregroundStyle(palette.textSecondary)
                         .lineLimit(1)
                 } else {
-                    Text("All steps completed")
+                    Text(l10n.isArabic ? "اكتملت جميع الخطوات" : "All steps completed")
                         .font(.system(size: 11, weight: .medium))
                         .foregroundStyle(palette.textSecondary)
                 }
@@ -1054,7 +1176,7 @@ public struct DynamicIslandCardView: View {
         return HStack(spacing: 8) {
             PredictiveTaskTextField(
                 text: $quickAddText,
-                placeholder: "New task for today...",
+                placeholder: l10n.addTaskPlaceholder,
                 prediction: prediction,
                 font: NSFont.systemFont(ofSize: 13.5, weight: .regular),
                 textColor: textNSColor,
@@ -1083,7 +1205,7 @@ public struct DynamicIslandCardView: View {
                     dismissedPredictionDraft = nil
                     isQuickAddFocused = true
                 } label: {
-                    KeycapBadge("Tab", palette: palette)
+                    KeycapBadge(l10n.pressTabToAccept, palette: palette)
                 }
                 .buttonStyle(.plain)
                 .help("Accept \"\(prediction.canonicalTitle)\" (Tab)")
@@ -1126,7 +1248,7 @@ public struct DynamicIslandCardView: View {
         onSubmitQuickAdd(submitted)
     }
 
-    // MARK: - Footer Row (Spacious Circular "+" Button Inspired by step_12_shot_1.png)
+    // MARK: - Footer Row
 
     private var footerRow: some View {
         HStack(alignment: .center) {
@@ -1160,8 +1282,8 @@ public struct DynamicIslandCardView: View {
                     .contentShape(Circle())
             }
             .buttonStyle(.plain)
-            .help(showsQuickAdd ? "Cancel quick add" : "Add task for today")
-            .accessibilityLabel(showsQuickAdd ? "Cancel new task" : "Add new task for today")
+            .help(showsQuickAdd ? l10n.cancel : l10n.newTask)
+            .accessibilityLabel(showsQuickAdd ? l10n.cancel : l10n.newTask)
         }
         .padding(.top, 2)
     }

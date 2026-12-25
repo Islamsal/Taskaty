@@ -116,7 +116,8 @@ public struct TaskatyL10n: Sendable {
         if isArabic {
             if count == 1 { return "مهمة غير مكتملة من الأمس" }
             if count == 2 { return "مهمتان غير مكتملتين من الأمس" }
-            return "\(count) مهام غير مكتملة من الأمس"
+            if count >= 3 && count <= 10 { return "\(count) مهام غير مكتملة من الأمس" }
+            return "\(count) مهمة غير مكتملة من الأمس"
         } else {
             return count == 1 ? "1 unfinished from yesterday" : "\(count) unfinished from yesterday"
         }
@@ -133,12 +134,15 @@ public struct TaskatyL10n: Sendable {
     // MARK: - Dynamic Island Focus Timer
     public var focusSection: String { t("Focus", "التركيز") }
     public var focusInIsland25m: String { t("Focus in Dynamic Island (25m)", "التركيز في الجزيرة التفاعلية (25 د)") }
+    public var switchFocusToThisTask: String { t("Switch Focus to This Task (25m)", "نقل التركيز لهذه المهمة (25 د)") }
     public var pauseFocus: String { t("Pause Focus", "إيقاف مؤقت للتركيز") }
     public var resumeFocus: String { t("Resume Focus", "استئناف التركيز") }
     public var stopFocus: String { t("Stop Focus", "إنهاء التركيز") }
     public var resetFocus: String { t("Reset", "إعادة ضبط") }
     public var focusPulseLabel: String { t("Focus Pulse", "نبض التركيز") }
     public var focusingNow: String { t("Focusing", "قيد التركيز") }
+    public var allStepsCompleted: String { t("All steps completed", "اكتملت جميع الخطوات") }
+    public var nextStepPrefix: String { t("Next:", "التالي:") }
 
     // MARK: - Top-Center Avatar & Add by iCode
     public var addByICode: String { t("Add by iCode", "إضافة عبر iCode") }
@@ -152,6 +156,12 @@ public struct TaskatyL10n: Sendable {
     public var send: String { t("Send", "إرسال") }
     public var iCodeEmptyError: String {
         t("Enter a valid iCode (for example: TSK-8P4R-19).", "أدخل رمز iCode صحيح (مثال: TSK-8P4R-19).")
+    }
+    public var invalidICodeError: String {
+        t("Enter a valid iCode (format: TSK-XXXX-XX).", "أدخل رمز iCode صحيح (الصيغة: TSK-XXXX-XX).")
+    }
+    public var selfInviteError: String {
+        t("You can’t invite your own iCode.", "لا يمكنك دعوة رمز iCode الخاص بك.")
     }
     public func iCodeQueuedPreview(_ code: String) -> String {
         t("Preview: Invitation ready for \(code).", "معاينة: الدعوة جاهزة للرمز \(code).")

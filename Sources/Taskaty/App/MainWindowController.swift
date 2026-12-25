@@ -6,8 +6,9 @@ import TaskatyCore
 /// Manages the single desktop `NSWindow` hosting `MainWindowView`.
 ///
 /// Closing the window (`×` button or `⌘W`) safely hides it to the background so the Dynamic Island,
-/// midnight timers, and top menu bar item continue running uninterrupted — cleanly exiting macOS
-/// native full-screen first and deferring `orderOut` out of AppKit's synchronous close transaction.
+/// midnight timers, and top menu bar item continue running uninterrupted — cleanly cancelling
+/// sheets/open panels/popovers, exiting macOS native full-screen first, and guarding deferred
+/// `orderOut` calls with a monotonic generation counter so reopening never races with a stale hide.
 @MainActor
 public final class MainWindowController: NSObject, NSWindowDelegate {
     private let store: TaskStore
@@ -19,7 +20,9 @@ public final class MainWindowController: NSObject, NSWindowDelegate {
     private var isObservingTheme = false
     private var lastObservedTheme: ThemeMode?
     private var pendingHideAfterExitFullScreen = false
-    private var isHidingScheduled = false
+    private var isTransitioningFullScreen = false
+    private var pendingHideAfterEnterFullScreen = false
+    private var hideGeneration: UInt64 = 0
     nonisolated(unsafe) private var isShuttingDown = false
 
     public init(store: TaskStore, onPreviewDynamicIsland: @escaping () -> Void) {
@@ -32,13 +35,25 @@ public final class MainWindowController: NSObject, NSWindowDelegate {
         isShuttingDown = true
     }
 
+    public var rawWindow: NSWindow? {
+        window
+    }
+
     public var isVisible: Bool {
         window?.isVisible ?? false
     }
 
+    /// `true` only when the main window is genuinely visible on the user's current Space.
+    public var isVisibleOnActiveSpace: Bool {
+        guard let window else { return false }
+        return window.isVisible && !window.isMiniaturized && window.isOnActiveSpace
+    }
+
     public func showWindow(activating: Bool = true) {
+        // Bump generation immediately so any queued async hide/exit-fullscreen orderOut aborts cleanly.
+        hideGeneration &+= 1
         pendingHideAfterExitFullScreen = false
-        isHidingScheduled = false
+        pendingHideAfterEnterFullScreen = false
 
         ensureWindow()
         applyWindowAppearance()
@@ -60,44 +75,76 @@ public final class MainWindowController: NSObject, NSWindowDelegate {
 
     public func triggerNewTask() {
         showWindow(activating: true)
-        // Drive focus via observable bridge — never replace hostingView.rootView!
         bridge.newTaskTrigger &+= 1
     }
 
-    // MARK: - Safe Background Hide (Zero Black Screen, Zero Close Freeze)
+    // MARK: - Safe Background Hide (Zero Black Screen, Zero Close Freeze, Zero Races)
 
     private func safelyHide(_ targetWindow: NSWindow) {
         guard !isShuttingDown else { return }
 
-        // 1. Cleanly cancel any attached sheets and relinquish first responder before hiding.
+        // 1. Cancel any orphaned standalone NSOpenPanel / NSSavePanel belonging to the app.
+        for candidate in NSApp.windows {
+            if let openPanel = candidate as? NSOpenPanel, openPanel.isVisible {
+                openPanel.cancel(nil)
+            } else if let savePanel = candidate as? NSSavePanel, savePanel.isVisible {
+                savePanel.cancel(nil)
+            }
+        }
+
+        // 2. Dismiss child popover windows cleanly so they never float over an empty desktop.
+        if let children = targetWindow.childWindows {
+            for child in children where child !== targetWindow {
+                child.orderOut(nil)
+            }
+        }
+
+        // 3. Cancel attached sheets and clear first responder.
+        let hadAttachedSheet = !targetWindow.sheets.isEmpty
         for sheet in targetWindow.sheets {
             targetWindow.endSheet(sheet, returnCode: .cancel)
         }
         targetWindow.makeFirstResponder(nil)
 
-        // 2. If in native macOS Full-Screen, exit full-screen FIRST before calling orderOut;
-        //    hiding a full-screen window directly leaves the user trapped on an empty black Space!
-        if targetWindow.styleMask.contains(.fullScreen) {
-            pendingHideAfterExitFullScreen = true
-            targetWindow.toggleFullScreen(nil)
+        // 4. Handle mid-enter full-screen transition safely so user is never trapped on a black Space.
+        if isTransitioningFullScreen && !targetWindow.styleMask.contains(.fullScreen) {
+            pendingHideAfterEnterFullScreen = true
             return
         }
 
-        // 3. Defer orderOut off the synchronous windowShouldClose / AppKit close transaction.
-        guard !isHidingScheduled else { return }
-        isHidingScheduled = true
-        DispatchQueue.main.async { [weak self, weak targetWindow] in
-            guard let self else { return }
-            defer { self.isHidingScheduled = false }
-            guard !self.isShuttingDown,
+        // 5. If in native macOS Full-Screen, exit full-screen FIRST before calling orderOut.
+        if targetWindow.styleMask.contains(.fullScreen) {
+            pendingHideAfterExitFullScreen = true
+            if !isTransitioningFullScreen {
+                targetWindow.toggleFullScreen(nil)
+            }
+            return
+        }
+
+        // 6. Defer orderOut off the synchronous windowShouldClose transaction, waiting for any sheet to close.
+        hideGeneration &+= 1
+        let gen = hideGeneration
+        let delay: TimeInterval = hadAttachedSheet ? 0.28 : 0.0
+        scheduleDeferredOrderOut(targetWindow, generation: gen, delay: delay)
+    }
+
+    private func scheduleDeferredOrderOut(_ targetWindow: NSWindow, generation: UInt64, delay: TimeInterval, attemptsRemaining: Int = 6) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self, weak targetWindow] in
+            guard let self,
+                  !self.isShuttingDown,
+                  self.hideGeneration == generation,
                   !self.pendingHideAfterExitFullScreen,
+                  !self.pendingHideAfterEnterFullScreen,
                   let w = targetWindow,
                   !w.styleMask.contains(.fullScreen) else {
                 return
             }
-            if w.isMiniaturized {
-                w.deminiaturize(nil)
+
+            if w.attachedSheet != nil && attemptsRemaining > 0 {
+                self.scheduleDeferredOrderOut(w, generation: generation, delay: 0.08, attemptsRemaining: attemptsRemaining - 1)
+                return
             }
+
             w.orderOut(nil)
         }
     }
@@ -182,24 +229,42 @@ public final class MainWindowController: NSObject, NSWindowDelegate {
         return false
     }
 
-    public func windowDidExitFullScreen(_ notification: Notification) {
-        guard pendingHideAfterExitFullScreen else { return }
-        pendingHideAfterExitFullScreen = false
-        DispatchQueue.main.async { [weak self] in
-            guard let self,
-                  !self.isShuttingDown,
-                  let w = self.window,
-                  !w.styleMask.contains(.fullScreen) else {
-                return
-            }
-            if w.isMiniaturized {
-                w.deminiaturize(nil)
-            }
-            w.orderOut(nil)
+    public func windowWillEnterFullScreen(_ notification: Notification) {
+        isTransitioningFullScreen = true
+    }
+
+    public func windowDidEnterFullScreen(_ notification: Notification) {
+        isTransitioningFullScreen = false
+        if pendingHideAfterEnterFullScreen, let window {
+            pendingHideAfterEnterFullScreen = false
+            pendingHideAfterExitFullScreen = true
+            window.toggleFullScreen(nil)
         }
     }
 
+    public func windowDidFailToEnterFullScreen(_ window: NSWindow) {
+        isTransitioningFullScreen = false
+        if pendingHideAfterEnterFullScreen {
+            pendingHideAfterEnterFullScreen = false
+            hideGeneration &+= 1
+            scheduleDeferredOrderOut(window, generation: hideGeneration, delay: 0.0)
+        }
+    }
+
+    public func windowWillExitFullScreen(_ notification: Notification) {
+        isTransitioningFullScreen = true
+    }
+
+    public func windowDidExitFullScreen(_ notification: Notification) {
+        isTransitioningFullScreen = false
+        guard pendingHideAfterExitFullScreen, let window else { return }
+        pendingHideAfterExitFullScreen = false
+        hideGeneration &+= 1
+        scheduleDeferredOrderOut(window, generation: hideGeneration, delay: 0.0)
+    }
+
     public func windowDidFailToExitFullScreen(_ window: NSWindow) {
+        isTransitioningFullScreen = false
         pendingHideAfterExitFullScreen = false
     }
 }

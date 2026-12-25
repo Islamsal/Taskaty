@@ -48,15 +48,24 @@ public final class DynamicIslandPanel: NSPanel {
 
 /// Transparent root container view owning a native `NSTrackingArea` for zero-permission
 /// hover & pointer-move detection (`.activeAlways` + `.inVisibleRect` + `.mouseMoved`)
-/// inside a `.nonactivatingPanel` where SwiftUI's `.onHover` does not reliably fire.
+/// inside a `.nonactivatingPanel`.
 ///
-/// Also routes clicks strictly on the perimeter ring border to `onRingClicked`, leaving
-/// 100% of clicks inside the card body completely untouched for SwiftUI controls.
+/// Tightly restricts `hitTest(_:)` so:
+/// - While collapsed: ONLY clicks inside the hardware cutout / visible pill are received;
+///   clicks on nearby menu bar icons and app toolbars pass cleanly through (`return nil`).
+/// - While expanded: ONLY clicks on the floating card or perimeter ring are received;
+///   clicks in transparent shadow gutters & top bridge pass straight through.
+/// - Perimeter ring clicks route strictly to `onRingClicked`, leaving 100% of interior
+///   clicks untouched for SwiftUI controls.
 public final class DynamicIslandTrackingContainerView: NSView {
     public var onMouseEntered: (() -> Void)?
     public var onMouseExited: (() -> Void)?
-    /// Fired continuously as the pointer moves inside the panel (top-left origin coordinates).
-    public var onMouseMoved: ((CGPoint) -> Void)?
+    /// Returns `true` when the floating card is currently interactive/expanded.
+    public var isCardExpanded: (() -> Bool)?
+    /// Returns `true` strictly when a top-left-origin point lies on the tight collapsed click target.
+    public var shouldInterceptCollapsedClick: ((CGPoint) -> Bool)?
+    /// Returns `true` strictly when a top-left-origin point lies inside the visible floating card (incl. ring).
+    public var isPointInInteractiveCard: ((CGPoint) -> Bool)?
     /// Returns `true` strictly when a top-left-origin point lies on the perimeter ring border.
     public var shouldInterceptRingClick: ((CGPoint) -> Bool)?
     /// Fired on mouse-down when `shouldInterceptRingClick` returned `true`.
@@ -92,12 +101,6 @@ public final class DynamicIslandTrackingContainerView: NSView {
     public override func mouseEntered(with event: NSEvent) {
         super.mouseEntered(with: event)
         onMouseEntered?()
-        onMouseMoved?(topLeftPoint(fromWindowLocation: event.locationInWindow))
-    }
-
-    public override func mouseMoved(with event: NSEvent) {
-        super.mouseMoved(with: event)
-        onMouseMoved?(topLeftPoint(fromWindowLocation: event.locationInWindow))
     }
 
     public override func mouseExited(with event: NSEvent) {
@@ -107,15 +110,29 @@ public final class DynamicIslandTrackingContainerView: NSView {
 
     public override func hitTest(_ point: NSPoint) -> NSView? {
         let topLeft = topLeftPoint(fromSuperviewPoint: point)
+        let expanded = isCardExpanded?() ?? false
+
+        if !expanded {
+            if shouldInterceptCollapsedClick?(topLeft) == true {
+                return super.hitTest(point)
+            }
+            return nil
+        }
+
         if shouldInterceptRingClick?(topLeft) == true {
             return self
         }
+
+        if isPointInInteractiveCard?(topLeft) == false {
+            return nil
+        }
+
         return super.hitTest(point)
     }
 
     public override func mouseDown(with event: NSEvent) {
         let topLeft = topLeftPoint(fromWindowLocation: event.locationInWindow)
-        if shouldInterceptRingClick?(topLeft) == true {
+        if isCardExpanded?() == true, shouldInterceptRingClick?(topLeft) == true {
             onRingClicked?()
             return
         }

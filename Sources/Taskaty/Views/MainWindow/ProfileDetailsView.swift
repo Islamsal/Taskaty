@@ -24,7 +24,9 @@ public struct ProfileDetailsView: View {
     @ViewState private var avatarErrorMessage: String?
     @ViewState private var isOpenPanelActive = false
     @ViewState private var activeOpenPanel: NSOpenPanel?
+    @ViewState private var isViewVisible = false
     @ViewState private var copiedICode = false
+    @ViewState private var copyGeneration = 0
 
     private enum PendingAvatarAction {
         case adjustExisting(URL)
@@ -87,12 +89,17 @@ public struct ProfileDetailsView: View {
                 .frame(maxWidth: .infinity, alignment: .center)
             }
         }
+        .onAppear {
+            isViewVisible = true
+        }
         .onChange(of: store.settings.userDisplayName) { _, newValue in
             if displayNameDraft != newValue {
                 displayNameDraft = newValue
             }
         }
         .onDisappear {
+            isViewVisible = false
+            commitDisplayName()
             pendingAvatarAction = nil
             if let panel = activeOpenPanel {
                 activeOpenPanel = nil
@@ -106,13 +113,17 @@ public struct ProfileDetailsView: View {
             guard let nextAction = pendingAvatarAction else { return }
             pendingAvatarAction = nil
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) {
+                guard isViewVisible else { return }
                 switch nextAction {
-                case .adjustExisting(let url):
-                    guard FileManager.default.isReadableFile(atPath: url.path) else {
-                        avatarErrorMessage = "The stored photo is no longer available on disk."
+                case .adjustExisting:
+                    guard let currentURL = store.profileAvatarURL,
+                          FileManager.default.isReadableFile(atPath: currentURL.path) else {
+                        avatarErrorMessage = l10n.isArabic
+                            ? "الصورة المحفوظة لم تعد متاحة."
+                            : "The stored photo is no longer available on disk."
                         return
                     }
-                    activeAvatarSheet = .adjustExisting(url)
+                    activeAvatarSheet = .adjustExisting(currentURL)
                 case .openPicker:
                     openImagePicker()
                 }
@@ -132,6 +143,7 @@ public struct ProfileDetailsView: View {
                     }
                 )
                 .taskatyPalette(palette)
+                .taskatyLanguage(language)
 
             case .adjustExisting(let storedURL):
                 let cfg = store.settings.profileAvatar
@@ -152,6 +164,7 @@ public struct ProfileDetailsView: View {
                     }
                 )
                 .taskatyPalette(palette)
+                .taskatyLanguage(language)
 
             case .fullPreview(let storedURL):
                 let cfg = store.settings.profileAvatar
@@ -176,6 +189,7 @@ public struct ProfileDetailsView: View {
                     onDone: { activeAvatarSheet = nil }
                 )
                 .taskatyPalette(palette)
+                .taskatyLanguage(language)
             }
         }
     }
@@ -222,10 +236,13 @@ public struct ProfileDetailsView: View {
                         .focused($isNameFocused)
                         .onSubmit { commitDisplayName() }
                         .onChange(of: displayNameDraft) { _, newValue in
-                            if newValue.count > AppSettings.maxUserDisplayNameLength {
-                                displayNameDraft = String(newValue.prefix(AppSettings.maxUserDisplayNameLength))
+                            let cleaned = TaskTextSanitizer.stripControlAndBiDi(
+                                newValue,
+                                maxLength: AppSettings.maxUserDisplayNameLength
+                            )
+                            if cleaned != newValue {
+                                displayNameDraft = cleaned
                             }
-                            store.updateUserDisplayName(displayNameDraft)
                         }
                         .onChange(of: isNameFocused) { _, focused in
                             if !focused { commitDisplayName() }
@@ -276,9 +293,16 @@ public struct ProfileDetailsView: View {
                     .font(TaskatyTypography.micro.weight(.medium))
                     .foregroundStyle(palette.textSecondary)
 
-                    if let storedURL = store.profileAvatarURL {
+                    if store.profileAvatarURL != nil {
                         Button(l10n.adjustFocus) {
-                            activeAvatarSheet = .adjustExisting(storedURL)
+                            guard let currentURL = store.profileAvatarURL,
+                                  FileManager.default.isReadableFile(atPath: currentURL.path) else {
+                                avatarErrorMessage = l10n.isArabic
+                                    ? "الصورة المحفوظة لم تعد متاحة."
+                                    : "The stored photo is no longer available on disk."
+                                return
+                            }
+                            activeAvatarSheet = .adjustExisting(currentURL)
                         }
                         .buttonStyle(.plain)
                         .font(TaskatyTypography.micro.weight(.medium))
@@ -318,6 +342,7 @@ public struct ProfileDetailsView: View {
                     .font(.system(size: 17, weight: .semibold, design: .monospaced))
                     .foregroundStyle(palette.textPrimary)
                     .tracking(0.6)
+                    .environment(\.layoutDirection, .leftToRight)
 
                 Text(l10n.iCodeNote)
                     .font(TaskatyTypography.caption)
@@ -330,8 +355,12 @@ public struct ProfileDetailsView: View {
                 NSPasteboard.general.clearContents()
                 NSPasteboard.general.setString(store.settings.userICode, forType: .string)
                 copiedICode = true
+                copyGeneration &+= 1
+                let gen = copyGeneration
                 DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
-                    copiedICode = false
+                    if copyGeneration == gen {
+                        copiedICode = false
+                    }
                 }
             } label: {
                 HStack(spacing: 6) {
@@ -386,8 +415,13 @@ public struct ProfileDetailsView: View {
     }
 
     private func commitDisplayName() {
-        let trimmed = displayNameDraft.trimmingCharacters(in: .whitespacesAndNewlines)
-        store.updateUserDisplayName(trimmed)
+        let sanitized = TaskTextSanitizer.sanitizeTitle(
+            displayNameDraft,
+            maxLength: AppSettings.maxUserDisplayNameLength
+        )
+        if sanitized != store.settings.userDisplayName {
+            store.updateUserDisplayName(sanitized)
+        }
         if displayNameDraft != store.settings.userDisplayName {
             displayNameDraft = store.settings.userDisplayName
         }
@@ -416,18 +450,28 @@ public struct ProfileDetailsView: View {
         panel.resolvesAliases = true
         activeOpenPanel = panel
 
-        panel.begin { response in
+        let completion: (NSApplication.ModalResponse) -> Void = { response in
             Task { @MainActor in
                 self.isOpenPanelActive = false
                 self.activeOpenPanel = nil
-                guard response == .OK, let selectedURL = panel.url else { return }
+                guard self.isViewVisible,
+                      response == .OK,
+                      let selectedURL = panel.url else { return }
                 guard Self.isValidReadableImage(at: selectedURL) else {
-                    self.avatarErrorMessage = "Selected file is not a valid readable image."
+                    self.avatarErrorMessage = self.l10n.isArabic
+                        ? "الملف المحدد ليس صورة صالحة."
+                        : "Selected file is not a valid readable image."
                     return
                 }
                 self.avatarErrorMessage = nil
                 self.activeAvatarSheet = .cropNew(selectedURL)
             }
+        }
+
+        if let hostWindow = NSApp.keyWindow, hostWindow.attachedSheet == nil {
+            panel.beginSheetModal(for: hostWindow, completionHandler: completion)
+        } else {
+            panel.begin(completionHandler: completion)
         }
     }
 

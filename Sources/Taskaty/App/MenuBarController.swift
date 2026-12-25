@@ -18,7 +18,7 @@ public final class MenuBarController: NSObject, NSMenuDelegate {
     private let statusHeaderItem = NSMenuItem(title: "Taskaty", action: nil, keyEquivalent: "")
     private let openMenuItem = NSMenuItem(title: "Open Taskaty", action: #selector(handleOpenMainWindow), keyEquivalent: "o")
     private let newTaskMenuItem = NSMenuItem(title: "New Task", action: #selector(handleNewTask), keyEquivalent: "n")
-    private let islandToggleItem = NSMenuItem(title: "Show Dynamic Island", action: #selector(handleToggleIsland), keyEquivalent: "")
+    private let islandToggleItem = NSMenuItem(title: "Show Dynamic Island", action: #selector(handleToggleIsland), keyEquivalent: "d")
     private let quitMenuItem = NSMenuItem(title: "Quit Taskaty", action: #selector(handleQuit), keyEquivalent: "q")
 
     public init(
@@ -79,6 +79,7 @@ public final class MenuBarController: NSObject, NSMenuDelegate {
         newTaskMenuItem.target = self
         menu.addItem(newTaskMenuItem)
 
+        islandToggleItem.keyEquivalentModifierMask = [.command, .shift]
         islandToggleItem.target = self
         menu.addItem(islandToggleItem)
 
@@ -93,11 +94,17 @@ public final class MenuBarController: NSObject, NSMenuDelegate {
 
     public func menuNeedsUpdate(_ menu: NSMenu) {
         let l10n = TaskatyL10n(store.settings.language)
+        menu.userInterfaceLayoutDirection = l10n.isArabic ? .rightToLeft : .leftToRight
         statusHeaderItem.title = l10n.menuBarStatus(store.completedTaskCount, store.totalTaskCount)
         openMenuItem.title = l10n.openTaskaty
         newTaskMenuItem.title = l10n.newTaskMenuBar
         islandToggleItem.title = isIslandExpanded() ? l10n.hideIsland : l10n.showIsland
         quitMenuItem.title = l10n.quitTaskaty
+
+        if let button = statusItem?.button {
+            button.toolTip = l10n.isArabic ? "Taskaty — قائمة المهام" : "Taskaty"
+            button.setAccessibilityLabel(l10n.isArabic ? "قائمة Taskaty" : "Taskaty Menu")
+        }
     }
 
     // MARK: - Actions
@@ -125,13 +132,11 @@ public final class MenuBarController: NSObject, NSMenuDelegate {
         let image = NSImage(size: size, flipped: false) { rect in
             NSColor.labelColor.setStroke()
 
-            // Crisp outer circle
             let circleRect = rect.insetBy(dx: 2.25, dy: 2.25)
             let circlePath = NSBezierPath(ovalIn: circleRect)
             circlePath.lineWidth = 1.5
             circlePath.stroke()
 
-            // Precision checkmark inside
             let check = NSBezierPath()
             check.move(to: NSPoint(x: 6.1, y: 8.9))
             check.line(to: NSPoint(x: 8.2, y: 6.8))

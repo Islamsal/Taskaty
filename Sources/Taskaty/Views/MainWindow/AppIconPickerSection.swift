@@ -62,10 +62,9 @@ public struct AppIconPickerSection: View {
 
                     Spacer(minLength: 12)
 
-                    Image(systemName: "chevron.forward")
+                    Image(systemName: isExpanded ? "chevron.down" : "chevron.forward")
                         .font(.system(size: 11, weight: .semibold))
                         .foregroundStyle(isHeaderHovered ? palette.textPrimary : palette.textTertiary)
-                        .rotationEffect(.degrees(isExpanded ? 90 : 0))
                 }
                 .padding(.horizontal, 16)
                 .padding(.vertical, 12)
@@ -91,7 +90,7 @@ public struct AppIconPickerSection: View {
 
                     // 2. 5 Icon Concepts Row
                     VStack(alignment: .leading, spacing: 8) {
-                        Text("Style")
+                        Text(l10n.isArabic ? "النمط" : "Style")
                             .taskatySectionLabel(palette: palette)
                             .padding(.horizontal, 2)
 
@@ -104,13 +103,13 @@ public struct AppIconPickerSection: View {
 
                     // 3. Selected Icon's 6 Themes Strip
                     VStack(alignment: .leading, spacing: 8) {
-                        Text("Theme")
+                        Text(l10n.isArabic ? "المظهر" : "Theme")
                             .taskatySectionLabel(palette: palette)
                             .padding(.horizontal, 2)
 
                         LazyVGrid(
-                            columns: Array(repeating: GridItem(.flexible(minimum: 82), spacing: 8), count: 6),
-                            spacing: 8
+                            columns: Array(repeating: GridItem(.flexible(minimum: 56), spacing: 6), count: 6),
+                            spacing: 6
                         ) {
                             ForEach(AppIconTheme.allCases) { theme in
                                 themeTile(theme)

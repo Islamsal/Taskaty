@@ -11,8 +11,8 @@
 
 | Track | Scope | Core Capabilities | Target Phase |
 | :--- | :--- | :--- | :--- |
-| **Part 1 — Main Social System** | **Core Scope** | BYO-Cloudflare zero-touch onboarding (OAuth PKCE + Token Template fallback), Host + Friend-Sponsored Guest + P2P Federation topology, rotatable `uCode` (`TSK-XXXX-XX`), Share Report (Snapshot / Daily Auto / Weekly & Monthly), pre-made nudges & curated emoji reactions (EN + AR), `CryptoKit` Ed25519 + X25519/AES-GCM E2EE, D1 schema & Worker API | **Phase 1 (Core Rollout)** |
-| **Part 2 — Live Meetings & A/V** | **ASIDE / Separate Future Phase** | UTC + IANA timezone scheduling & counter-proposals (USA ↔ UAE DST-safe), zero-cost P2P WebRTC hosted on the user's Cloudflare Worker (free SQLite DO signaling + STUN + optional TLS/443 TURN), browser-launched calls (`NSWorkspace.shared.open`) with `#fragment` E2EE room keys | **Phase 2+ (Deferred / Separate Approval)** |
+| **Part 1 — Main Social System** | **Core Scope** | BYO-Cloudflare zero-touch onboarding (OAuth PKCE + Token Template fallback), Host + Friend-Sponsored Guest + P2P Federation topology, rotatable `uCode` (`TSK-XXXX-XX`), Share Report (Snapshot / Daily Auto / Weekly & Monthly), pre-made nudges & signed curated emoji reactions (EN + AR), `CryptoKit` Ed25519 + X25519/AES-GCM E2EE, D1 schema & Worker API | **Phase 1 (Core Rollout)** |
+| **Part 2 — Live Meetings & A/V** | **ASIDE / Separate Future Phase** | UTC + IANA timezone scheduling & counter-proposals (USA ↔ UAE DST-safe), zero-cost P2P WebRTC hosted on the user's Cloudflare Worker (free SQLite DO signaling + STUN + optional TLS/443 TURN + 3-tier DPI fallback ladder), browser-launched calls (`NSWorkspace.shared.open`) with scrubbed `#fragment` E2EE room keys | **Phase 2+ (Deferred / Separate Approval)** |
 
 ---
 
@@ -24,7 +24,7 @@
 Taskaty's social layer runs at **$0/month with no credit card required** by giving every willing user their own personal micro-hub on **Cloudflare Workers + D1 (SQLite)** — provisioned automatically from inside Taskaty in seconds — while allowing friends without a Cloudflare account to join as **E2EE-blind sponsored guests** on a Cloudflare-connected friend's hub and **graduate seamlessly** to their own hub later.
 
 - **Zero central SaaS bill or shutdown risk:** Daily reports, nudges, reactions, and friend state never touch a central database. Each personal hub sits inside its owner's own 100,000 req/day Free tier.
-- **Zero-trust privacy even when friend-hosted:** Every payload is end-to-end encrypted (`CryptoKit` X25519 + HKDF-SHA256 + AES-256-GCM) and signed (Ed25519) on the user's Mac before transmission. Even if User A hosts User B as a guest, User A's D1 database stores only opaque ciphertext for User B's interactions with User C.
+- **Zero-trust privacy even when friend-hosted:** Every payload is end-to-end encrypted (`CryptoKit` X25519 + HKDF-SHA256 + AES-256-GCM) and signed (Ed25519) on the user's Mac before transmission. Even if User A hosts User B as a guest, User A's D1 database stores only opaque ciphertext for User B's interactions with User C. *(Threat-model clarity: a Host is cryptographically blind to payload contents, **not** to social-graph or timing metadata such as peer IDs, envelope sizes, and timestamps; users wanting metadata isolation graduate to their own free Cloudflare hub.)*
 - **Hard-stop billing safety:** Cloudflare Workers Free, D1 Free, SQLite Durable Objects Free, and Cron Triggers Free require **no credit card**, never auto-pause on inactivity, and fail closed at daily quota reset (`00:00 UTC`) with `$0` overage risk.
 
 ### 2026 Platform Comparison Matrix — Why BYO-Cloudflare Wins Uncontested
@@ -52,14 +52,14 @@ Cloudflare supports third-party **Self-Managed OAuth Clients** with native publi
 - **Official Endpoints:**
   - Authorize: `https://dash.cloudflare.com/oauth2/auth`
   - Token: `https://dash.cloudflare.com/oauth2/token`
+  - Revoke: `https://dash.cloudflare.com/oauth2/revoke`
   - OIDC Discovery: `https://dash.cloudflare.com/.well-known/openid-configuration`
   - JWKS: `https://dash.cloudflare.com/.well-known/jwks.json`
   - Scope Catalog: `GET https://api.cloudflare.com/client/v4/oauth/scopes`
-- **Native macOS Configuration:**
-  - Flow: Authorization Code + **PKCE (`code_challenge_method=S256`)**
-  - Client auth: `token_endpoint_auth_method: "none"` (public native client — zero embedded secret)
-  - Redirect URI: loopback `http://localhost:<ephemeral_port>/callback` handled via `ASWebAuthenticationSession` or an ephemeral local loopback listener
-  - Supports `optional_scopes` for progressive permission requests (e.g., requesting only core hub scopes in Phase 1).
+- **Hardened Native macOS PKCE & Loopback Flow:**
+  - Flow: Authorization Code + **PKCE (`code_challenge_method=S256`)** with `token_endpoint_auth_method: "none"` (public native client — zero embedded secret) and `optional_scopes` for progressive permissions.
+  - **Anti-Port-Squatting Loopback Listener:** Bind strictly to **`127.0.0.1:0`** (ephemeral OS-assigned port) — or, if Cloudflare's redirect validation requires `localhost`, bind **both `127.0.0.1` and `::1` atomically on the same port** — with **`SO_REUSEADDR = 0`** and **`SO_REUSEPORT = 0`** so no local process can hijack the callback socket.
+  - **CSRF, Single-Use & Timeout Enforcement:** Generate a **256-bit CSPRNG `state`** token and verify it in constant time on callback; enforce exact `redirect_uri` equality, **single-use** authorization code exchange, and a hard **120-second** listener timeout. The local callback HTTP response must return `Cache-Control: no-store` and `Referrer-Policy: no-referrer`.
 - **Public Promotion & Verified Domain Badge (`esodevelops.com`):**
   - Created under Cloudflare Dashboard `Manage account > OAuth clients` (or `POST /accounts/{account_id}/oauth_clients`).
   - Clients start as `private` (creator's account only) and promote **irreversibly** to `public` once three requirements are met:
@@ -90,26 +90,28 @@ For self-compiled builds, corporate accounts with public OAuth restricted, or pr
   - `account_settings:read` → `GET /client/v4/accounts`
   - `workers_scripts:edit` → Worker upload, Durable Object bindings/migrations, `workers.dev` subdomain registration & script enablement, Cron schedules
   - `d1:edit` → D1 database creation & `/query` schema DDL execution
-- **Fallback UX:** Clicking opens Cloudflare Dashboard pre-populated with exact permissions → user signs in → clicks **Continue to summary** → **Create Token** → pastes token once into Taskaty (no automatic callback).
+- **Fallback UX:** Clicking opens Cloudflare Dashboard pre-populated with exact permissions → user signs in → clicks **Continue to summary** → **Create Token** → pastes token once into Taskaty (no automatic callback). Once setup finishes, Taskaty displays an explicit prompt encouraging the user to **delete/revoke the one-time API token** in Cloudflare Dashboard.
 
 ### 2.3 Optional Flow — Claim Deployments vs. Why "Deploy to Cloudflare" Button Is Rejected
 - **"Deploy to Cloudflare" Button (`https://deploy.workers.cloudflare.com/?url=https://github.com/OWNER/REPO`):** Auto-provisions Worker + D1 (`database_id = ""` auto-injected, running `wrangler d1 migrations apply DB --remote && wrangler deploy`) + Cron + `workers.dev`. **Rejected as primary UX** because it **requires a GitHub or GitLab account** (clones the repo into the user's Git account for Workers Builds CI/CD).
-- **Optional — Claim Deployments (Temporary Accounts API, 2026):** `POST /client/v4/provisioning/previews/challenge` (or `wrangler deploy --temporary`) provisions a live Worker + **D1** + **Durable Objects** + KV with **zero GitHub and zero Cloudflare account upfront**, returning a live `*.workers.dev` URL plus a **60-minute Claim URL** (migrates permanently to the user's Cloudflare account if claimed within 60 minutes; automatically deleted otherwise). Useful as an optional *"Try Instant Hub → Claim in 60 min"* onboarding flow alongside primary OAuth PKCE.
+- **Optional — Claim Deployments (Temporary Accounts API, 2026):** `POST /client/v4/provisioning/previews/challenge` (or `wrangler deploy --temporary`) provisions a live Worker + **D1** + **Durable Objects** + KV with **zero GitHub and zero Cloudflare account upfront**, returning a live `*.workers.dev` URL plus a **60-minute Claim URL** (migrates permanently to the user's Cloudflare account if claimed within 60 minutes; automatically deleted otherwise).
+  - **60-Minute Cliff Guardrail:** While running on an unclaimed temporary account, Taskaty **locks the hub in Sandbox Preview mode** — **blocking real friend additions and global `uCode` directory registration** until the user completes the permanent Cloudflare claim. This guarantees a user can never build real friendships on a hub that silently evaporates at minute 60.
 
-### 2.4 Exact 6-Step Cloudflare REST API Provisioning Pipeline (Pure Swift `URLSession`)
+### 2.4 Exact Idempotent 6-Step Cloudflare REST API Provisioning Pipeline (Pure Swift `URLSession`)
 
-All calls target `https://api.cloudflare.com` with `Authorization: Bearer <token>` and stay far below Cloudflare's `1,200 req / 5 min` control-plane rate limit (~6 requests total):
+All calls target `https://api.cloudflare.com` with `Authorization: Bearer <token>` and stay far below Cloudflare's `1,200 req / 5 min` control-plane rate limit (~6–8 requests total). Taskaty persists a local `ProvisioningState` tracking which resource IDs were **created in the current session** so retries are idempotent and user cancellation only rolls back (`DELETE`) resources newly created in that aborted attempt.
 
-1. **List Accounts:**
-   - `GET /client/v4/accounts`
-   - Select the user's `account_id` (if multiple exist, present a picker in Taskaty).
+1. **List Accounts & Pre-Flight Existing Resources:**
+   - `GET /client/v4/accounts` → select `account_id` (show account picker if multiple exist).
+   - Pre-flight `GET /client/v4/accounts/{account_id}/d1/database?name=taskaty-hub-db` and `GET /client/v4/accounts/{account_id}/workers/scripts` to detect existing Taskaty resources before creating anything (preventing orphaned D1 databases from burning the 10-DB Free cap).
+   - **Owner Safety Check:** If `taskaty-hub-db` or `taskaty-hub` already exists, inspect `schema_meta.owner_uid` via `/query`. If `owner_uid == local_uid`, idempotently reuse/upgrade. If `owner_uid` differs (or belongs to another Mac/script), **never overwrite silently** — prompt the user to either adopt/re-key or deploy under a non-colliding name (`taskaty-hub-2` / `taskaty-hub-db-2`).
 2. **Check / Register Account `*.workers.dev` Subdomain:**
    - `GET /client/v4/accounts/{account_id}/workers/subdomain`
    - If `404` / unset: **`PUT`** `/client/v4/accounts/{account_id}/workers/subdomain` with body `{"subdomain": "<slug>"}`.
-   - *(Important: HTTP method is **`PUT`**, not `POST`.)*
-3. **Create D1 Database & Apply Schema DDL:**
-   - `POST /client/v4/accounts/{account_id}/d1/database` with `{"name": "taskaty-hub-db"}` → extract `result.uuid`.
-   - `POST /client/v4/accounts/{account_id}/d1/database/{database_id}/query` with `{"sql": "CREATE TABLE IF NOT EXISTS ..."}` (or `/raw` for compact array responses).
+   - *(Important: HTTP method is **`PUT`**, not `POST`. If `409 Conflict` occurs on a taken slug, automatically retry with `taskaty-<hex8>`.)*
+3. **Create (or Reuse) D1 Database & Apply Schema DDL:**
+   - If absent: `POST /client/v4/accounts/{account_id}/d1/database` with `{"name": "taskaty-hub-db"}` → extract `result.uuid`.
+   - Apply idempotent schema DDL & seed `schema_meta` (`schema_version`, `owner_uid`, `worker_version`): `POST /client/v4/accounts/{account_id}/d1/database/{database_id}/query` with `{"sql": "CREATE TABLE IF NOT EXISTS ..."}` (or `/raw` for compact array responses).
 4. **Upload ES Module Worker + Bindings:**
    - `PUT /client/v4/accounts/{account_id}/workers/scripts/{script_name}` (`Content-Type: multipart/form-data`, default `script_name = "taskaty-hub"`).
    - **Part `metadata` (`application/json`):**
@@ -129,11 +131,12 @@ All calls target `https://api.cloudflare.com` with `Authorization: Bearer <token
 5. **Enable `workers.dev` Subdomain on the Script:**
    - **`POST`** `/client/v4/accounts/{account_id}/workers/scripts/{script_name}/subdomain` with `{"enabled": true}` (`DELETE` disables).
    - Live personal hub endpoint: `https://taskaty-hub.<subdomain>.workers.dev`.
-6. **Attach Daily Cleanup Cron Trigger (Optional, Recommended):**
-   - `PUT /client/v4/accounts/{account_id}/workers/scripts/{script_name}/schedules` with `{"schedules": [{"cron": "0 4 * * *"}]}` (or pass `schedules` inside the Step 4 multipart `metadata`). Prunes expired envelopes, nonces, and rate-limit buckets once daily.
+6. **Attach Daily Cleanup Cron Trigger & Verify Health:**
+   - `PUT /client/v4/accounts/{account_id}/workers/scripts/{script_name}/schedules` with `{"schedules": [{"cron": "0 4 * * *"}]}` (or pass `schedules` inside Step 4 multipart `metadata`).
+   - Call `GET https://taskaty-hub.<subdomain>.workers.dev/health` (0 D1 reads) to confirm live status and `schemaVersion`.
 
-### 2.5 Least-Privilege Token Lifecycle & Operational Gotchas
-- **Immediate Token Discard:** Immediately after Step 6 succeeds (and `/health` verifies the live Worker), Taskaty **permanently discards** the Cloudflare OAuth access/refresh token (or pasted API token) from memory and never stores it in Keychain. All daily social traffic authenticates strictly against the deployed Worker using Taskaty's own Ed25519 keypair. Re-authorization is only requested if the user explicitly triggers a Worker schema/code upgrade.
+### 2.5 Active Token Revocation, Zeroization & Operational Gotchas
+- **Active OAuth Revocation + Memory Zeroization:** Immediately after Step 6 succeeds — **and inside `defer`/failure paths** — Taskaty actively revokes **both** the Cloudflare OAuth `access_token` and `refresh_token` via **`POST https://dash.cloudflare.com/oauth2/revoke`**, then zeroes all token byte buffers in memory via `Data.resetBytes` / `memset_s`. Cloudflare tokens are **never** written to Keychain or disk. All ongoing social traffic authenticates strictly against the deployed Worker using Taskaty's own Ed25519 keypair.
 - **Browser Integrity Check (BIC) Gotcha:** Cloudflare enables BIC by default on `*.workers.dev` routes. Taskaty's `URLSession` **must** send a clean explicit `User-Agent` header (e.g., `Taskaty/1.0 (Macintosh; macOS)`) on every hub request to prevent false-positive `HTTP 403` blocks.
 - **Avoid Card-Gated Add-ons:** Never auto-provision R2 or Workers Paid add-ons during onboarding; both require a credit card on file.
 
@@ -143,7 +146,7 @@ All calls target `https://api.cloudflare.com` with `Authorization: Bearer <token
 
 ```mermaid
 flowchart LR
-    Dir["Thin $0 uCode Directory\n(1 Taskaty Worker + D1)\nLookup ONLY on Add / Migrate"]
+    Dir["Thin $0 uCode Directory\n(1 Taskaty Worker + D1)\nSigned Lookup / Resolve ONLY"]
 
     subgraph HubA["User A Personal Hub (Free Cloudflare)"]
         WA["taskaty-hub.subA.workers.dev\n+ D1 (E2EE Envelopes)"]
@@ -157,64 +160,84 @@ flowchart LR
     MacGuest["User C (Guest — No CF Account)\nTaskaty.app"] <-->|"Guest Slot (Ed25519)\nE2EE Ciphertext Only"| WA
     MacB["User B (Host)\nTaskaty.app"] <-->|"Ed25519 Signed HTTPS"| WB
 
-    WA <-->|"Direct P2P Signed Webhooks\nPOST /inbox (Zero Central Relay)"| WB
-    MacA -.->|"1-time uCode lookup\n(or offline taskaty://add QR)"| Dir
-    MacB -.->|"1-time uCode lookup\n(or offline taskaty://add QR)"| Dir
+    MacA -->|"Direct Signed POST /inbox\n(Primary Peer Delivery)"| WB
+    WA <-->|"Optional Outbox Relay\n(Detached Sender-Signed Envelope)"| WB
+    MacA -.->|"Signed uCode lookup / resolve\n(or signed taskaty://add QR)"| Dir
+    MacB -.->|"Signed uCode lookup / resolve\n(or signed taskaty://add QR)"| Dir
 ```
 
-### 3.1 Three Network Roles
+### 3.1 Three Network Roles & Direct vs. Relayed Delivery
 1. **Host (User A — Free Cloudflare Account):**
    - Auto-provisions `https://taskaty-hub.<subA>.workers.dev` + D1.
    - Worker pins `OWNER_UID` and `OWNER_PUBKEY` (Ed25519). Host controls guest quota and friend rules.
 2. **Guest / Sponsored Friend (User B — NO Cloudflare Account):**
-   - **Requesting Hosting:** User B can tap **"Ask a Friend to Host Me"** in Taskaty, which generates a signed guest-request token (or sends via a friend's `uCode` / invite link) containing User B's `(user_id, ed25519_pub, x25519_pub, displayName)`.
-   - **Scoped Guest Slot:** Host A approves in one click, creating a row in `guest_slots` bound strictly to User B's `ed25519_pub` (no password, configurable quota such as max 15 friends / 5 MB). User B can only read/write their own mailbox and permitted friendships.
-   - **Hub-Blind Privacy:** Because every report, nudge, and reaction is E2EE between sender and recipient (Section 5.3), Host A's D1 database cannot decrypt User B's exchanges with any third friend C.
-   - **Seamless Graduation:** Whenever User B later connects their own free Cloudflare account, Taskaty:
-     1. Auto-provisions User B's personal hub (`taskaty-hub.<subB>.workers.dev`).
-     2. Exports User B's friendships and re-publishes User B's self-signed directory record with the new `hub_url`.
-     3. Emits Ed25519-signed `POST /inbox` (`kind: "endpoint_migrated"`) webhooks to every active friend's hub so all friends transparently switch delivery to User B's new hub with zero broken friendships.
-3. **Host-to-Host Peer-to-Peer Federation (User A ↔ User B, Both on Cloudflare):**
-   - Direct peer-to-peer signed HTTPS webhooks: `POST https://taskaty-hub.<subB>.workers.dev/inbox`.
-   - Receiving Worker verifies the sender's Ed25519 signature against its local D1 `friendships` table via Web Crypto `crypto.subtle.verify` (`< 0.5 ms` CPU) and stores the E2EE envelope. Zero central relay ever touches traffic.
+   - **Requesting Hosting:** User B taps **"Ask a Friend to Host Me"** in Taskaty, sending a signed guest-request token containing User B's `(user_id, ed25519_pub, x25519_pub, key_binding_sig, display_name)`.
+   - **Scoped & Quota-Enforced Guest Slot:** Host A approves in one click, creating a row in `guest_slots` bound strictly to User B's `ed25519_pub` (no passwords; default cap **25 friends**, **5 MB storage**, **500 req/day**, **32 KB max ciphertext**). User B can only access their own mailbox and permitted friendships.
+   - **Hub-Blind Privacy (with Honest Metadata Boundary):** Every report, nudge, and reaction is E2EE between sender and recipient (Section 5.3), so Host A's D1 stores only opaque ciphertext for User B's exchanges with User C. However, Host A can still observe connection metadata (peer IDs, timestamps, payload sizes); users requiring metadata isolation graduate to their own free Cloudflare hub.
+   - **Seamless Graduation with 30-Day Dual-Inbox Grace Window:**
+     1. User B connects their own free Cloudflare account and Taskaty provisions `taskaty-hub.<subB>.workers.dev`.
+     2. User B's Mac signs a **plaintext self-signed `migration_cert`** (not hidden inside E2EE, so offline friends' hubs can verify and apply it immediately!):
+        ```text
+        migration_cert_sig = Ed25519.sign(
+          "taskaty-migrate-v1" || LP(user_id) || LP(old_hub_url) || LP(new_hub_url)
+          || UInt64BE(migration_seq) || UInt64BE(ts)
+        )
+        ```
+     3. User B updates their directory record (`seq++`) and delivers `migration_cert` to Host A and all peers' hubs.
+     4. **30-Day Grace Window:** Host A transitions `guest_slots.status = 'migrated'` and caches `migration_cert` for 30 days. During grace, User B's Mac polls both hubs so zero in-flight envelopes are lost, while Host A responds to stale deliveries from lagging peers with **`HTTP 410 Gone` + `migration_cert`** so senders verify the cert, update `peer_hub_url`, and retry immediately.
+     5. **Vanished-Host Recovery:** If Host A disappears or revokes Guest B mid-flight without serving `410`, any sender encountering `403`/`404`/`410`/DNS failure for `> 24h` calls the directory's **`GET /v1/resolve/:user_id`** to auto-discover User B's latest self-signed `hub_url` and `seq`.
+3. **Host-to-Host Peer-to-Peer Federation (Decoupled Transport vs. Sender Auth + SSRF Defense):**
+   - **Architectural Fix (Zero Hub Private Key Contradiction):** A personal Cloudflare Worker **never** holds its owner's or guest's Ed25519 private key (private keys stay exclusively in macOS Keychain). Therefore:
+     - **Primary Delivery Path:** The sender's Mac POSTs the signed E2EE envelope **directly** to `peer_hub_url/inbox` (authenticated by the sender's Ed25519 HTTP signature over `/inbox` + inner envelope signature).
+     - **Optional Hub Outbox Relay Fallback:** If a sender delegates delivery to their own hub (e.g., queued retry), the sender's Mac attaches a detached `envelope_auth_sig` covering target `(recipient_id, peer_hub_url, envelope_id, inner_sig)`. The receiving hub's `POST /inbox` **always** authenticates the sender's Ed25519 signature against `friendships.peer_ed25519_pub` (never trusting an unsigned hub header).
+   - **Strict SSRF Validation on Every `hub_url` (`from_hub_url`, `peer_hub_url`, `migration_cert`, `taskaty://add`):**
+     - Scheme must be strictly `https://`.
+     - Hostname must match `^taskaty-hub(-[a-z0-9-]+)?\.[a-z0-9-]+\.workers\.dev$` (or an explicit allowlisted custom HTTPS domain strictly rejecting RFC1918 private ranges, loopback `127.0.0.0/8` / `::1`, link-local `169.254.0.0/16` / `fe80::/10`, and raw IP literals).
+     - Any outbound Worker `fetch()` enforces `redirect: "manual"` (never follows redirects), `AbortSignal.timeout(5000)` (5s timeout), and **max 64 KB response size**.
 
-### 3.2 Hybrid `uCode` (`TSK-XXXX-XX`) Discovery
-Pure short codes require a resolver; pure invite links require zero central infrastructure. Taskaty uses a **Hybrid** design that delivers both:
+### 3.2 Hybrid `uCode` (`TSK-XXXX-XX`) Discovery (Rollback- & Squatting-Resistant)
 
-| Mechanism | How It Works | Role in Taskaty |
+| Mechanism | How It Works | Role & Security Guarantees |
 | :--- | :--- | :--- |
-| **A. Ultra-Thin `$0` Global `uCode` Directory** *(Primary UX)* | Single Taskaty-run Cloudflare Worker + **D1** (never KV, due to KV's 1,000 writes/day limit) mapping `uCode → { user_id, hub_url, ed25519_pubkey, x25519_pubkey, sig, updated_at }`. Records are **self-signed** by the user's Ed25519 key (clients verify signature + TOFU-pin pubkey on first add). Queried **once** on "Add Friend" or hub migration — never during daily sync. | Enables effortless verbal/typed `TSK-XXXX-XX` lookup. A single `$0` Free Cloudflare account handles **100,000 lookups/day** (tens of thousands of users), scaling to 10M req/mo for `$5/mo` only if adoption explodes. |
-| **B. Self-Contained Invite Link & QR** *(Serverless Fallback)* | Deep link `taskaty://add?d=<base64url>` (~150 chars) encoding `{ hub_url, ed25519_pubkey, x25519_pubkey, uCode, invite_nonce }`. Scannable via QR or pasted in Messages/WhatsApp. | **100% zero central server dependency** — immune to directory outages or MITM, ensuring Taskaty stays functional permanently even if the directory is offline. |
+| **A. Ultra-Thin `$0` Global `uCode` Directory** *(Primary UX)* | Single Taskaty-run Cloudflare Worker + **D1** (never KV, due to KV's 1,000 writes/day limit) mapping `uCode → { user_id, hub_url, ed25519_pub, x25519_pub, seq, record_sig, updated_at }` plus `GET /v1/resolve/:user_id` for migration recovery. | • **Anti-rollback:** Strictly monotonic `seq` (rejects `new.seq <= old.seq`).<br>• **Anti-hijacking/squatting:** Verifies `user_id == deriveUserId(ed25519_pub)` and domain-separated `record_sig`; returns `409 Conflict` if `uCode` belongs to another `user_id`; holds a **30-day tombstone** on rotated `uCode`s; edge-cached rate limits + lightweight PoW/Turnstile on register.<br>• **Anti-enumeration:** `GET /v1/lookup/:uCode` **requires Ed25519-signed requests** from a Taskaty client + edge-cached IP/UID rate limits + **uniform-timing `404`**. Handles 100K lookups/day at `$0/mo` (scaling to 10M req/mo for `$5/mo`). |
+| **B. Signed Self-Contained Invite Link & QR** *(Serverless Fallback)* | Deep link `taskaty://add?d=<base64url>` (~220 chars) encoding `{ hub_url, user_id, ed25519_pub, x25519_pub, uCode, invite_nonce, exp, sig }` signed by `ed25519_priv`. | **100% zero central server dependency** — immune to directory outages or MITM. On import, Taskaty verifies `sig`, `exp`, `user_id` derivation, `hub_url` SSRF allowlist, and strips control/BiDi characters. |
 
 ---
 
 ## 4. Core Product Features Specification (EN + AR Localized)
 
 ### 4.1 Rotatable Unique `uCode` (`TSK-XXXX-XX`) & Codebase Unification
-- **Decouple Identity from Invite Code:**
-  - Immutable primary key: `user_id = base32(SHA256(ed25519_pubkey))[0..16]`.
+- **Decouple Identity from Invite Code (130-Bit Collision Resistance):**
+  - Immutable primary key: **`user_id = base32(SHA256(ed25519_pubkey))[0..26]`** (**26 base32 chars = 130 bits**, raising the birthday collision bound to `2^65` while matching ULID compactness; upgraded from 80 bits).
   - Mutable unique column: `u_code` (format `TSK-XXXX-XX`, 6 characters from unambiguous 32-char alphabet `ABCDEFGHJKLMNPQRSTUVWXYZ23456789`).
   - All `friendships`, `envelopes`, and `reactions` reference `user_id`, **never** `u_code`.
-- **Safe Instant Rotation:** Calling `POST /me/rotate-ucode` replaces `u_code` on the user's hub and directory record immediately — killing leaked or scraped invite codes **without breaking any existing friendship**.
-- **Entropy & Scaling Rule:** `32^6 ≈ 1.07 billion` combinations is safe against enumeration **only when paired with server-side rate limiting** (Section 5.4). If public directory size ever exceeds `100,000` users, bump newly generated codes to 8 characters (`TSK-XXXX-XXXX`, `32^8 ≈ 1.1 trillion` combinations).
+- **Safe Instant Rotation:** Calling `POST /me/rotate-ucode` replaces `u_code` on the user's hub and directory record (`seq++`), placing the retired `u_code` into a **30-day tombstone** — killing leaked/scraped codes immediately **without breaking any existing friendship**.
+- **Entropy & Scaling Rule:** `32^6 ≈ 1.07 billion` combinations is safe against enumeration **only when paired with signed lookups and edge rate limiting** (Section 5.4). If public directory size ever exceeds `100,000` users, bump newly generated codes to 8 characters (`TSK-XXXX-XXXX`, `32^8 ≈ 1.1 trillion` combinations).
+- **Display Name Sanitization:** Enforce `≤ 64 UTF-8 characters` and strip control characters plus Unicode BiDi override characters (`U+202A–U+202E`, `U+2066–U+2069`) on both Worker and Swift client.
 - **Existing Codebase Unification:** Taskaty already persists `AppSettings.userICode` in `Sources/TaskatyCore/Models/AppSettings.swift` (using the exact `TSK-XXXX-XX` format and 32-char alphabet) and renders/copies it in `AvatarOrbitHeaderView.swift` and `ProfileDetailsView.swift`. Implementation will unify `userICode` → canonical `uCode` in UI and social protocol while preserving backward-compatible `CodingKeys` decoding for existing user settings files.
 
 ### 4.2 Consent-Based Friendships & Cadence Switching
-Carried forward from `friends-and-performance-sharing.md`, every relationship change uses an explicit, atomic request state machine (`pending → accepted | declined | cancelled`):
+Carried forward from `friends-and-performance-sharing.md`, every relationship change uses an explicit, atomic request state machine (`pending → accepted | declined | cancelled`) backed by D1 `env.DB.batch([...])` transactions:
 - `friend_only` (`proposed_cadence = 'none'`): Connect as friends without automatic performance reports.
 - `friend_and_share` (`proposed_cadence = 'daily' | 'weekly' | 'monthly' | 'yearly'`): Connect and agree on an automated report cadence.
-- `cadence_change` (`proposed_cadence = 'none' | 'daily' | 'weekly' | 'monthly' | 'yearly'`): Request to change cadence or pause auto-sharing; applied atomically in one SQL transaction upon acceptance.
+- `cadence_change` (`proposed_cadence = 'none' | 'daily' | 'weekly' | 'monthly' | 'yearly'`): Request to change cadence or pause auto-sharing; applied atomically in one `env.DB.batch([...])` upon acceptance.
 - `guest_host_request`: Request a Cloudflare-connected friend to allocate a sponsored guest slot.
 
 ### 4.3 "Share Report" — All 3 Modes (Unified Privacy-First E2EE Envelope)
 
-All three modes travel through the same encrypted `envelopes` table using unencrypted routing metadata (`id, sender_id, recipient_id, kind, dedup_key, created_at, expires_at`) and an **AES-256-GCM ciphertext payload**:
+All three modes travel through the encrypted `envelopes` table using unencrypted routing metadata (`id, sender_id, recipient_id, kind, dedup_key, pair_seq, server_seq, created_at, expires_at`) cryptographically bound via binary AAD to the **AES-256-GCM ciphertext payload**:
 
 | Mode | Trigger | `dedup_key` (Idempotency) | Decrypted JSON Payload (Inside E2EE) | Privacy Default |
 | :--- | :--- | :--- | :--- | :--- |
-| **1. One-Time Snapshot** | Manual click: *"Send Today's Snapshot"* / *"إرسال لقطة اليوم"* | `snap:<uuid>` | `{ "date": "2026-12-25", "tz": "Asia/Dubai", "completedCount": 6, "totalCount": 8, "tasks": [{"title": "...", "done": true, "priority": "high"}] }` | Explicit per-send user action (sender previews included tasks before sending). |
-| **2. Automated Daily End-of-Day Report** | Local midnight rollover / end-of-day scheduler *(wake-safe: fires once on next Mac wake if asleep at midnight)* | `daily:<sender_local_YYYY-MM-DD>` | `{ "date": "2026-12-25", "tz": "America/New_York", "completedCount": 6, "totalCount": 8, "streak": 12, "tasks"?: [...] }` | **`tasks` omitted by default**; only included if sender explicitly enabled per-friend `include_task_titles = true`. |
-| **3. Weekly & Monthly Performance Reports** *(+ optional Yearly)* | End of ISO week / calendar month (or on-demand refresh) | `weekly:<YYYY-Www>` / `monthly:<YYYY-MM>` | `{ "period": "2026-W52", "completedCount": 34, "totalCount": 40, "completionRate": 0.85, "streak": 12, "activeDays": 6, "highlights"?: [...] }` | **Honest aggregates only by default** (`share_detail_level: 'counts_only'`); optional per-friend `'titles_opt_in'` unlocks `highlights`. |
+| **1. One-Time Snapshot** | Manual click: *"Send Today's Snapshot"* / *"إرسال لقطة اليوم"* | `snap:<uuid>` | `{ "pairSeq": 14, "date": "2026-12-25", "tz": "Asia/Dubai", "startUtc": "...", "endUtc": "...", "completedCount": 6, "totalCount": 8, "tasks": [{"title": "...", "done": true, "priority": "high"}] }` | Explicit per-send user action (sender previews included tasks before sending). |
+| **2. Automated Daily End-of-Day Report** | Local midnight rollover via `Calendar.nextDate(..., matchingPolicy: .nextTimePreservingSmallerComponents)` *(DST- & wake-safe)* | `daily:<sender_local_YYYY-MM-DD>` | `{ "pairSeq": 15, "date": "2026-12-25", "tz": "America/New_York", "startUtc": "...", "endUtc": "...", "completedCount": 6, "totalCount": 8, "streak": 12, "tasks"?: [...] }` | **`tasks` omitted by default**; only included if sender explicitly enabled per-friend `include_task_titles = true`. |
+| **3. Weekly & Monthly Performance Reports** *(+ optional Yearly)* | End of ISO-8601 week / calendar month (or on-demand refresh) | `weekly:<YYYY-Www>` / `monthly:<YYYY-MM>` | `{ "pairSeq": 16, "period": "2026-W52", "tz": "Asia/Dubai", "startUtc": "...", "endUtc": "...", "completedCount": 34, "totalCount": 40, "completionRate": 0.85, "streak": 12, "activeDays": 6, "highlights"?: [...] }` | **Honest aggregates only by default** (`share_detail_level: 'counts_only'`); optional per-friend `'titles_opt_in'` unlocks `highlights`. |
+
+**Travel, International Date Line (IDL), DST & Long-Sleep Hardening (`ReportScheduler`):**
+- **DST 23h/25h Days:** Never use naive 86,400-second timers; always compute next rollover via `Calendar.nextDate(after:matching:matchingPolicy: .nextTimePreservingSmallerComponents)`.
+- **Westward IDL Crossing (Repeated Date):** Persist `lastReportedLocalDate` locally and treat `dedup_key` `HTTP 409` responses as **idempotent success** so repeating a local calendar date never enters a retry loop or double-sends.
+- **Eastward IDL Crossing & Multi-Day Sleep Catch-Up:** Compute streaks over consecutive active periods without penalizing timezone skips, and **cap multi-day wake catch-up to at most 1 report for the last active day** (preventing a 10-day vacation wake from flooding 10 empty `0/0` reports).
+- **ISO-8601 Week Canonicalization:** Always compute `weekly:<YYYY-Www>` keys and boundaries using **`Calendar(identifier: .iso8601)`** (never locale-dependent `Calendar.current`), guaranteeing identical week boundaries between UAE and USA Macs.
 
 **Localized UI Copy (EN + AR):**
 
@@ -226,10 +249,10 @@ All three modes travel through the same encrypted `envelopes` table using unencr
 | Privacy Toggle (Default) | *Share numbers only (hide task titles)* | *مشاركة الإحصائيات فقط (إخفاء عناوين المهام)* |
 | Privacy Toggle (Opt-In) | *Include task titles for this friend* | *تضمين عناوين المهام لهذا الصديق* |
 
-### 4.4 Pre-Made Structured Nudges & Curated Emoji Reactions (Zero Chat Bloat)
+### 4.4 Pre-Made Structured Nudges & Signed Curated Emoji Reactions (Zero Chat Bloat)
 Taskaty deliberately provides **no free-form chat box** — eliminating moderation liability, notification fatigue, and storage bloat.
 
-**Allowlisted Nudge Codes** (sent as tiny E2EE payload `{"nudgeCode": "...", "refDate"?: "YYYY-MM-DD"}`, rendered locally in the recipient's chosen language):
+**Allowlisted Nudge Codes** (sent as tiny E2EE payload `{"pairSeq": 17, "nudgeCode": "...", "refDate"?: "YYYY-MM-DD"}`, rendered locally in the recipient's chosen language):
 
 | `nudgeCode` | English (EN) | Arabic (AR) |
 | :--- | :--- | :--- |
@@ -239,72 +262,128 @@ Taskaty deliberately provides **no free-form chat box** — eliminating moderati
 | `take_breather` | *Take a quick breather* | *خذ استراحة قصيرة* |
 | `cheer_on` | *You've got this!* | *أنت قدّها!* |
 
-**Curated Emoji Reactions:**
-- Payload: `{"targetEnvelopeId": "<env_id>", "emojiCode": "fire"}`
+**Signed Curated Emoji Reactions (Anti-Host-Forgery):**
+- Payload: `{"targetEnvelopeId": "<env_id>", "recipientId": "<uid>", "emojiCode": "fire", "updatedAt": 1766659200, "reactionSig": "<base64>"}`
 - Strict enum allowlist: `fire` (🔥), `clap` (👏), `muscle` (💪), `heart` (❤️), `party` (🎉), `coffee` (☕).
-- Stored via `INSERT ... ON CONFLICT(target_envelope_id, sender_id) DO UPDATE` so toggling/changing a reaction overwrites a single row instead of appending spam rows.
+- **Cryptographic Integrity:** Every reaction is signed by the sender's Ed25519 key (and verified by the recipient Mac against pinned `peer_ed25519_pub`):
+  ```text
+  reaction_sig = Ed25519.sign(
+    "taskaty-react-v1" || LP(target_envelope_id) || LP(sender_id)
+    || LP(recipient_id) || LP(emoji_code) || UInt64BE(updated_at)
+  )
+  ```
+  *(Alternatively, reactions may be transported as E2EE envelopes if metadata hiding is desired.)* Stored via `INSERT ... ON CONFLICT(target_envelope_id, sender_id) DO UPDATE` so toggling overwrites a single row while preventing a malicious Host from forging or mutating reactions.
 
 ---
 
 ## 5. Zero-Trust Security & E2EE (Native macOS 14+ `CryptoKit`)
 
-### 5.1 Key Architecture & macOS Keychain Storage
+### 5.1 Key Architecture, Data Protection Keychain, Recovery Kit & Multi-Mac Policy
 Every Taskaty installation generates **two separate Curve25519 keypairs** (never reusing signing keys for ECDH key agreement):
-1. **Identity / Auth Key:** `Curve25519.Signing.PrivateKey` (Ed25519) — signs HTTP requests, directory records, and E2EE outer envelopes.
+1. **Identity / Auth Key:** `Curve25519.Signing.PrivateKey` (Ed25519) — signs HTTP requests, directory records, `migration_cert`, reactions, and E2EE inner envelopes.
 2. **E2EE Encryption Key:** `Curve25519.KeyAgreement.PrivateKey` (X25519) — performs per-message ephemeral ECDH with friends.
-3. **macOS Keychain Persistence:** Apple's Keychain has **no native `SecKey` representation for Curve25519**. Following Apple's official `CryptoKit` Keychain pattern, Taskaty serializes `privateKey.rawRepresentation` (32 bytes) into **`kSecClassGenericPassword`** with **`kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly`**. An optional password-encrypted recovery QR/backup string lets users migrate their identity to a new Mac.
+3. **macOS Data Protection Keychain Persistence:** Apple's Keychain has **no native `SecKey` representation for Curve25519**. Following Apple's official `CryptoKit` Keychain pattern, Taskaty serializes `privateKey.rawRepresentation` (32 bytes) into **`kSecClassGenericPassword`** with **`kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly`** and **`kSecUseDataProtectionKeychain: true`** (avoids legacy file-based login Keychain ACL prompts in signed/notarized builds; unsigned local dev builds fall back explicitly to legacy login Keychain when `keychain-access-groups` entitlement is absent). Sensitive key byte buffers are wiped via `Data.resetBytes` / `memset_s` immediately after use.
+4. **Encrypted Recovery Kit & Clean Re-Key Flow:**
+   - **Recovery Kit:** Optional export wrapping `{ed25519_priv, x25519_priv, hub_url, u_code}` in AES-256-GCM keyed either by a **256-bit random Recovery Key** (printable/QR) or a user passphrase stretched via **Argon2id** (or **PBKDF2-HMAC-SHA256 ≥ 600,000 iterations + 256-bit salt**).
+   - **Multi-Mac Conflict Guidance:** Taskaty follows a **single-active-device** primary model; if keys are restored onto a second Mac, a `device_id` tie-breaker guards `ReportScheduler` and `uCode` updates against competing writes.
+   - **Clean Re-Key (Lost Mac Without Backup):** User re-authorizes Cloudflare once to re-deploy their Worker with a fresh `OWNER_PUBKEY`/`OWNER_UID`; existing friends receive an explicit ***"Key Changed — Re-verify Safety Number"*** alert before trusting the new keypair.
 
-### 5.2 Passwordless Request Authentication (Zero Auth0/Clerk Cost)
-Every authenticated API call (client → hub and hub → hub federation) carries 4 headers:
+### 5.2 Domain-Separated Passwordless Request Authentication (Zero Auth0/Clerk Cost)
+Every authenticated API call carries 4 headers:
 - `X-Taskaty-UID: <user_id>`
-- `X-Taskaty-TS: <unix_seconds>` — Worker rejects if `|now - ts| > 300s`
-- `X-Taskaty-Nonce: <16-byte-random-hex>` — short-TTL replay protection stored in `auth_nonces`
-- `X-Taskaty-Sig: base64(Ed25519.sign(METHOD + "\n" + PATH + "\n" + TS + "\n" + NONCE + "\n" + SHA256_HEX(body)))`
+- `X-Taskaty-TS: <unix_seconds>` — Worker rejects in memory if `|now - ts| > 300s`
+- `X-Taskaty-Nonce: <16-byte-random-hex>` — replay check in `auth_nonces(user_id, nonce)` **only after** signature passes
+- `X-Taskaty-Sig`: Ed25519 signature over **domain-separated, length-prefixed** canonical bytes (`LP(x) = UInt32BE(len(x)) || x`):
+  ```text
+  sig_input = "taskaty-http-v1"
+    || LP(METHOD_UPPER)
+    || LP(HOST_LOWER)
+    || LP(PATHNAME)
+    || LP(CANONICAL_QUERY)
+    || LP(UID)
+    || LP(TS)
+    || LP(NONCE)
+    || SHA256_RAW(body)
+  ```
+  - Binding `HOST_LOWER` prevents cross-hub replay within the 300-second window.
+  - Binding `CANONICAL_QUERY` (sorted lexicographically by UTF-8 key then value) prevents query-parameter tampering (e.g., `?cursor=0` replay amplification).
+  - Length-prefixing eliminates newline/delimiter smuggling.
+  - Cloudflare Workers verifies `crypto.subtle.verify("Ed25519", ...)` in **`< 0.3 ms` active CPU time** (well inside the 10 ms Free CPU budget).
+- **Clock-Skew Recovery UX:** If `|now - ts| > 300s`, Worker immediately returns `HTTP 401 {"error": "clock_skew", "server_ts": <unix_seconds>}` (zero D1 writes). Taskaty displays a bilingual EN/AR alert instructing the user to enable macOS **Automatic Date & Time** — **never** silently re-signing with an untrusted server's timestamp.
 
-Cloudflare Workers natively supports `crypto.subtle.verify("Ed25519", ...)` in **`< 0.3 ms` active CPU time** — comfortably inside the 10 ms Free CPU budget.
-
-### 5.3 Per-Message E2EE Envelope (Hub-Blind & Friend-Hosted Safe)
-1. **Key Exchange & Pinning:** During friend acceptance, peers exchange `(ed25519_pub, x25519_pub)` signed by `ed25519_priv` (defeating hub-level key substitution MITM) and expose an optional **6-digit safety fingerprint** derived from `SHA256(sorted(pubA, pubB))`.
+### 5.3 Per-Message E2EE Envelope (Verify-then-Decrypt, Full Transcript Binding & Local Pin Authority)
+1. **Key Exchange, Binding Proof & 12–16 Digit Safety Number:**
+   - Every incoming friend request includes `from_user_id == deriveUserId(from_ed25519_pub)` plus a signed X25519 **key-binding proof** (`Ed25519.sign("taskaty-keybind-v1" || from_ed25519_pub || from_x25519_pub)`).
+   - **Local Mac DB as Sole Security Authority:** Pinned peer `(ed25519_pub, x25519_pub)` and `blocked_users` live authoritatively in the local Mac database. `/sync` **never** silently overwrites a pinned peer key (triggers *"Key Changed — Re-verify Safety Number"*) and **never** unblocks a locally blocked peer even if a malicious Host edits D1 directly.
+   - **Safety Number:** Upgraded to **12–16 decimal digits (`≥ 40–53 bits`)** derived from `SHA256("taskaty-safety-v1" || sorted(ed25519_A || x25519_A, ed25519_B || x25519_B))`, binding **both** signing and encryption keys and resisting MITM brute-force.
 2. **Encryption (Sender Mac → Recipient Mac):**
-   - Generate a fresh ephemeral X25519 keypair `(ephPriv, ephPub)` for every envelope (per-message key isolation).
-   - Compute `sharedSecret = try ephPriv.sharedSecretFromKeyAgreement(with: recipientX25519Pub)`.
-   - Derive a 256-bit symmetric key via **HKDF-SHA256**:
+   - Generate a fresh ephemeral X25519 keypair `(ephPriv, ephPub)` per envelope; compute `sharedSecret = try ephPriv.sharedSecretFromKeyAgreement(with: recipientX25519Pub)`. Reject all-zero shared secrets and **immediately zeroize `ephPriv`** after derivation.
+   - Derive a 256-bit key via **HKDF-SHA256 with full peer-identity transcript binding**:
      ```swift
+     let info = Data("taskaty-e2ee-v1".utf8)
+         + ephPub.rawRepresentation
+         + recipientX25519Pub.rawRepresentation
+         + senderEd25519Pub.rawRepresentation
+         + recipientEd25519Pub.rawRepresentation
      let key = sharedSecret.hkdfDerivedSymmetricKey(
          using: SHA256.self,
          salt: ephPub.rawRepresentation + recipientX25519Pub.rawRepresentation,
-         sharedInfo: Data("taskaty-e2ee-v1".utf8),
+         sharedInfo: info,
          outputByteCount: 32
      )
      ```
-   - Construct Additional Authenticated Data: `aad = "\(senderId)|\(recipientId)|\(kind)|\(envelopeId)"` (cryptographically binds ciphertext to sender, recipient, envelope kind, and envelope ID so a compromised hub cannot replay or re-route ciphertext).
-   - Seal with **`AES.GCM.seal(plaintext, using: key, authenticating: aad)`**.
-   - Sign `(ephPub.rawRepresentation || sealedBox.combined || aad)` with Sender's `ed25519_priv` to guarantee inner sender authenticity even across untrusted relays.
+   - Construct **length-prefixed binary AAD** binding `dedup_key` and monotonic `pair_seq` (blocking Host `dedup_key` poisoning and silent message dropping):
+     ```text
+     AAD = "taskaty-e2ee-v1" || LP(sender_id) || LP(recipient_id)
+        || LP(kind) || LP(dedup_key) || LP(envelope_id) || UInt64BE(pair_seq)
+     ```
+   - Seal with **`AES.GCM.seal(plaintext, using: key, nonce: fresh96BitCSPRNGNonce, authenticating: AAD)`** (max `32 KB` ciphertext).
+   - Sign with domain separation and length-prefixing:
+     ```text
+     inner_sig = Ed25519.sign("taskaty-env-sig-v1" || ephPub(32B) || LP(sealedBox.combined) || LP(AAD))
+     ```
+   - **Strict Verify-then-Decrypt:** Recipient Macs MUST verify `inner_sig` against locally pinned `peer_ed25519_pub` **before** invoking `AES.GCM.open`, and check `pair_seq` continuity to detect silent envelope drops by a Host (`gap > 1`).
 
-### 5.4 Rate Limiting, Blocking, `uCode` Rotation & Auto-TTL Pruning
-- **Server-Side Rate Limits (Enforced in Worker + D1):**
-  - `uCode` lookup: max **5 lookups / 15 min** per `user_id` + IP, with exponential lockout on `404` misses (defeats `TSK-XXXX-XX` brute-forcing).
+### 5.4 Pre-D1 DDoS Defense, Rate Limiting, Atomic Blocking & Auto-TTL Pruning
+- **Pre-D1 Anti-DDoS Pipeline (Protects 100K D1 Writes/Day Cap):**
+  1. Reject bodies `> 32 KB`, malformed headers, and `|now - ts| > 300s` **purely in memory** (0 D1 reads/writes).
+  2. Rate-limit all unauthenticated and signature-failed traffic via **in-isolate sliding window + Cloudflare `caches.default`** keyed on salted `SHA256(CF-Connecting-IP)` — **never write unauthenticated or signature-failed requests to D1**.
+  3. Read/write D1 `auth_nonces(user_id, nonce)` **only after** Ed25519 signature verification succeeds against a known public key.
+  4. Cap unknown pending `friend_requests` at **20** with strict edge IP limit (`3 / 10 min`) or valid `invite_nonce`.
+- **Authenticated Quotas & Guest Enforcement:**
+  - `uCode` lookup (signed): max **5 lookups / 15 min** per `user_id` + IP via edge cache, exponential lockout on `404` misses.
   - Outgoing friend requests: max **10/day**, max **20 pending** total.
   - Nudges: max **1 nudge per friend per 30 min** (anti-harassment).
-- **Atomic Block & Revoke:** `blocked_users (blocker_id, blocked_id)` is checked atomically on `/requests` and `/inbox`; blocking immediately deletes the friendship row and drops/returns `403` on future contact.
-- **One-Click `uCode` Rotation:** `POST /me/rotate-ucode` replaces `users.u_code` immediately without touching `friendships`.
-- **Auto-TTL Storage Hygiene:** Daily Cron (`0 4 * * *`) + lazy cleanup deletes snapshots/nudges older than **30 days**, monthly performance envelopes older than **13 months**, and `auth_nonces` older than **10 minutes** — keeping personal hubs permanently tiny (`< 10 MB`).
+  - Guest slots: max **`32 KB` ciphertext**, **`500 req/day`** per guest, and strict `used_bytes + size <= quota_bytes` check returning **`HTTP 507 Insufficient Storage`**.
+- **Atomic Block Cleanup (`env.DB.batch([...])`):** `POST /block/:peer_uid` executes one atomic `env.DB.batch([...])` that inserts into `blocked_users`, deletes `friendships`, cancels pending `friend_requests`, and purges unread `envelopes` from the blocked peer.
+- **Auto-TTL Storage Hygiene:** Daily Cron (`0 4 * * *`) + lazy cleanup deletes snapshots/nudges older than **30 days**, monthly performance envelopes older than **13 months**, `auth_nonces` older than **10 minutes**, and expired `migration_cert` / tombstones after **30 days**.
 
 ---
 
 ## 6. D1 SQL Schema, Worker API, Capacity Math & Implementation Blueprint
 
-### 6.1 Personal Hub D1 Schema (Indexed for Minimal Rows Scanned)
+### 6.1 Personal Hub D1 Schema (Indexed for Minimal Rows Scanned & Monotonic Sync)
 
-> **D1 Indexing Rule:** Cloudflare D1 counts every **row scanned** toward the 5M rows read/day free limit. Every lookup, foreign key, and `created_at` sync query below is backed by an explicit index.
+> **D1 Engineering Rules:** (1) Cloudflare D1 counts every **row scanned** toward the 5M rows read/day free limit — every lookup, foreign key, and `server_seq` cursor query is indexed. (2) Multi-statement atomic updates run via **`env.DB.batch([...])`** (never multi-roundtrip SQL `BEGIN`/`COMMIT`).
 
 ```sql
+-- 0. Hub Metadata & Monotonic Sync Sequence Allocator
+CREATE TABLE IF NOT EXISTS schema_meta (
+  key   TEXT PRIMARY KEY,                  -- 'schema_version', 'owner_uid', 'worker_version'
+  value TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS hub_sequences (
+  name     TEXT PRIMARY KEY,               -- 'sync_seq'
+  next_val INTEGER NOT NULL
+);
+
 -- 1. Local Hub Users (Owner + Approved Sponsored Guests)
 CREATE TABLE IF NOT EXISTS users (
-  user_id       TEXT PRIMARY KEY,          -- base32(SHA256(ed25519_pub))[0..16]
+  user_id       TEXT PRIMARY KEY,          -- 26-char base32(SHA256(ed25519_pub)) = 130 bits
   u_code        TEXT UNIQUE NOT NULL,      -- Rotatable TSK-XXXX-XX
   role          TEXT NOT NULL CHECK (role IN ('owner', 'guest')),
-  display_name  TEXT NOT NULL,
+  display_name  TEXT NOT NULL,             -- Sanitized <= 64 UTF-8 chars, no control/BiDi chars
   ed25519_pub   TEXT NOT NULL,             -- Base64 32-byte pubkey
   x25519_pub    TEXT NOT NULL,             -- Base64 32-byte pubkey
   max_friends   INTEGER NOT NULL DEFAULT 25,
@@ -312,14 +391,19 @@ CREATE TABLE IF NOT EXISTS users (
   updated_at    INTEGER NOT NULL
 );
 
--- 2. Sponsored Guest Slots & Quota Accounting
+-- 2. Sponsored Guest Slots, Enforced Byte Quotas & 30-Day Migration Grace
 CREATE TABLE IF NOT EXISTS guest_slots (
-  guest_user_id TEXT PRIMARY KEY REFERENCES users(user_id) ON DELETE CASCADE,
-  approved_by   TEXT NOT NULL REFERENCES users(user_id),
-  status        TEXT NOT NULL CHECK (status IN ('pending', 'active', 'migrated', 'revoked')),
-  quota_bytes   INTEGER NOT NULL DEFAULT 5242880, -- 5 MB default
-  created_at    INTEGER NOT NULL,
-  updated_at    INTEGER NOT NULL
+  guest_user_id      TEXT PRIMARY KEY REFERENCES users(user_id) ON DELETE CASCADE,
+  approved_by        TEXT NOT NULL REFERENCES users(user_id),
+  status             TEXT NOT NULL CHECK (status IN ('pending', 'active', 'migrated', 'revoked')),
+  quota_bytes        INTEGER NOT NULL DEFAULT 5242880, -- 5 MB enforced cap (507 on exceed)
+  used_bytes         INTEGER NOT NULL DEFAULT 0,
+  daily_req_limit    INTEGER NOT NULL DEFAULT 500,
+  migration_cert     TEXT,                 -- Plaintext self-signed JSON cert during 30d grace
+  migration_seq      INTEGER NOT NULL DEFAULT 0,
+  grace_expires_at   INTEGER,              -- Unix ts (30 days post-graduation)
+  created_at         INTEGER NOT NULL,
+  updated_at         INTEGER NOT NULL
 );
 
 -- 3. Friend, Cadence-Switch & Guest-Hosting Requests
@@ -327,61 +411,74 @@ CREATE TABLE IF NOT EXISTS friend_requests (
   id               TEXT PRIMARY KEY,
   from_user_id     TEXT NOT NULL,
   to_user_id       TEXT NOT NULL,
-  from_hub_url     TEXT NOT NULL,
+  from_hub_url     TEXT NOT NULL,          -- Validated HTTPS SSRF-safe URL
   from_ed25519_pub TEXT NOT NULL,
   from_x25519_pub  TEXT NOT NULL,
+  key_binding_sig  TEXT NOT NULL,          -- Ed25519("taskaty-keybind-v1" || ed25519 || x25519)
   req_type         TEXT NOT NULL CHECK (req_type IN ('friend_only', 'friend_and_share', 'cadence_change', 'guest_host_request')),
   proposed_cadence TEXT NOT NULL CHECK (proposed_cadence IN ('none', 'daily', 'weekly', 'monthly', 'yearly')),
   status           TEXT NOT NULL CHECK (status IN ('pending', 'accepted', 'declined', 'cancelled')),
+  server_seq       INTEGER NOT NULL,       -- Monotonic cursor for GET /sync?cursor=
   created_at       INTEGER NOT NULL,
   updated_at       INTEGER NOT NULL
 );
-CREATE INDEX IF NOT EXISTS idx_fr_to_status ON friend_requests(to_user_id, status, updated_at);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_fr_pending_pair
+  ON friend_requests(from_user_id, to_user_id) WHERE status = 'pending';
+CREATE INDEX IF NOT EXISTS idx_fr_to_seq ON friend_requests(to_user_id, server_seq);
 CREATE INDEX IF NOT EXISTS idx_fr_from_created ON friend_requests(from_user_id, created_at);
 
--- 4. Active Friendships (Scoped per local user; supports both local & federated peers)
+-- 4. Active Friendships (Scoped per local user; local Mac DB remains pin authority)
 CREATE TABLE IF NOT EXISTS friendships (
   local_user_id       TEXT NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
   peer_user_id        TEXT NOT NULL,
-  peer_hub_url        TEXT NOT NULL,       -- Same hub URL for local guests, remote URL for federated hosts
+  peer_hub_url        TEXT NOT NULL,       -- Validated HTTPS SSRF-safe URL
   peer_ed25519_pub    TEXT NOT NULL,
   peer_x25519_pub     TEXT NOT NULL,
+  last_migration_seq  INTEGER NOT NULL DEFAULT 0,
   share_cadence       TEXT NOT NULL CHECK (share_cadence IN ('none', 'daily', 'weekly', 'monthly', 'yearly')),
   share_detail_level  TEXT NOT NULL DEFAULT 'counts_only' CHECK (share_detail_level IN ('counts_only', 'titles_opt_in')),
-  include_task_titles INTEGER NOT NULL DEFAULT 0, -- 0 = false, 1 = true (for daily auto reports)
+  include_task_titles INTEGER NOT NULL DEFAULT 0, -- 0 = false, 1 = true
+  server_seq          INTEGER NOT NULL,
   updated_at          INTEGER NOT NULL,
   PRIMARY KEY (local_user_id, peer_user_id)
 );
 CREATE INDEX IF NOT EXISTS idx_friendships_peer ON friendships(peer_user_id);
+CREATE INDEX IF NOT EXISTS idx_friendships_local_seq ON friendships(local_user_id, server_seq);
 
--- 5. Unified E2EE Envelopes (Snapshots, Daily/Weekly/Monthly Reports, Nudges, Migrations)
+-- 5. Unified E2EE Envelopes (Snapshots, Daily/Weekly/Monthly Reports, Nudges)
 CREATE TABLE IF NOT EXISTS envelopes (
   id           TEXT PRIMARY KEY,
   sender_id    TEXT NOT NULL,
   recipient_id TEXT NOT NULL,
-  kind         TEXT NOT NULL CHECK (kind IN ('snapshot', 'daily_report', 'weekly_report', 'monthly_report', 'yearly_report', 'nudge', 'endpoint_migrated')),
-  dedup_key    TEXT NOT NULL,              -- e.g. snap:<uuid>, daily:2026-12-25, weekly:2026-W52
+  kind         TEXT NOT NULL CHECK (kind IN ('snapshot', 'daily_report', 'weekly_report', 'monthly_report', 'yearly_report', 'nudge')),
+  dedup_key    TEXT NOT NULL,              -- Bound inside binary AAD
+  pair_seq     INTEGER NOT NULL,           -- Per-pair monotonic seq (detects silent drops)
   eph_x25519   TEXT NOT NULL,              -- Base64 ephemeral X25519 pubkey
-  ciphertext   TEXT NOT NULL,              -- Base64 AES-256-GCM combined box
-  inner_sig    TEXT NOT NULL,              -- Base64 Ed25519(eph_x25519 || ciphertext || aad)
+  ciphertext   TEXT NOT NULL,              -- Base64 AES-256-GCM box (<= 32 KB)
+  inner_sig    TEXT NOT NULL,              -- Verify-then-Decrypt Ed25519 signature
+  payload_size INTEGER NOT NULL,           -- Bytes charged to guest_slots.used_bytes
+  server_seq   INTEGER NOT NULL,           -- Monotonic cursor for GET /sync?cursor=
   created_at   INTEGER NOT NULL,
   expires_at   INTEGER NOT NULL,
   UNIQUE (sender_id, recipient_id, dedup_key)
 );
-CREATE INDEX IF NOT EXISTS idx_env_recipient_created ON envelopes(recipient_id, created_at);
+CREATE INDEX IF NOT EXISTS idx_env_recipient_seq ON envelopes(recipient_id, server_seq);
 CREATE INDEX IF NOT EXISTS idx_env_expires ON envelopes(expires_at);
 
--- 6. Curated Emoji Reactions (1 Upserted Row per Envelope + Sender)
+-- 6. Signed Curated Emoji Reactions (1 Upserted Row per Envelope + Sender)
 CREATE TABLE IF NOT EXISTS reactions (
   target_envelope_id TEXT NOT NULL REFERENCES envelopes(id) ON DELETE CASCADE,
   sender_id          TEXT NOT NULL,
+  recipient_id       TEXT NOT NULL,
   emoji_code         TEXT NOT NULL CHECK (emoji_code IN ('fire', 'clap', 'muscle', 'heart', 'party', 'coffee')),
+  reaction_sig       TEXT NOT NULL,        -- Ed25519("taskaty-react-v1" || ... || updated_at)
+  server_seq         INTEGER NOT NULL,
   updated_at         INTEGER NOT NULL,
   PRIMARY KEY (target_envelope_id, sender_id)
 );
-CREATE INDEX IF NOT EXISTS idx_reactions_updated ON reactions(updated_at);
+CREATE INDEX IF NOT EXISTS idx_reactions_recipient_seq ON reactions(recipient_id, server_seq);
 
--- 7. Blocking, Replay Nonces & Rate Limits
+-- 7. Blocking, Post-Auth Replay Nonces & Authenticated Quota Buckets
 CREATE TABLE IF NOT EXISTS blocked_users (
   blocker_id TEXT NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
   blocked_id TEXT NOT NULL,
@@ -389,14 +486,18 @@ CREATE TABLE IF NOT EXISTS blocked_users (
   PRIMARY KEY (blocker_id, blocked_id)
 );
 
+-- Written ONLY AFTER Ed25519 signature verification succeeds (never on unauth traffic)
 CREATE TABLE IF NOT EXISTS auth_nonces (
-  nonce      TEXT PRIMARY KEY,
-  expires_at INTEGER NOT NULL
+  user_id    TEXT NOT NULL,
+  nonce      TEXT NOT NULL,
+  expires_at INTEGER NOT NULL,
+  PRIMARY KEY (user_id, nonce)
 );
 CREATE INDEX IF NOT EXISTS idx_nonces_expires ON auth_nonces(expires_at);
 
+-- Authenticated per-user/per-friend quotas ONLY (unauth DDoS blocked in isolate + caches.default)
 CREATE TABLE IF NOT EXISTS rate_limits (
-  bucket_key   TEXT PRIMARY KEY,           -- e.g. ucode:<uid>:<ip>, nudge:<sender>:<recipient>
+  bucket_key   TEXT PRIMARY KEY,           -- e.g. nudge:<sender>:<recipient>, guest_day:<uid>:<ymd>
   hit_count    INTEGER NOT NULL,
   window_start INTEGER NOT NULL,
   locked_until INTEGER NOT NULL DEFAULT 0
@@ -407,31 +508,42 @@ CREATE TABLE IF NOT EXISTS rate_limits (
 ```sql
 CREATE TABLE IF NOT EXISTS directory_entries (
   u_code      TEXT PRIMARY KEY,            -- Rotatable TSK-XXXX-XX
-  user_id     TEXT UNIQUE NOT NULL,        -- Immutable user_id
-  hub_url     TEXT NOT NULL,               -- https://taskaty-hub.<sub>.workers.dev
+  user_id     TEXT UNIQUE NOT NULL,        -- 26-char base32 (130-bit) immutable user_id
+  hub_url     TEXT NOT NULL,               -- Validated HTTPS SSRF-safe URL
   ed25519_pub TEXT NOT NULL,
   x25519_pub  TEXT NOT NULL,
-  record_sig  TEXT NOT NULL,               -- Self-signed by user's Ed25519 key
+  seq         INTEGER NOT NULL,            -- Strictly monotonic (rejects new.seq <= old.seq)
+  record_sig  TEXT NOT NULL,               -- Ed25519("taskaty-dir-v1" || ... || seq || updated_at)
   updated_at  INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_dir_updated ON directory_entries(updated_at);
+
+-- 30-day cooldown preventing immediate re-claim/squatting of rotated uCodes
+CREATE TABLE IF NOT EXISTS directory_tombstones (
+  u_code             TEXT PRIMARY KEY,
+  retired_by_user_id TEXT NOT NULL,
+  expires_at         INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_dir_tomb_expires ON directory_tombstones(expires_at);
 ```
 
 ### 6.3 Worker HTTP API Endpoints
 
-| Surface | Method & Path | Auth | Behavior / Constraints |
+| Surface | Method & Path | Auth | Behavior / Security Constraints |
 | :--- | :--- | :--- | :--- |
-| **Hub Health** | `GET /health` | None | Returns `{status: "ok", schemaVersion, workerVersion}` for post-provisioning verification. |
-| **Profile & Rotation** | `POST /me/rotate-ucode` | Ed25519 (Owner/Guest) | Atomically updates `users.u_code`; leaves `friendships` untouched. |
-| **Sync Delta** | `GET /sync?since=<ts>` | Ed25519 (Owner/Guest) | Returns new `friend_requests`, `friendships`, E2EE `envelopes`, and `reactions` since `<ts>` in 1 round-trip. |
-| **Send Envelope** | `POST /envelopes` | Ed25519 (Owner/Guest) | Stores locally if recipient is on same hub, or forwards signed webhook to `peer_hub_url/inbox`. Enforces `dedup_key` idempotency and nudge cooldown (`1 / 30 min / friend`). |
-| **Federation Inbox** | `POST /inbox` | Ed25519 (Peer or Pending Requester) | Receives signed federated `friend_requests`, `envelopes`, `reactions`, and `endpoint_migrated` updates; checks `blocked_users` atomically. |
-| **Friend Requests** | `POST /requests`, `POST /requests/:id/respond` | Ed25519 | Creates (`max 10/day`, `max 20 pending`) or atomically accepts/declines/cancels `friend_only`, `friend_and_share`, `cadence_change`. |
-| **Curated Reaction** | `PUT /envelopes/:id/reaction` | Ed25519 | Upserts allowlisted `emoji_code` (`fire\|clap\|muscle\|heart\|party\|coffee`); federates to peer hub if remote. |
-| **Guest Hosting** | `POST /guests/request`, `POST /guests/:uid/approve`, `DELETE /guests/:uid` | Ed25519 (Owner for approve/revoke) | Manages sponsored friend slots (no Cloudflare account required for guest). |
-| **Block User** | `POST /block/:peer_uid` | Ed25519 | Inserts into `blocked_users`, deletes active `friendships` row, rejects future traffic with `403`. |
-| **Directory Lookup** | `GET /v1/lookup/:uCode` | Signed or IP-limited | Max **5 lookups / 15 min** per `user_id` + IP with exponential 404 lockout. Returns self-signed record. |
-| **Directory Register** | `PUT /v1/register` | Self-signed Ed25519 | Upserts/rotates `u_code` and `hub_url` after verifying `record_sig` against `ed25519_pub` and `user_id`. |
+| **Hub Health** | `GET /health` | None | **0 D1 reads.** Returns strictly `{"status":"ok","schemaVersion":1,"workerVersion":"1.0.0"}` (no `OWNER_UID`, `uCode`, or guest counts). |
+| **Profile & Rotation** | `POST /me/rotate-ucode` | Ed25519 (Owner/Guest) | Atomically updates `users.u_code` via `env.DB.batch([...])`; leaves `friendships` untouched. |
+| **Monotonic Cursor Sync** | `GET /sync?cursor=<server_seq>&limit=100` | Ed25519 (Owner/Guest) | Returns `{items, next_cursor, has_more}` across `friend_requests`, `friendships`, `envelopes`, and `reactions` using hub-assigned monotonic `server_seq` (zero same-second or clock-skew drops). |
+| **Local Store / Outbox** | `POST /envelopes` | Ed25519 (Owner/Guest) | Stores locally if recipient shares this hub (enforcing `32 KB` cap, `used_bytes <= quota_bytes` → `507`, `dedup_key` idempotency, and `1 / 30 min` nudge cooldown). For remote peers, Macs POST directly to `peer_hub_url/inbox` (or attach detached `envelope_auth_sig` for SSRF-validated hub relay). |
+| **Federation Inbox** | `POST /inbox` | Ed25519 (Sender / Inner Sig) | Pre-D1 body/skew/edge-cache guard; verifies sender's Ed25519 signature against `friendships.peer_ed25519_pub` (or `key_binding_sig` for new requests); returns **`410 Gone` + `migration_cert`** if recipient is a migrated guest in 30d grace. |
+| **Hub Migration Cert** | `POST /migrations` | Self-signed `migration_cert` | Plaintext verified `migration_cert` (`migration_seq > last_migration_seq` + SSRF-validated `new_hub_url`); updates `friendships.peer_hub_url` even while the friend's Mac is offline. |
+| **Friend Requests** | `POST /requests`, `POST /requests/:id/respond` | Ed25519 | Verifies `from_user_id` derivation + `key_binding_sig`; enforces `idx_fr_pending_pair`, `max 10/day`, `max 20 pending`; accepts atomically via `env.DB.batch([...])`. |
+| **Signed Reaction** | `PUT /envelopes/:id/reaction` | Ed25519 | Verifies `reaction_sig` + allowlisted `emoji_code`; upserts 1 row per `(target_envelope_id, sender_id)`. |
+| **Guest Hosting** | `POST /guests/request`, `POST /guests/:uid/approve`, `DELETE /guests/:uid` | Ed25519 (Owner for approve/revoke) | Edge-cache throttled on request; manages sponsored guest slots, quotas, and 30d migration grace. |
+| **Atomic Block** | `POST /block/:peer_uid` | Ed25519 | Single `env.DB.batch([...])`: inserts `blocked_users`, deletes `friendships`, cancels pending `friend_requests`, purges unread `envelopes`. |
+| **Directory Lookup** | `GET /v1/lookup/:uCode` | **Ed25519 Signed** | Max **5 lookups / 15 min** per `user_id` + IP (edge-cached) + **uniform-timing `404`**. Returns self-signed record. |
+| **Directory Resolve** | `GET /v1/resolve/:user_id` | **Ed25519 Signed** | Migration fallback when a peer's old hub returns `403`/`404`/`410`/DNS error for `> 24h`. |
+| **Directory Register** | `PUT /v1/register` | Self-signed Ed25519 | Verifies `user_id == deriveUserId(ed25519_pub)`, `record_sig`, `new.seq > old.seq`, SSRF-safe `hub_url`, `409` ownership/tombstone check, edge-cache + lightweight PoW/Turnstile. |
 
 ### 6.4 2025/2026 Cloudflare Free-Tier Quotas & Capacity Math
 
@@ -440,7 +552,7 @@ CREATE INDEX IF NOT EXISTS idx_dir_updated ON directory_entries(updated_at);
 | Product | Verified Free Quota | Taskaty Engineering Notes |
 | :--- | :--- | :--- |
 | **Workers Free** | **100,000 req/day** (account-wide); **10 ms CPU/req**; **100 scripts**; 50 subrequests/req; 128 MB RAM; 64 env vars (5 KB ea); unmetered static assets (25 MiB/file, 20K files) | 10 ms counts *active CPU only* (network & D1 I/O excluded). Native Web Crypto Ed25519 takes `< 0.3–0.5 ms`. Over-quota returns Error `1027` / `429` / `1102` (`$0` charged). |
-| **D1 Free** | **5,000,000 rows read/day**; **100,000 rows written/day**; **5 GB storage/account** (500 MB/DB); **10 DBs/account**; 7-day Time Travel; 1,000 queries/invocation | Index all lookup & timestamp columns so every query scans `< 50` rows. |
+| **D1 Free** | **5,000,000 rows read/day**; **100,000 rows written/day**; **5 GB storage/account** (500 MB/DB); **10 DBs/account**; 7-day Time Travel; 1,000 queries/invocation | Index all lookup & `server_seq` cursor columns so every query scans `< 50` rows. Pre-D1 edge filtering ensures unauthenticated floods consume **0** D1 writes. |
 | **Durable Objects (SQLite) Free** | **GA on Free plan:** **100,000 req/day**; **13,000 GB-s/day**; **5,000,000 SQLite rows read/day**; **100,000 rows written/day**; **5 GB storage/account**; 100 classes | **WebSocket Hibernation (`ctx.acceptWebSocket()`)** incurs **0 duration while idle** (20:1 WS message ratio). SQLite storage billing activated Jan 2026 for Paid only; Free remains `$0` hard-capped. |
 | **Workers KV Free** | 100,000 reads/day; **1,000 writes/day**; 1,000 deletes/day; 1 GB storage | **DO NOT USE** for social inbox or `uCode` directory due to the 1,000 writes/day ceiling — use D1 instead. |
 | **Cron Triggers Free** | **5 Cron Triggers/account** (max 3/Worker); min 1/min; 15 min max wall time | 1 daily pruning cron (`0 4 * * *`) uses 20% of the free quota. |
@@ -452,35 +564,35 @@ CREATE INDEX IF NOT EXISTS idx_dir_updated ON directory_entries(updated_at);
   - D1 writes: **< 200 rows/day** (**0.20%** of 100K/day cap).
   - Storage (with 30-day envelope TTL + 13-month monthly report retention): **< 5 MB** (**1%** of 500 MB/DB cap).
 - **Ultra-Thin Global `uCode` Directory (Single `$0` Account):**
-  - Queried only on Add Friend / hub migration (~1–2 lookups per new friendship). **100,000 lookups/day** supports **tens of thousands of active users at `$0/mo`**. If ever exceeded, upgrading only the directory Worker to **$5/mo Workers Paid** raises capacity to **10M req/mo + 25B D1 reads + 50M D1 writes**.
+  - Queried only on Add Friend / migration fallback (~1–2 lookups per new friendship). **100,000 lookups/day** supports **tens of thousands of active users at `$0/mo`**. If ever exceeded, upgrading only the directory Worker to **$5/mo Workers Paid** raises capacity to **10M req/mo + 25B D1 reads + 50M D1 writes**.
 - **Reference Centralized Baseline** *(from `friends-and-performance-sharing.md`)*: Even if run centrally without BYO-Cloudflare, a single free Workers + D1 account handles **6,666–20,000 DAU** (`5–15 req/day/DAU`) before hitting the 100K req/day ceiling. BYO-Cloudflare multiplies that horizontally across every Host's own free account.
 
 ### 6.5 Phased Implementation Blueprint (Ready for Approval)
 
 #### Worker Packages (Bundled as Single-File ES Modules inside `Taskaty.app/Contents/Resources/`)
-- `worker/hub/worker.js` — Personal Hub Worker (Ed25519 request verification, D1 schema router, `/inbox` federation, guest-slot scoping, rate limits, daily Cron pruning).
-- `worker/directory/worker.js` — Optional thin `uCode` directory Worker deployed once by Eso on `esodevelops.com` (or `workers.dev`).
+- `worker/hub/worker.js` — Personal Hub Worker (pre-D1 edge-cache rate limiting, canonical `taskaty-http-v1` Ed25519 verification, SSRF-validated `hub_url` guard, `server_seq` cursor `/sync`, `/inbox`, `/migrations`, signed `/reaction`, `env.DB.batch([...])` atomic transitions, guest-slot byte/req quotas, daily Cron pruning).
+- `worker/directory/worker.js` — Optional thin `uCode` directory Worker deployed once by Eso on `esodevelops.com` (monotonic `seq`, 30-day tombstones, signed `/v1/lookup` + `/v1/resolve`, uniform-timing `404`).
 
 #### macOS Swift Modules (Aligning with Existing `TaskatyCore` + `Taskaty` Layout)
 - **`Sources/TaskatyCore/Social/Crypto/`**
-  - `SocialKeychainStore.swift` — Generates & stores Ed25519 + X25519 `rawRepresentation` in `kSecClassGenericPassword` (`kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly`) + recovery export/import.
-  - `SocialCryptoEngine.swift` — Ed25519 request signer + X25519/HKDF-SHA256/AES-256-GCM envelope sealer & verifier + 6-digit safety fingerprint.
+  - `SocialKeychainStore.swift` — Generates & persists Ed25519 + X25519 `rawRepresentation` in Data Protection Keychain (`kSecClassGenericPassword`, `kSecUseDataProtectionKeychain: true`, `kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly`) + Argon2id/PBKDF2-600K Recovery Kit export/import + `resetBytes` zeroization.
+  - `SocialCryptoEngine.swift` — `taskaty-http-v1` canonical request signer, full-transcript HKDF + length-prefixed AAD + Verify-then-Decrypt AES-256-GCM envelope engine, signed reactions, `migration_cert`, key-binding proofs, and 12–16 digit Safety Numbers.
 - **`Sources/TaskatyCore/Social/Onboarding/`**
-  - `CloudflareOAuthClient.swift` — PKCE (`S256`) flow via `ASWebAuthenticationSession` / loopback callback (`esodevelops.com` public client) + API Token Template URL builder fallback.
-  - `CloudflareProvisioner.swift` — Pure `URLSession` 6-step provisioning pipeline (accounts → `PUT` subdomain → D1 create & DDL → multipart ES Module upload → `POST` enable script subdomain → Cron) + immediate token purge.
+  - `CloudflareOAuthClient.swift` — PKCE (`S256`) flow with anti-port-squatting loopback listener (`127.0.0.1:0` / dual-stack `SO_REUSEADDR=0`, 256-bit `state`, 120s timeout), active `POST /oauth2/revoke` on exit/defer, + API Token Template URL fallback.
+  - `CloudflareProvisioner.swift` — Idempotent 6-step `URLSession` pipeline with pre-flight D1/script checks, `schema_meta.owner_uid` guard, `409` subdomain retry, `ProvisioningState` rollback, and Claim Deployments Sandbox lock.
 - **`Sources/TaskatyCore/Social/Sync/`**
-  - `SocialModels.swift` — Codable DTOs for `uCode`, friendships, report payloads, nudges, reactions, guest slots, and `endpoint_migrated`.
-  - `SocialHubClient.swift` — Signed HTTP client with explicit `User-Agent` (BIC-safe), `/sync` delta polling, `/envelopes` posting, and `uCode` directory + `taskaty://add` URI parser.
-  - `ReportScheduler.swift` — Local midnight / wake-safe daily EOD generator + weekly/monthly aggregate compiler with `dedup_key` idempotency.
+  - `SocialModels.swift` — Codable DTOs for 130-bit `user_id`, `uCode`, friendships, report payloads (`[startUtc, endUtc]`), nudges, signed reactions, guest slots, and `migration_cert`.
+  - `SocialHubClient.swift` — Direct-to-peer `/inbox` delivery + cursor `/sync?cursor=` poller with explicit `User-Agent` (BIC-safe), SSRF URL validator, clock-skew bilingual banner trigger, `410` auto-migration, and signed `taskaty://add` URI parser.
+  - `ReportScheduler.swift` — `Calendar.nextDate` DST-safe midnight scheduler, `Calendar(identifier: .iso8601)` week lock, `lastReportedLocalDate` IDL guard (`409` idempotent success), and 1-report multi-day wake catch-up cap.
 - **`Sources/Taskaty/Views/Social/`**
   - `SocialOnboardingSheet.swift` — 1-click "Connect Free Cloudflare" / "Ask a Friend to Host Me" / "Paste API Token" flows (EN + AR).
-  - `FriendsDrawerView.swift` & `FriendDetailView.swift` — `uCode` display/copy/rotate (unified with `AvatarOrbitHeaderView` & `ProfileDetailsView`), QR invite sheet, Share Report actions, Nudge picker, Curated Reactions bar, and per-friend privacy toggles.
+  - `FriendsDrawerView.swift` & `FriendDetailView.swift` — `uCode` display/copy/rotate (unified with `AvatarOrbitHeaderView` & `ProfileDetailsView`), signed QR invite sheet, 12–16 digit Safety Number sheet, Share Report actions, Nudge picker, Curated Reactions bar, and per-friend privacy toggles.
 
 #### Execution Stages (Post-Approval)
-1. **Stage 1A — Crypto, Keychain & Identity Unification:** `SocialKeychainStore`, `SocialCryptoEngine`, `userICode → uCode` unification + unit tests.
-2. **Stage 1B — Hub Worker & Auto-Provisioner:** Bundle `worker/hub/worker.js`, implement `CloudflareOAuthClient` (PKCE + Token Template fallback) and `CloudflareProvisioner`, verify end-to-end against a free Cloudflare test account.
-3. **Stage 1C — Federation, Guest Hosting & Directory:** Deploy thin `uCode` directory + implement `taskaty://add` fallback, friend requests, guest slots, and graduation webhooks.
-4. **Stage 1D — Reports, Nudges, Reactions & Bilingual UI:** Build `ReportScheduler` (Snapshot / Daily Auto / Weekly & Monthly), EN + AR structured nudges, curated emoji reactions, and macOS SwiftUI views.
+1. **Stage 1A — Crypto, Data Protection Keychain & Identity Unification:** `SocialKeychainStore`, `SocialCryptoEngine`, 130-bit `user_id` + `userICode → uCode` unification + comprehensive unit tests.
+2. **Stage 1B — Hardened Hub Worker & Idempotent Auto-Provisioner:** Bundle `worker/hub/worker.js`, implement `CloudflareOAuthClient` (PKCE + revoke + Token Template fallback) and `CloudflareProvisioner`, verify end-to-end against a free Cloudflare test account.
+3. **Stage 1C — Federation, Guest Hosting, 30d Graduation & Directory:** Deploy thin `uCode` directory + implement signed `taskaty://add` fallback, direct `/inbox` delivery, guest quotas, `migration_cert`, and `/v1/resolve`.
+4. **Stage 1D — Travel-Safe Reports, Nudges, Signed Reactions & Bilingual UI:** Build `ReportScheduler`, EN + AR structured nudges, signed curated emoji reactions, clock-skew banner, and macOS SwiftUI views.
 
 ---
 ---
@@ -553,7 +665,7 @@ stateDiagram-v2
 
 | Solution | 2025/2026 Free Quota | Credit Card Required? | Overages / Paid Tier | Encryption (E2EE) | Critical 2025/2026 Caveats |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| **1. DIY P2P WebRTC on User's Cloudflare Worker** *(Recommended)* (`https://<hub>/meet/<room>#<key>`) | • **SQLite Durable Objects Free:** 100K req/day, 13,000 GB-s/day, 5 GB, **WebSocket Hibernation 20:1 msg ratio** (`$0` idle)<br>• **STUN (`stun.cloudflare.com:3478`):** Free & unlimited<br>• **Cloudflare Realtime TURN:** **1,000 GB/mo free** (pooled with SFU) | • **Workers + DO + STUN:** **NO card**<br>• **Cloudflare Realtime TURN (`rtc.live.cloudflare.com`):** **YES** — self-serve metered Realtime requires a verified payment method on file | Workers Paid **$5/mo**; Realtime TURN/SFU **$0.05/GB** past 1,000 GB | **True P2P DTLS-SRTP** (TURN relays only encrypted packets) + `#fragment` HMAC SDP auth + optional `RTCRtpScriptTransform` (SFrame) | **Best overall fit:** Direct P2P via free STUN works ~80–85% of calls with `$0` & no card. Adding optional Realtime TURN enables **TURN over TLS on TCP 443 (`turns:turn.cloudflare.com:443?transport=tcp`)**, critical for strict NATs & UAE networks. |
+| **1. DIY P2P WebRTC on User's Cloudflare Worker** *(Recommended)* (`https://<hub>/meet/<room>#<key>`) | • **SQLite Durable Objects Free:** 100K req/day, 13,000 GB-s/day, 5 GB, **WebSocket Hibernation 20:1 msg ratio** (`$0` idle)<br>• **STUN (`stun.cloudflare.com:3478`):** Free & unlimited<br>• **Cloudflare Realtime TURN:** **1,000 GB/mo free** (pooled with SFU) | • **Workers + DO + STUN:** **NO card**<br>• **Cloudflare Realtime TURN (`rtc.live.cloudflare.com`):** **YES** — self-serve metered Realtime requires a verified payment method on file | Workers Paid **$5/mo**; Realtime TURN/SFU **$0.05/GB** past 1,000 GB | **True P2P DTLS-SRTP** (TURN relays only encrypted packets) + directional HKDF HMAC signaling auth + DTLS-SAS + optional `RTCRtpScriptTransform` (SFrame) | **Best overall fit:** Direct P2P via free STUN works ~80–85% of calls with `$0` & no card. Adding optional Realtime TURN enables **TURN over TLS on TCP 443 (`turns:turn.cloudflare.com:443?transport=tcp`)**, critical for strict NATs & UAE networks. |
 | **2. Cloudflare Realtime SFU & RealtimeKit** | • **SFU:** shares **1,000 GB/mo free** (TURN into SFU is free)<br>• **RealtimeKit:** **10,000 free A/V participant-mins/mo** (+10,000 audio-only) | **YES** (payment method required for metered Realtime products) | SFU **$0.05/GB**; RealtimeKit **$0.002/min** A/V (`$0.0005/min` audio) | DTLS-SRTP to SFU; requires client **SFrame / `RTCRtpScriptTransform`** for true E2EE | Overkill for 1-on-1 calls (P2P needs no SFU); good upgrade path only if Taskaty later adds 4+ person accountability rooms. |
 | **3. LiveKit Cloud (Build Plan)** | **~5,000 WebRTC mins**, **50 GB** downstream, **5 concurrent sessions** (+1,000 AI agent mins) | **NO** (hard cap; pauses when exhausted, zero surprise bills) | **Ship: $50/mo** (steep cliff) | Native client SDK **E2EE** (`RTCRtpScriptTransform`) | Generous no-card sandbox, but **$50/mo** cliff once you pass 5 concurrent sessions or 50 GB/mo. |
 | **4. Daily.co** | **10,000 free participant-mins/mo** (+`$15` credit if adding card) | **NO** to start/prototype | **$0.004 / participant-min** past 10K mins | DTLS-SRTP (SFU) + optional **true P2P E2EE** mode | Clean SDK and smooth pay-as-you-go ramp (`$0.004/min`) without a `$50` jump. |
@@ -563,13 +675,25 @@ stateDiagram-v2
 
 ---
 
-## 2.3 Call Security & USA ↔ UAE Network Resilience
+## 2.3 Call Security Hardening & USA ↔ UAE 3-Tier Network Resilience
 
-- **1-on-1 P2P DTLS-SRTP:** Media encryption keys are negotiated directly between Peer A and Peer B. Even when packets traverse a TURN relay, the relay only sees opaque encrypted SRTP frames.
-- **`#fragment` Ephemeral Room Key Hygiene:** Meeting links use the format `https://<hub>/meet/<roomId>#<base64urlKey>`. Browsers strip the `#fragment` before making HTTP requests, so the 256-bit room secret **never appears in Worker logs, HTTP headers, or D1**. Both peers use the fragment key to:
-  1. Authenticate SDP offers/answers via **HMAC**, preventing a signaling-hub MITM from substituting DTLS fingerprints.
-  2. Optionally key **`RTCRtpScriptTransform` (SFrame)** if a future release upgrades to multi-party SFU rooms.
-- **USA ↔ UAE DPI Resilience:** UAE ISPs (**e& / Etisalat** and **du**) block FaceTime and throttle raw UDP VoIP traffic via deep packet inspection. Running **TURN over TLS on TCP port 443 (`turns:turn.cloudflare.com:443?transport=tcp`)** encapsulates relayed media inside standard TLS/443 HTTPS-like traffic, making it dramatically more reliable than FaceTime Links or UDP-only STUN.
+- **1-on-1 P2P DTLS-SRTP + SAS Verification:** Media keys negotiate directly between Peer A and Peer B (TURN relays only encrypted SRTP packets). Both peers also display a short **DTLS-fingerprint Short Authentication String (SAS)** in the call UI for out-of-band MITM verification.
+- **Scrubbed `#fragment` Hygiene & Host JS-Integrity Boundary:**
+  - Meeting URLs pass the 256-bit ephemeral secret in `#fragment` (`https://<origin>/meet/<roomId>#<base64urlKey>`), which browsers never transmit in HTTP requests.
+  - **Line 1 of `/meet` bootstrap JS** reads `location.hash` into an in-memory closure and immediately executes **`history.replaceState(null, "", location.pathname)`** — preventing `#key` leakage into browser history, iCloud/Google Tab Sync, or accidental screen shares.
+  - `/meet` responses enforce **`Referrer-Policy: no-referrer`**, strict CSP (`script-src 'self'`, zero third-party scripts), and a **2-hour single-use room TTL**.
+  - **Host JS-Integrity Boundary:** Because an untrusted Host serving `/meet` HTML/JS could inject JS to read `#fragment`, **sponsored Guest calls (and high-assurance calls) serve static `/meet` assets from a signed, SRI-pinned `meet.esodevelops.com` origin** and connect to the Worker Durable Object strictly as a blind WebSocket signaling relay.
+- **Directional HKDF Signaling Auth (Anti-Reflection & Anti-Rogue-ICE):**
+  - Derive distinct subkeys from the room secret via HKDF: `sdp-caller-v1`, `sdp-callee-v1`, and `sframe-v1`.
+  - HMAC-authenticate **every** signaling message (`offer`, `answer`, `ice-candidate`, `bye`) with a strictly monotonic `seq` number (preventing offer reflection, replay, and rogue ICE candidate injection).
+- **TURN Credential Billing-Abuse Guard:**
+  - Store the Cloudflare Realtime API token strictly in **Worker Secrets** (never `plain_text` bindings or client bundles).
+  - Gate TURN minting behind a **room-scoped signed auth ticket** validated against an **`accepted` meeting window** (`start - 10m .. end + 30m`), enforcing short TURN credential TTL (**`≤ 900–3600s`**) plus per-room and daily mint caps.
+- **USA ↔ UAE DPI Resilience — 3-Tier Fallback Ladder:**
+  UAE ISPs (**e& / Etisalat** and **du**) block FaceTime and throttle raw UDP VoIP via DPI, and strict corporate firewalls can occasionally block even `turns:443`. Taskaty implements an explicit 3-tier ladder:
+  1. **Tier 1:** Direct P2P via `stun.cloudflare.com:3478` (~80–85% of calls, `$0`, no card).
+  2. **Tier 2:** Relayed P2P via **TURN over TLS on TCP port 443 (`turns:turn.cloudflare.com:443?transport=tcp`)**, disguised as standard TLS/443 HTTPS traffic.
+  3. **Tier 3:** Automatic **audio-only bitrate downgrade**, plus a **15-second ICE-failure diagnostic** (replacing infinite spinners) that surfaces a clear firewall/DPI notice and offers a one-click external fallback call link.
 
 ---
 
@@ -585,7 +709,32 @@ stateDiagram-v2
 
 ---
 
-# Part 3 — Verified 2025/2026 References
+# Part 3 — Security & Rare Edge-Cases Hardening Summary
+
+Every architectural, cryptographic, quota, and edge-case finding identified during the red-team security review (`#221`) is integrated across Parts 1 and 2 as summarized below:
+
+| # | Severity | Threat / Edge Case | Integrated Architectural Mitigation |
+| :---: | :---: | :--- | :--- |
+| **1** | **CRITICAL** | Hub-to-hub signing contradiction (hub lacks user's private key) & SSRF via `peer_hub_url` | Decoupled transport vs. sender auth (direct Mac → `peer_hub_url/inbox` primary, detached sender-signed `envelope_auth_sig` relay fallback; `/inbox` verifies inner sender Ed25519 sig) + strict `https://` `workers.dev` / allowlist SSRF guard (`redirect: "manual"`, 5s timeout, 64 KB cap). *(§3.1, §6.3)* |
+| **2** | **CRITICAL** | Unauthenticated DDoS exhausting D1 100K writes/day quota | Pre-D1 memory guard (`32 KB` cap, skew check) + in-isolate & `caches.default` salted-IP rate limiting; **zero D1 writes on unauthenticated/failed traffic**; D1 `auth_nonces(user_id, nonce)` written only post-Ed25519 verification; max 20 pending unknown requests with edge IP cap (`3/10m`). *(§5.4, §6.1)* |
+| **3** | **CRITICAL** | AAD missing `dedup_key`/`pair_seq`, delimiter ambiguity & unsigned reactions | Length-prefixed binary AAD (`"taskaty-e2ee-v1" || LP(...) || UInt64BE(pair_seq)`), domain-separated `inner_sig` with strict **Verify-then-Decrypt**, and Ed25519-signed `reactions` (`reaction_sig`). *(§4.4, §5.3, §6.1)* |
+| **4** | **CRITICAL** | Directory rollback, `uCode` squatting/hijacking, unsigned lookups & weak 6-digit TOFU | Monotonic `seq` on `directory_entries`, `user_id` derivation & `409` ownership checks, **30-day `directory_tombstones`**, edge-cache + PoW/Turnstile on register, **Ed25519-signed `/v1/lookup`** with uniform-timing `404`, **12–16 digit Safety Numbers** binding Ed25519+X25519, and signed/expiring `taskaty://add` links. *(§3.2, §5.3, §6.2)* |
+| **5** | **CRITICAL** | Guest graduation E2EE contradiction & offline-friend / vanished-host race | Plaintext self-signed **`migration_cert`** (verifiable by offline hubs), **30-day Dual-Inbox Grace Window** returning **`410 Gone` + `migration_cert`**, plus directory **`GET /v1/resolve/:user_id`** fallback after `>24h` delivery failure. *(§3.1, §6.1, §6.3)* |
+| **6** | **HIGH** | OAuth loopback port-squatting, missing `state`/timeout, unrevoked tokens & legacy Keychain | `127.0.0.1:0` (or atomic dual-stack) with `SO_REUSEADDR=0`/`SO_REUSEPORT=0`, 256-bit constant-time `state`, exact `redirect_uri`, single-use code, 120s timeout, `no-store`/`no-referrer`, active **`POST /oauth2/revoke`** (incl. `defer`), `resetBytes`/`memset_s` zeroization, and **`kSecUseDataProtectionKeychain: true`**. *(§2.1, §2.5, §5.1)* |
+| **7** | **HIGH** | Provisioning non-atomicity, orphaned D1 DBs & script/subdomain collisions | Pre-flight `GET /d1/database` & `GET /workers/scripts`, `schema_meta.owner_uid` check before overwrite (prompting to adopt or use `taskaty-hub-2`), `409` subdomain retry (`taskaty-<hex8>`), and session-scoped `ProvisioningState` rollback. *(§2.4, §6.1)* |
+| **8** | **HIGH** | Ed25519 request canonicalization missing `HOST`/`QUERY`, smuggling & clock-skew lockout | Length-prefixed `"taskaty-http-v1"` signing `METHOD`, `HOST_LOWER`, `PATHNAME`, sorted `CANONICAL_QUERY`, `UID`, `TS`, `NONCE`, and `SHA256_RAW(body)`; `401 clock_skew` surfaces bilingual macOS Automatic Date & Time banner (never auto-re-signs with server time). *(§5.2)* |
+| **9** | **HIGH** | Malicious Host silent drops, D1 tampering & unenforced guest quotas | Per-pair monotonic `pair_seq` drop detection, **local Mac DB as sole authority** for peer key pins & blocks, enforced `32 KB` ciphertext + `500 req/day` + `used_bytes <= quota_bytes` (`507`), and explicit Host metadata threat boundary. *(§1, §3.1, §5.3, §5.4)* |
+| **10** | **HIGH** | Static HKDF `info`, unspecified recovery KDF, key loss & multi-Mac races | Full-transcript HKDF `info` binding both peers' keys, 96-bit CSPRNG nonce, all-zero ECDH rejection + `ephPriv` zeroization, **Argon2id / PBKDF2-600K** (or 256-bit key) Recovery Kit, single-active-device / `device_id` tie-breaker, and Clean Re-Key flow. *(§5.1, §5.3)* |
+| **11** | **HIGH** | Part 2 `#fragment` history leak, partial SDP auth, TURN billing abuse & Host JS trust | Line-1 `history.replaceState` + `no-referrer` + strict CSP + 2h room TTL, directional HKDF subkeys (`sdp-caller-v1`/`sdp-callee-v1`/`sframe-v1`) HMAC-signing all signaling messages (`offer`/`answer`/`ice-candidate`/`bye`) + `seq` + DTLS-SAS, ticket-gated short-TTL (`≤900–3600s`) TURN in Worker Secrets, and SRI-pinned `meet.esodevelops.com` for guest calls. *(§2.3)* |
+| **12** | **MEDIUM** | `GET /sync?since=<ts>` same-second & clock-skew message loss | Hub-assigned monotonic **`server_seq`** across synced tables with paginated `GET /sync?cursor=<server_seq>&limit=100` returning `{items, next_cursor, has_more}`. *(§6.1, §6.3)* |
+| **13** | **MEDIUM** | `friend_requests` key spoofing, duplicate pending floods & incomplete block cleanup | Verified `from_user_id` derivation + `key_binding_sig`, partial unique index `idx_fr_pending_pair`, atomic **`env.DB.batch([...])`** block cleanup (blocking + friendship + requests + unread envelopes), and `display_name` control/BiDi stripping (`U+202A–U+202E`, `U+2066–U+2069`). *(§4.1, §5.4, §6.1)* |
+| **14** | **MEDIUM** | `user_id` 80-bit birthday margin & `GET /health` info leakage | Upgraded `user_id` to **26 base32 chars (130 bits)** (`2^65` birthday bound); `GET /health` strictly **0 D1 reads** with zero owner/user metadata. *(§4.1, §6.1, §6.3)* |
+| **15** | **RARE** | Timezone travel, International Date Line, DST 23h/25h days & long-sleep report flood | `Calendar.nextDate(..., matchingPolicy: .nextTimePreservingSmallerComponents)`, `lastReportedLocalDate` + `409` idempotent success, **1-report multi-day wake catch-up cap**, `[startUtc, endUtc]` payload bounds, and **`Calendar(identifier: .iso8601)`** week keys. *(§4.3, §6.5)* |
+| **16** | **RARE** | Strict corporate/UAE DPI blocking `turns:443` & Claim Deployments 60-min deletion cliff | 3-tier Part 2 fallback ladder (`stun:3478` → `turns:443/tcp` → audio-only downgrade + 15s ICE-failure diagnostic with external fallback link); Claim Deployments locked in Sandbox Preview mode (blocking real friends/directory) until permanently claimed. *(§2.3, §2.3 Aside)* |
+
+---
+
+# Part 4 — Verified 2025/2026 References
 
 ### Cloudflare Onboarding, Provisioning & Free-Tier Quotas
 - Cloudflare Self-Managed OAuth Overview: https://developers.cloudflare.com/fundamentals/oauth/

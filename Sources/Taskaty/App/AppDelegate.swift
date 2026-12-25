@@ -1,5 +1,7 @@
 import AppKit
+import Darwin
 import Foundation
+import Observation
 import TaskatyCore
 
 /// Parsed launch flags supporting deterministic automated verification without altering normal UX.
@@ -51,12 +53,28 @@ public struct LaunchConfiguration: Equatable, Sendable {
 /// `DynamicIslandController`, `MenuBarController`, and the native macOS menu bar.
 @MainActor
 public final class AppDelegate: NSObject, NSApplicationDelegate {
+    private static let reopenNotificationName = Notification.Name("com.esodevelops.taskaty.reopen")
+
     private var launchConfig = LaunchConfiguration.parse()
-    private var store: TaskStore!
-    private var islandController: DynamicIslandController!
-    private var mainWindowController: MainWindowController!
-    private var menuBarController: MenuBarController!
-    private var allowTermination = false
+    private var store: TaskStore?
+    private var islandController: DynamicIslandController?
+    private var mainWindowController: MainWindowController?
+    private var menuBarController: MenuBarController?
+    private var singleInstanceLockFD: Int32 = -1
+    nonisolated(unsafe) private var reopenObserver: NSObjectProtocol?
+    private var isObservingLanguage = false
+    private var lastObservedLanguage: AppLanguage?
+    nonisolated(unsafe) private var isShuttingDown = false
+
+    deinit {
+        isShuttingDown = true
+        if let token = reopenObserver {
+            DistributedNotificationCenter.default().removeObserver(token)
+        }
+        if singleInstanceLockFD >= 0 {
+            Darwin.close(singleInstanceLockFD)
+        }
+    }
 
     public func applicationDidFinishLaunching(_ notification: Notification) {
         launchConfig = LaunchConfiguration.parse()
@@ -73,32 +91,54 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
             }
         }
 
-        // Single-instance safety (skipped in isolated --demo mode so automated checks can run cleanly).
-        if !launchConfig.isDemoMode, let bundleId = Bundle.main.bundleIdentifier {
-            let currentPID = ProcessInfo.processInfo.processIdentifier
-            let existing = NSRunningApplication.runningApplications(withBundleIdentifier: bundleId)
-                .first { $0.processIdentifier != currentPID }
-            if let existing {
-                existing.activate(options: [.activateAllWindows])
-                allowTermination = true
-                NSApp.terminate(nil)
-                return
+        // Atomic single-instance lock (skipped in isolated --demo mode) preventing mutual-suicide races.
+        if !launchConfig.isDemoMode && !acquireSingleInstanceLock() {
+            if let bundleId = Bundle.main.bundleIdentifier {
+                let currentPID = ProcessInfo.processInfo.processIdentifier
+                let existing = NSRunningApplication.runningApplications(withBundleIdentifier: bundleId)
+                    .first { $0.processIdentifier != currentPID && !$0.isTerminated }
+                existing?.activate(options: [])
+            }
+            DistributedNotificationCenter.default().postNotificationName(
+                Self.reopenNotificationName,
+                object: nil,
+                userInfo: nil,
+                deliverImmediately: true
+            )
+            NSApp.terminate(nil)
+            return
+        }
+
+        if !launchConfig.isDemoMode {
+            reopenObserver = DistributedNotificationCenter.default().addObserver(
+                forName: Self.reopenNotificationName,
+                object: nil,
+                queue: .main
+            ) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    self?.mainWindowController?.showWindow(activating: true)
+                }
             }
         }
 
-        setupStore()
-        AppIconManager.shared.apply(config: store.settings.appIcon, persistToBundle: false)
-        setupControllers()
-        installApplicationMenu()
+        let taskStore = setupStore()
+        AppIconManager.shared.apply(
+            config: taskStore.settings.appIcon,
+            persistToBundle: false,
+            language: taskStore.settings.language
+        )
+        setupControllers(store: taskStore)
+        installApplicationMenu(language: taskStore.settings.language)
+        startLanguageObservation(store: taskStore)
 
-        menuBarController.install()
-        islandController.show()
+        menuBarController?.install()
+        islandController?.show()
 
         if launchConfig.showIslandOnLaunch {
-            islandController.expand(reason: .manualPreview)
+            islandController?.expand(reason: .manualPreview)
         }
 
-        mainWindowController.showWindow(activating: true)
+        mainWindowController?.showWindow(activating: true)
     }
 
     public func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
@@ -112,31 +152,59 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     public func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        // Ensure no open sheet, file panel, or modal loop can ever block macOS quit/logout.
-        prepareForTermination()
-        if allowTermination {
-            return .terminateNow
-        }
+        cancelOpenPanels()
         return .terminateNow
     }
 
-    private func prepareForTermination() {
+    public func applicationWillTerminate(_ notification: Notification) {
+        isShuttingDown = true
+        menuBarController?.uninstall()
+        islandController?.prepareForTermination()
+        if let token = reopenObserver {
+            DistributedNotificationCenter.default().removeObserver(token)
+            reopenObserver = nil
+        }
+        releaseSingleInstanceLock()
+    }
+
+    // MARK: - Single-Instance Lock
+
+    private func acquireSingleInstanceLock() -> Bool {
+        let lockPath = (NSTemporaryDirectory() as NSString).appendingPathComponent("com.esodevelops.taskaty.instance.lock")
+        let fd = Darwin.open(lockPath, O_CREAT | O_RDWR, S_IRUSR | S_IWUSR)
+        guard fd >= 0 else { return true }
+        if Darwin.lockf(fd, F_TLOCK, 0) == 0 {
+            singleInstanceLockFD = fd
+            return true
+        }
+        Darwin.close(fd)
+        return false
+    }
+
+    private func releaseSingleInstanceLock() {
+        if singleInstanceLockFD >= 0 {
+            _ = Darwin.lockf(singleInstanceLockFD, F_ULOCK, 0)
+            Darwin.close(singleInstanceLockFD)
+            singleInstanceLockFD = -1
+        }
+    }
+
+    private func cancelOpenPanels() {
         for window in NSApp.windows {
             for sheet in window.sheets {
                 window.endSheet(sheet, returnCode: .cancel)
             }
-        }
-        for window in NSApp.windows where window is NSPanel && window.isVisible {
-            window.orderOut(nil)
-        }
-        if NSApp.modalWindow != nil {
-            NSApp.abortModal()
+            if let openPanel = window as? NSOpenPanel, openPanel.isVisible {
+                openPanel.cancel(nil)
+            } else if let savePanel = window as? NSSavePanel, savePanel.isVisible {
+                savePanel.cancel(nil)
+            }
         }
     }
 
     // MARK: - Setup
 
-    private func setupStore() {
+    private func setupStore() -> TaskStore {
         let persistence: PersistenceManager
         if launchConfig.isDemoMode {
             let demoDir = FileManager.default.temporaryDirectory
@@ -174,44 +242,49 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
 
         taskStore.onPreMidnightPrompt = { [weak self] _ in
             guard let self else { return }
-            // If user added a task from the Dynamic Island while the main window is hidden,
-            // keep the Dynamic Island open showing the "Switch to 24h?" banner.
-            if !self.mainWindowController.isVisible {
-                self.islandController.expand(reason: .preMidnightPrompt)
+            // Expand Dynamic Island whenever the main window is hidden OR on another Space.
+            if !(self.mainWindowController?.isVisibleOnActiveSpace ?? false) {
+                self.islandController?.expand(reason: .preMidnightPrompt)
             }
         }
 
         self.store = taskStore
+        return taskStore
     }
 
-    private func setupControllers() {
-        islandController = DynamicIslandController(
-            store: store,
-            onOpenMainWindow: { [weak self] in
-                self?.mainWindowController.showWindow(activating: true)
-            }
-        )
-
-        mainWindowController = MainWindowController(
+    private func setupControllers(store: TaskStore) {
+        let windowController = MainWindowController(
             store: store,
             onPreviewDynamicIsland: { [weak self] in
-                self?.islandController.previewPeek()
+                self?.islandController?.previewPeek()
             }
         )
+        self.mainWindowController = windowController
 
-        menuBarController = MenuBarController(
+        let island = DynamicIslandController(
             store: store,
-            onOpenMainWindow: { [weak self] in
-                self?.mainWindowController.showWindow(activating: true)
+            isMainWindowVisible: { [weak windowController] in
+                windowController?.isVisibleOnActiveSpace ?? false
             },
-            onNewTask: { [weak self] in
-                self?.mainWindowController.triggerNewTask()
+            onOpenMainWindow: { [weak windowController] in
+                windowController?.showWindow(activating: true)
+            }
+        )
+        self.islandController = island
+
+        self.menuBarController = MenuBarController(
+            store: store,
+            onOpenMainWindow: { [weak windowController] in
+                windowController?.showWindow(activating: true)
             },
-            onToggleDynamicIsland: { [weak self] in
-                self?.islandController.toggleExpanded()
+            onNewTask: { [weak windowController] in
+                windowController?.triggerNewTask()
             },
-            isIslandExpanded: { [weak self] in
-                self?.islandController.isExpanded ?? false
+            onToggleDynamicIsland: { [weak island] in
+                island?.toggleExpanded()
+            },
+            isIslandExpanded: { [weak island] in
+                island?.isExpanded ?? false
             },
             onQuit: { [weak self] in
                 self?.quitApp()
@@ -219,28 +292,66 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
         )
     }
 
-    private func installApplicationMenu() {
+    private func startLanguageObservation(store: TaskStore) {
+        guard !isObservingLanguage, !isShuttingDown else { return }
+        isObservingLanguage = true
+        lastObservedLanguage = store.settings.language
+        observeLanguage(store: store)
+    }
+
+    private func observeLanguage(store: TaskStore) {
+        guard !isShuttingDown else { return }
+        withObservationTracking { [weak self] in
+            guard let self, !self.isShuttingDown else { return }
+            _ = store.settings.language
+        } onChange: { [weak self, weak store] in
+            Task { @MainActor [weak self, weak store] in
+                guard let self, let store, !self.isShuttingDown else { return }
+                let lang = store.settings.language
+                if lang != self.lastObservedLanguage {
+                    self.lastObservedLanguage = lang
+                    self.installApplicationMenu(language: lang)
+                }
+                self.observeLanguage(store: store)
+            }
+        }
+    }
+
+    private func installApplicationMenu(language: AppLanguage) {
+        let isArabic = language == .arabic
         let mainMenu = NSMenu()
 
         // App menu
         let appMenuItem = NSMenuItem()
         let appMenu = NSMenu()
-        appMenu.addItem(withTitle: "About Taskaty", action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: "")
+        appMenu.addItem(withTitle: isArabic ? "حول Taskaty" : "About Taskaty", action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: "")
         appMenu.addItem(.separator())
 
-        let toggleIsland = NSMenuItem(title: "Toggle Dynamic Island", action: #selector(handleToggleIslandMenu), keyEquivalent: "d")
+        let toggleIsland = NSMenuItem(
+            title: isArabic ? "تبديل الجزيرة التفاعلية" : "Toggle Dynamic Island",
+            action: #selector(handleToggleIslandMenu),
+            keyEquivalent: "d"
+        )
         toggleIsland.keyEquivalentModifierMask = [.command, .shift]
         toggleIsland.target = self
         appMenu.addItem(toggleIsland)
 
         appMenu.addItem(.separator())
-        appMenu.addItem(withTitle: "Hide Taskaty", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
-        let hideOthers = NSMenuItem(title: "Hide Others", action: #selector(NSApplication.hideOtherApplications(_:)), keyEquivalent: "h")
+        appMenu.addItem(withTitle: isArabic ? "إخفاء Taskaty" : "Hide Taskaty", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
+        let hideOthers = NSMenuItem(
+            title: isArabic ? "إخفاء الآخرين" : "Hide Others",
+            action: #selector(NSApplication.hideOtherApplications(_:)),
+            keyEquivalent: "h"
+        )
         hideOthers.keyEquivalentModifierMask = [.command, .option]
         appMenu.addItem(hideOthers)
         appMenu.addItem(.separator())
 
-        let quitItem = NSMenuItem(title: "Quit Taskaty", action: #selector(handleQuitMenu), keyEquivalent: "q")
+        let quitItem = NSMenuItem(
+            title: isArabic ? "إنهاء Taskaty" : "Quit Taskaty",
+            action: #selector(handleQuitMenu),
+            keyEquivalent: "q"
+        )
         quitItem.keyEquivalentModifierMask = [.command]
         quitItem.target = self
         appMenu.addItem(quitItem)
@@ -250,21 +361,33 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
 
         // File menu
         let fileMenuItem = NSMenuItem()
-        let fileMenu = NSMenu(title: "File")
+        let fileMenu = NSMenu(title: isArabic ? "ملف" : "File")
 
-        let newTaskItem = NSMenuItem(title: "New Task", action: #selector(handleNewTaskMenu), keyEquivalent: "n")
+        let newTaskItem = NSMenuItem(
+            title: isArabic ? "مهمة جديدة" : "New Task",
+            action: #selector(handleNewTaskMenu),
+            keyEquivalent: "n"
+        )
         newTaskItem.keyEquivalentModifierMask = [.command]
         newTaskItem.target = self
         fileMenu.addItem(newTaskItem)
 
-        let openItem = NSMenuItem(title: "Open Taskaty", action: #selector(handleOpenWindowMenu), keyEquivalent: "o")
+        let openItem = NSMenuItem(
+            title: isArabic ? "فتح Taskaty" : "Open Taskaty",
+            action: #selector(handleOpenWindowMenu),
+            keyEquivalent: "o"
+        )
         openItem.keyEquivalentModifierMask = [.command]
         openItem.target = self
         fileMenu.addItem(openItem)
 
         fileMenu.addItem(.separator())
 
-        let closeItem = NSMenuItem(title: "Hide Window", action: #selector(handleCloseWindowMenu), keyEquivalent: "w")
+        let closeItem = NSMenuItem(
+            title: isArabic ? "إخفاء النافذة" : "Hide Window",
+            action: #selector(handleCloseWindowMenu),
+            keyEquivalent: "w"
+        )
         closeItem.keyEquivalentModifierMask = [.command]
         closeItem.target = self
         fileMenu.addItem(closeItem)
@@ -274,38 +397,57 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
 
         // Edit menu (standard responder selectors for copy/paste/undo inside text fields)
         let editMenuItem = NSMenuItem()
-        let editMenu = NSMenu(title: "Edit")
-        editMenu.addItem(withTitle: "Undo", action: Selector(("undo:")), keyEquivalent: "z")
-        let redo = NSMenuItem(title: "Redo", action: Selector(("redo:")), keyEquivalent: "z")
+        let editMenu = NSMenu(title: isArabic ? "تحرير" : "Edit")
+        editMenu.addItem(withTitle: isArabic ? "تراجع" : "Undo", action: Selector(("undo:")), keyEquivalent: "z")
+        let redo = NSMenuItem(title: isArabic ? "إعادة" : "Redo", action: Selector(("redo:")), keyEquivalent: "z")
         redo.keyEquivalentModifierMask = [.command, .shift]
         editMenu.addItem(redo)
         editMenu.addItem(.separator())
-        editMenu.addItem(withTitle: "Cut", action: #selector(NSText.cut(_:)), keyEquivalent: "x")
-        editMenu.addItem(withTitle: "Copy", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
-        editMenu.addItem(withTitle: "Paste", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
-        editMenu.addItem(withTitle: "Select All", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
+        editMenu.addItem(withTitle: isArabic ? "قص" : "Cut", action: #selector(NSText.cut(_:)), keyEquivalent: "x")
+        editMenu.addItem(withTitle: isArabic ? "نسخ" : "Copy", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
+        editMenu.addItem(withTitle: isArabic ? "لصق" : "Paste", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
+        editMenu.addItem(withTitle: isArabic ? "تحديد الكل" : "Select All", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
         editMenuItem.submenu = editMenu
         mainMenu.addItem(editMenuItem)
 
+        // Standard Window menu (⌘M Minimize, ⌃⌘F Full Screen)
+        let windowMenuItem = NSMenuItem()
+        let windowMenu = NSMenu(title: isArabic ? "نافذة" : "Window")
+        windowMenu.addItem(withTitle: isArabic ? "تصغير" : "Minimize", action: #selector(NSWindow.performMiniaturize(_:)), keyEquivalent: "m")
+        let fullScreenItem = NSMenuItem(
+            title: isArabic ? "ملء الشاشة" : "Enter Full Screen",
+            action: #selector(NSWindow.toggleFullScreen(_:)),
+            keyEquivalent: "f"
+        )
+        fullScreenItem.keyEquivalentModifierMask = [.command, .control]
+        windowMenu.addItem(fullScreenItem)
+        windowMenuItem.submenu = windowMenu
+        mainMenu.addItem(windowMenuItem)
+
         NSApp.mainMenu = mainMenu
+        NSApp.windowsMenu = windowMenu
     }
 
     // MARK: - Menu Actions
 
     @objc private func handleNewTaskMenu() {
-        mainWindowController.triggerNewTask()
+        mainWindowController?.triggerNewTask()
     }
 
     @objc private func handleOpenWindowMenu() {
-        mainWindowController.showWindow(activating: true)
+        mainWindowController?.showWindow(activating: true)
     }
 
     @objc private func handleCloseWindowMenu() {
-        mainWindowController.hideWindow()
+        if let keyWindow = NSApp.keyWindow, keyWindow !== mainWindowController?.rawWindow {
+            keyWindow.performClose(nil)
+        } else {
+            mainWindowController?.hideWindow()
+        }
     }
 
     @objc private func handleToggleIslandMenu() {
-        islandController.toggleExpanded()
+        islandController?.toggleExpanded()
     }
 
     @objc private func handleQuitMenu() {
@@ -313,8 +455,7 @@ public final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func quitApp() {
-        allowTermination = true
-        prepareForTermination()
+        cancelOpenPanels()
         NSApp.terminate(nil)
     }
 }

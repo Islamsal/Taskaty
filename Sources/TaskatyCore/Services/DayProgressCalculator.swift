@@ -11,11 +11,13 @@ public struct DayProgressCalculator: Sendable {
     }
 
     /// Returns the exact next local midnight (`00:00:00` of the following calendar day).
-    /// Handles 23-hour and 25-hour Daylight Saving Time transitions accurately.
+    /// Handles 23-hour and 25-hour Daylight Saving Time transitions, including midnight-DST spring-forward.
     public static func nextMidnight(after date: Date = Date(), calendar: Calendar = .current) -> Date {
         let dayStart = calendar.startOfDay(for: date)
-        return calendar.date(byAdding: .day, value: 1, to: dayStart)
-            ?? dayStart.addingTimeInterval(86_400)
+        guard let nextDay = calendar.date(byAdding: .day, value: 1, to: dayStart) else {
+            return dayStart.addingTimeInterval(86_400)
+        }
+        return calendar.startOfDay(for: nextDay)
     }
 
     /// Returns the exact fraction (`0.0 ... 1.0`) of the current local day elapsed from `00:00` to `24:00`.
@@ -46,7 +48,7 @@ public struct DayProgressCalculator: Sendable {
         thresholdHours: Double = defaultPreMidnightThresholdHours,
         calendar: Calendar = .current
     ) -> Bool {
-        guard thresholdHours > 0 else { return false }
+        guard thresholdHours.isFinite, thresholdHours > 0 else { return false }
         let remaining = timeUntilMidnight(from: date, calendar: calendar)
         let thresholdSeconds = thresholdHours * 3600.0
         return remaining > 0 && remaining <= thresholdSeconds

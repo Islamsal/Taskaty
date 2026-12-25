@@ -209,7 +209,10 @@ public struct AvatarOrbitHeaderView: View {
                 }
 
             // Frameless circular user photo — LOCKED dead-center, zero ring/border/shadow
-            Button(action: onOpenProfile) {
+            Button {
+                showsICodePopover = false
+                onOpenProfile()
+            } label: {
                 ProfileAvatarView(
                     store: store,
                     size: avatarSize,
@@ -234,9 +237,23 @@ public struct AvatarOrbitHeaderView: View {
         .animation(.spring(response: 0.34, dampingFraction: 0.82), value: effectiveOpen)
         .animation(.easeOut(duration: 0.22), value: effectiveArrived)
         .animation(.spring(response: 0.42, dampingFraction: 0.86), value: effectivePlusHover)
+        .onChange(of: showsICodePopover) { _, shown in
+            if !shown {
+                isPlusHovered = false
+            }
+            evaluateHoverState()
+        }
         .onDisappear {
             closeWorkItem?.cancel()
+            closeWorkItem = nil
             arriveWorkItem?.cancel()
+            arriveWorkItem = nil
+            isAvatarHovered = false
+            isPlusHovered = false
+            isBridgeHovered = false
+            showsICodePopover = false
+            hasArrived = false
+            isOpen = false
         }
     }
 
@@ -318,25 +335,30 @@ public struct AvatarOrbitHeaderView: View {
             closeWorkItem?.cancel()
             closeWorkItem = nil
 
-            if !isOpen {
+            if !isOpen || (!hasArrived && arriveWorkItem == nil) {
                 isOpen = true
-                hasArrived = false
-                arriveWorkItem?.cancel()
-                let work = DispatchWorkItem {
-                    if self.isOpen || self.showsICodePopover {
-                        withAnimation(.easeOut(duration: 0.24)) {
-                            self.hasArrived = true
+                if !hasArrived {
+                    arriveWorkItem?.cancel()
+                    let work = DispatchWorkItem {
+                        self.arriveWorkItem = nil
+                        if self.isOpen || self.showsICodePopover {
+                            withAnimation(.easeOut(duration: 0.24)) {
+                                self.hasArrived = true
+                            }
                         }
                     }
+                    arriveWorkItem = work
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.21, execute: work)
                 }
-                arriveWorkItem = work
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.21, execute: work)
             }
         } else {
             arriveWorkItem?.cancel()
             arriveWorkItem = nil
             closeWorkItem?.cancel()
             let work = DispatchWorkItem {
+                self.closeWorkItem = nil
+                let stillWantsOpen = self.isAvatarHovered || self.isPlusHovered || self.isBridgeHovered || self.showsICodePopover
+                guard !stillWantsOpen else { return }
                 self.hasArrived = false
                 self.isPlusHovered = false
                 self.isOpen = false
@@ -358,7 +380,9 @@ private struct AddByICodePopover: View {
 
     @ViewState private var codeInput = ""
     @ViewState private var feedbackText: String?
+    @ViewState private var feedbackIsError = false
     @ViewState private var copiedMine = false
+    @ViewState private var copyGeneration = 0
 
     private var l10n: TaskatyL10n { TaskatyL10n(language) }
 
@@ -391,6 +415,7 @@ private struct AddByICodePopover: View {
                     .textFieldStyle(.plain)
                     .font(.system(size: 12.5, weight: .medium, design: .monospaced))
                     .foregroundStyle(palette.textPrimary)
+                    .environment(\.layoutDirection, .leftToRight)
                     .padding(.horizontal, 10)
                     .frame(height: 34)
                     .background {
@@ -400,6 +425,15 @@ private struct AddByICodePopover: View {
                     .overlay {
                         RoundedRectangle(cornerRadius: 9, style: .continuous)
                             .strokeBorder(palette.hairlineStrong, lineWidth: 0.75)
+                    }
+                    .onChange(of: codeInput) { _, newValue in
+                        let cleaned = TaskTextSanitizer.stripControlAndBiDi(
+                            newValue,
+                            maxLength: TaskTextSanitizer.maxICodeInputLength
+                        ).uppercased()
+                        if cleaned != newValue {
+                            codeInput = cleaned
+                        }
                     }
                     .onSubmit { submitInvite() }
 
@@ -420,7 +454,9 @@ private struct AddByICodePopover: View {
             if let feedbackText {
                 Text(feedbackText)
                     .font(TaskatyTypography.micro)
-                    .foregroundStyle(palette.textSecondary)
+                    .foregroundStyle(feedbackIsError ? palette.danger : palette.textSecondary)
+                    .lineLimit(3)
+                    .fixedSize(horizontal: false, vertical: true)
             }
 
             Rectangle()
@@ -437,6 +473,7 @@ private struct AddByICodePopover: View {
                     Text(store.settings.userICode)
                         .font(.system(size: 12, weight: .medium, design: .monospaced))
                         .foregroundStyle(palette.textPrimary)
+                        .environment(\.layoutDirection, .leftToRight)
                 }
 
                 Spacer()
@@ -445,8 +482,12 @@ private struct AddByICodePopover: View {
                     NSPasteboard.general.clearContents()
                     NSPasteboard.general.setString(store.settings.userICode, forType: .string)
                     copiedMine = true
+                    copyGeneration &+= 1
+                    let gen = copyGeneration
                     DispatchQueue.main.asyncAfter(deadline: .now() + 1.4) {
-                        copiedMine = false
+                        if copyGeneration == gen {
+                            copiedMine = false
+                        }
                     }
                 }
                 .buttonStyle(.plain)
@@ -470,11 +511,25 @@ private struct AddByICodePopover: View {
     }
 
     private func submitInvite() {
-        let trimmed = codeInput.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
-        if trimmed.isEmpty {
+        let sanitized = TaskTextSanitizer.sanitizeICodeInput(codeInput)
+        codeInput = sanitized
+
+        if sanitized.isEmpty {
+            feedbackIsError = true
             feedbackText = l10n.iCodeEmptyError
+        } else if !TaskTextSanitizer.isValidICode(sanitized) {
+            feedbackIsError = true
+            feedbackText = l10n.isArabic
+                ? "صيغة الرمز غير صالحة (مثال: TSK-8P4R-19)."
+                : "Enter a valid iCode (e.g. TSK-8P4R-19)."
+        } else if sanitized == store.settings.userICode.uppercased() {
+            feedbackIsError = true
+            feedbackText = l10n.isArabic
+                ? "لا يمكنك إضافة رمز iCode الخاص بك."
+                : "You can’t invite your own iCode."
         } else {
-            feedbackText = l10n.iCodeQueuedPreview(trimmed)
+            feedbackIsError = false
+            feedbackText = l10n.iCodeQueuedPreview(sanitized)
         }
     }
 }

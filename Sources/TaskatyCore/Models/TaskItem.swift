@@ -26,15 +26,44 @@ public struct TaskItem: Identifiable, Codable, Equatable, Hashable, Sendable {
         archivedAt: Date? = nil
     ) {
         self.id = id
-        self.title = title
+        self.title = TaskTextSanitizer.sanitize(title, maxLength: TaskTextSanitizer.maxTaskTitleLength)
         self.isCompleted = isCompleted
         self.completedAt = completedAt
         self.createdAt = createdAt
         self.period = period.normalized
         self.isProgression = isProgression
-        self.steps = steps
+        self.steps = Array(steps.prefix(TaskTextSanitizer.maxStepsPerTask))
         self.sortOrder = sortOrder
         self.archivedAt = archivedAt
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id
+        case title
+        case isCompleted
+        case completedAt
+        case createdAt
+        case period
+        case isProgression
+        case steps
+        case sortOrder
+        case archivedAt
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.id = try container.decode(UUID.self, forKey: .id)
+        let rawTitle = (try? container.decodeIfPresent(String.self, forKey: .title)) ?? ""
+        self.title = TaskTextSanitizer.sanitize(rawTitle, maxLength: TaskTextSanitizer.maxTaskTitleLength)
+        self.isCompleted = (try? container.decodeIfPresent(Bool.self, forKey: .isCompleted)) ?? false
+        self.completedAt = try? container.decodeIfPresent(Date.self, forKey: .completedAt)
+        self.createdAt = (try? container.decodeIfPresent(Date.self, forKey: .createdAt)) ?? Date()
+        self.period = ((try? container.decodeIfPresent(TaskPeriod.self, forKey: .period)) ?? .thisDay).normalized
+        self.isProgression = (try? container.decodeIfPresent(Bool.self, forKey: .isProgression)) ?? false
+        let decodedSteps = (try? container.decodeIfPresent([ProgressionStep].self, forKey: .steps)) ?? []
+        self.steps = Array(decodedSteps.prefix(TaskTextSanitizer.maxStepsPerTask))
+        self.sortOrder = (try? container.decodeIfPresent(Int.self, forKey: .sortOrder)) ?? 0
+        self.archivedAt = try? container.decodeIfPresent(Date.self, forKey: .archivedAt)
     }
 
     /// Exact expiration date according to `period` and `createdAt`.

@@ -40,12 +40,42 @@ public struct DailyCompletionRecord: Codable, Equatable, Hashable, Sendable {
         progressionStepsChecked: Int = 0
     ) {
         self.dateKey = dateKey
-        self.completedCount = max(0, completedCount)
         self.totalCount = max(0, totalCount)
-        self.thisDayCompleted = max(0, thisDayCompleted)
-        self.twentyFourHourRescues = max(0, twentyFourHourRescues)
-        self.progressionsFinished = max(0, progressionsFinished)
+        self.completedCount = min(max(0, completedCount), self.totalCount > 0 ? self.totalCount : max(0, completedCount))
+        self.thisDayCompleted = min(max(0, thisDayCompleted), self.completedCount)
+        self.twentyFourHourRescues = min(max(0, twentyFourHourRescues), self.completedCount)
+        self.progressionsFinished = min(max(0, progressionsFinished), self.completedCount)
         self.progressionStepsChecked = max(0, progressionStepsChecked)
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case dateKey
+        case completedCount
+        case totalCount
+        case thisDayCompleted
+        case twentyFourHourRescues
+        case progressionsFinished
+        case progressionStepsChecked
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        let dateKey = (try? container.decodeIfPresent(String.self, forKey: .dateKey)) ?? ""
+        let rawTotal = max(0, (try? container.decodeIfPresent(Int.self, forKey: .totalCount)) ?? 0)
+        let rawCompleted = max(0, (try? container.decodeIfPresent(Int.self, forKey: .completedCount)) ?? 0)
+        let clampedCompleted = min(rawCompleted, rawTotal)
+        let rawThisDay = max(0, (try? container.decodeIfPresent(Int.self, forKey: .thisDayCompleted)) ?? 0)
+        let rawRescues = max(0, (try? container.decodeIfPresent(Int.self, forKey: .twentyFourHourRescues)) ?? 0)
+        let rawProgFinished = max(0, (try? container.decodeIfPresent(Int.self, forKey: .progressionsFinished)) ?? 0)
+        let rawProgSteps = max(0, (try? container.decodeIfPresent(Int.self, forKey: .progressionStepsChecked)) ?? 0)
+
+        self.dateKey = dateKey
+        self.totalCount = rawTotal
+        self.completedCount = clampedCompleted
+        self.thisDayCompleted = min(rawThisDay, clampedCompleted)
+        self.twentyFourHourRescues = min(rawRescues, clampedCompleted)
+        self.progressionsFinished = min(rawProgFinished, clampedCompleted)
+        self.progressionStepsChecked = rawProgSteps
     }
 
     public var completionRatio: Double {
@@ -72,8 +102,32 @@ public struct RecurringTitleRecord: Codable, Equatable, Hashable, Sendable {
     ) {
         self.normalizedKey = normalizedKey
         self.title = title
-        self.plannedDateKeys = Array(Set(plannedDateKeys)).sorted()
-        self.completedDateKeys = Array(Set(completedDateKeys)).sorted()
+        let plannedSet = Set(plannedDateKeys)
+        self.plannedDateKeys = plannedSet.sorted()
+        self.completedDateKeys = Set(completedDateKeys).intersection(plannedSet).sorted()
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case normalizedKey
+        case title
+        case plannedDateKeys
+        case completedDateKeys
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        let rawTitle = (try? container.decodeIfPresent(String.self, forKey: .title)) ?? ""
+        let title = TaskTextSanitizer.sanitize(rawTitle, maxLength: TaskTextSanitizer.maxTaskTitleLength)
+        let rawKey = (try? container.decodeIfPresent(String.self, forKey: .normalizedKey)) ?? ""
+        let normalizedKey = rawKey.isEmpty ? TaskPredictionEngine.normalizeKey(title) : rawKey
+        let planned = (try? container.decodeIfPresent([String].self, forKey: .plannedDateKeys)) ?? []
+        let completed = (try? container.decodeIfPresent([String].self, forKey: .completedDateKeys)) ?? []
+        self.init(
+            normalizedKey: normalizedKey,
+            title: title,
+            plannedDateKeys: planned,
+            completedDateKeys: completed
+        )
     }
 }
 

@@ -103,9 +103,9 @@ public struct ProfileAvatarConfig: Codable, Equatable, Hashable, Sendable {
         self.cropOffsetX = Self.clampOffset(cropOffsetX)
         self.cropOffsetY = Self.clampOffset(cropOffsetY)
         self.cropScale = Self.clampScale(cropScale)
-        self.pixelWidth = pixelWidth
-        self.pixelHeight = pixelHeight
-        self.fileSizeBytes = fileSizeBytes
+        self.pixelWidth = pixelWidth.flatMap { $0 > 0 ? $0 : nil }
+        self.pixelHeight = pixelHeight.flatMap { $0 > 0 ? $0 : nil }
+        self.fileSizeBytes = fileSizeBytes.flatMap { $0 >= 0 ? $0 : nil }
     }
 
     public static func clampOffset(_ value: Double) -> Double {
@@ -130,16 +130,16 @@ public struct ProfileAvatarConfig: Codable, Equatable, Hashable, Sendable {
 
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
-        self.filename = try container.decodeIfPresent(String.self, forKey: .filename)
-        let rawX = try container.decodeIfPresent(Double.self, forKey: .cropOffsetX) ?? 0.0
-        let rawY = try container.decodeIfPresent(Double.self, forKey: .cropOffsetY) ?? 0.0
-        let rawScale = try container.decodeIfPresent(Double.self, forKey: .cropScale) ?? 1.0
+        self.filename = try? container.decodeIfPresent(String.self, forKey: .filename)
+        let rawX = (try? container.decodeIfPresent(Double.self, forKey: .cropOffsetX)) ?? 0.0
+        let rawY = (try? container.decodeIfPresent(Double.self, forKey: .cropOffsetY)) ?? 0.0
+        let rawScale = (try? container.decodeIfPresent(Double.self, forKey: .cropScale)) ?? 1.0
         self.cropOffsetX = Self.clampOffset(rawX)
         self.cropOffsetY = Self.clampOffset(rawY)
         self.cropScale = Self.clampScale(rawScale)
-        self.pixelWidth = try container.decodeIfPresent(Int.self, forKey: .pixelWidth)
-        self.pixelHeight = try container.decodeIfPresent(Int.self, forKey: .pixelHeight)
-        self.fileSizeBytes = try container.decodeIfPresent(Int.self, forKey: .fileSizeBytes)
+        self.pixelWidth = (try? container.decodeIfPresent(Int.self, forKey: .pixelWidth)).flatMap { $0 > 0 ? $0 : nil }
+        self.pixelHeight = (try? container.decodeIfPresent(Int.self, forKey: .pixelHeight)).flatMap { $0 > 0 ? $0 : nil }
+        self.fileSizeBytes = (try? container.decodeIfPresent(Int.self, forKey: .fileSizeBytes)).flatMap { $0 >= 0 ? $0 : nil }
     }
 }
 
@@ -217,8 +217,8 @@ public struct AppIconConfig: Codable, Equatable, Hashable, Sendable {
 
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
-        self.concept = try container.decodeIfPresent(AppIconConcept.self, forKey: .concept) ?? .perimeterHalo
-        self.theme = try container.decodeIfPresent(AppIconTheme.self, forKey: .theme) ?? .obsidianWhite
+        self.concept = (try? container.decodeIfPresent(AppIconConcept.self, forKey: .concept)) ?? .perimeterHalo
+        self.theme = (try? container.decodeIfPresent(AppIconTheme.self, forKey: .theme)) ?? .obsidianWhite
     }
 }
 
@@ -246,6 +246,35 @@ public struct AppSettings: Codable, Equatable, Hashable, Sendable {
 
     /// Maximum character length allowed for `userDisplayName`.
     public static let maxUserDisplayNameLength: Int = 60
+
+    /// Valid inclusive range for `islandPopupIntervalHours` (`0` = Off).
+    public static let validPopupIntervalRange: ClosedRange<Double> = 0.0...24.0
+
+    /// Valid inclusive range for `preMidnightThresholdHours`.
+    public static let validPreMidnightThresholdRange: ClosedRange<Double> = 0.5...12.0
+
+    /// Clamps popup interval to `0...24`, falling back to `1.0` if non-finite.
+    public static func sanitizePopupInterval(_ value: Double) -> Double {
+        guard value.isFinite else { return 1.0 }
+        return min(max(value, validPopupIntervalRange.lowerBound), validPopupIntervalRange.upperBound)
+    }
+
+    /// Clamps pre-midnight threshold to `0.5...12`, falling back to `defaultPreMidnightThresholdHours` if non-finite.
+    public static func sanitizePreMidnightThreshold(_ value: Double) -> Double {
+        guard value.isFinite else { return DayProgressCalculator.defaultPreMidnightThresholdHours }
+        return min(max(value, validPreMidnightThresholdRange.lowerBound), validPreMidnightThresholdRange.upperBound)
+    }
+
+    /// Sanitizes display name (strips control/Bidi chars and clamps length).
+    public static func sanitizeDisplayName(_ raw: String) -> String {
+        TaskTextSanitizer.sanitize(raw, maxLength: maxUserDisplayNameLength)
+    }
+
+    /// Sanitizes `userICode`, regenerating a fresh valid code if malformed.
+    public static func sanitizeICode(_ raw: String) -> String {
+        let cleaned = TaskTextSanitizer.sanitize(raw, maxLength: 32).uppercased()
+        return TaskTextSanitizer.isValidICode(cleaned) ? cleaned : Self.generateICode()
+    }
 
     /// Preset options for the periodic Dynamic Island popup interval (in hours). `0` = Off.
     public static let presetPopupIntervals: [Double] = [0, 0.5, 1, 2, 3, 4, 6, 8, 12]
@@ -284,14 +313,13 @@ public struct AppSettings: Codable, Equatable, Hashable, Sendable {
         self.accentLight = accentLight
         self.sidebarPosition = sidebarPosition
         self.language = language
-        let trimmedCode = userICode.trimmingCharacters(in: .whitespacesAndNewlines)
-        self.userICode = trimmedCode.isEmpty ? Self.generateICode() : trimmedCode
-        self.islandPopupIntervalHours = max(0, islandPopupIntervalHours)
+        self.userICode = Self.sanitizeICode(userICode)
+        self.islandPopupIntervalHours = Self.sanitizePopupInterval(islandPopupIntervalHours)
         self.islandHoverEnabled = islandHoverEnabled
         self.preMidnightAlertEnabled = preMidnightAlertEnabled
-        self.preMidnightThresholdHours = max(0.5, preMidnightThresholdHours)
+        self.preMidnightThresholdHours = Self.sanitizePreMidnightThreshold(preMidnightThresholdHours)
         self.launchAtLogin = launchAtLogin
-        self.userDisplayName = userDisplayName
+        self.userDisplayName = Self.sanitizeDisplayName(userDisplayName)
         self.profileAvatar = profileAvatar
         self.appIcon = appIcon
         self.editorialSerifEnabled = editorialSerifEnabled
@@ -305,31 +333,32 @@ public struct AppSettings: Codable, Equatable, Hashable, Sendable {
 
     /// Formats an interval in hours for settings pickers.
     public static func label(forPopupIntervalHours hours: Double, language: AppLanguage = .english) -> String {
+        let safeHours = sanitizePopupInterval(hours)
         switch language {
         case .english:
-            if hours <= 0 { return "Off" }
-            if hours < 1 {
-                let mins = Int((hours * 60).rounded())
+            if safeHours <= 0 { return "Off" }
+            if safeHours < 1 {
+                let mins = Int((safeHours * 60).rounded())
                 return "Every \(mins)m"
             }
-            if hours.rounded() == hours {
-                let intHours = Int(hours)
+            if safeHours.rounded() == safeHours {
+                let intHours = Int(safeHours)
                 return intHours == 1 ? "Every 1 hour" : "Every \(intHours) hours"
             }
-            return String(format: "Every %.1f hours", hours)
+            return String(format: "Every %.1f hours", safeHours)
         case .arabic:
-            if hours <= 0 { return "إيقاف" }
-            if hours < 1 {
-                let mins = Int((hours * 60).rounded())
+            if safeHours <= 0 { return "إيقاف" }
+            if safeHours < 1 {
+                let mins = Int((safeHours * 60).rounded())
                 return "كل \(mins) د"
             }
-            if hours.rounded() == hours {
-                let intHours = Int(hours)
+            if safeHours.rounded() == safeHours {
+                let intHours = Int(safeHours)
                 if intHours == 1 { return "كل ساعة" }
                 if intHours == 2 { return "كل ساعتين" }
                 return "كل \(intHours) ساعات"
             }
-            return String(format: "كل %.1f ساعة", hours)
+            return String(format: "كل %.1f ساعة", safeHours)
         }
     }
 
@@ -353,28 +382,28 @@ public struct AppSettings: Codable, Equatable, Hashable, Sendable {
 
     public init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
-        self.themeMode = try container.decodeIfPresent(ThemeMode.self, forKey: .themeMode) ?? .dark
-        self.accentLight = try container.decodeIfPresent(AccentLight.self, forKey: .accentLight) ?? .white
-        self.sidebarPosition = try container.decodeIfPresent(SidebarPosition.self, forKey: .sidebarPosition) ?? .left
-        self.language = try container.decodeIfPresent(AppLanguage.self, forKey: .language) ?? .english
-        let decodedCode = (try container.decodeIfPresent(String.self, forKey: .userICode))?
-            .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        self.userICode = decodedCode.isEmpty ? Self.generateICode() : decodedCode
-        let rawInterval = try container.decodeIfPresent(Double.self, forKey: .islandPopupIntervalHours) ?? 1.0
-        self.islandPopupIntervalHours = max(0, rawInterval)
-        self.islandHoverEnabled = try container.decodeIfPresent(Bool.self, forKey: .islandHoverEnabled) ?? true
-        self.preMidnightAlertEnabled = try container.decodeIfPresent(Bool.self, forKey: .preMidnightAlertEnabled) ?? true
-        let rawThreshold = try container.decodeIfPresent(Double.self, forKey: .preMidnightThresholdHours)
+        self.themeMode = (try? container.decodeIfPresent(ThemeMode.self, forKey: .themeMode)) ?? .dark
+        self.accentLight = (try? container.decodeIfPresent(AccentLight.self, forKey: .accentLight)) ?? .white
+        self.sidebarPosition = (try? container.decodeIfPresent(SidebarPosition.self, forKey: .sidebarPosition)) ?? .left
+        self.language = (try? container.decodeIfPresent(AppLanguage.self, forKey: .language)) ?? .english
+        let decodedCode = (try? container.decodeIfPresent(String.self, forKey: .userICode)) ?? ""
+        self.userICode = Self.sanitizeICode(decodedCode)
+        let rawInterval = (try? container.decodeIfPresent(Double.self, forKey: .islandPopupIntervalHours)) ?? 1.0
+        self.islandPopupIntervalHours = Self.sanitizePopupInterval(rawInterval)
+        self.islandHoverEnabled = (try? container.decodeIfPresent(Bool.self, forKey: .islandHoverEnabled)) ?? true
+        self.preMidnightAlertEnabled = (try? container.decodeIfPresent(Bool.self, forKey: .preMidnightAlertEnabled)) ?? true
+        let rawThreshold = (try? container.decodeIfPresent(Double.self, forKey: .preMidnightThresholdHours))
             ?? DayProgressCalculator.defaultPreMidnightThresholdHours
-        self.preMidnightThresholdHours = max(0.5, rawThreshold)
-        self.launchAtLogin = try container.decodeIfPresent(Bool.self, forKey: .launchAtLogin) ?? false
-        self.userDisplayName = try container.decodeIfPresent(String.self, forKey: .userDisplayName)
+        self.preMidnightThresholdHours = Self.sanitizePreMidnightThreshold(rawThreshold)
+        self.launchAtLogin = (try? container.decodeIfPresent(Bool.self, forKey: .launchAtLogin)) ?? false
+        let rawDisplayName = (try? container.decodeIfPresent(String.self, forKey: .userDisplayName))
             ?? Self.defaultUserDisplayName
-        self.profileAvatar = try container.decodeIfPresent(ProfileAvatarConfig.self, forKey: .profileAvatar)
+        self.userDisplayName = Self.sanitizeDisplayName(rawDisplayName)
+        self.profileAvatar = (try? container.decodeIfPresent(ProfileAvatarConfig.self, forKey: .profileAvatar))
             ?? ProfileAvatarConfig()
-        self.appIcon = try container.decodeIfPresent(AppIconConfig.self, forKey: .appIcon)
+        self.appIcon = (try? container.decodeIfPresent(AppIconConfig.self, forKey: .appIcon))
             ?? AppIconConfig()
-        self.editorialSerifEnabled = try container.decodeIfPresent(Bool.self, forKey: .editorialSerifEnabled) ?? true
-        self.dismissedRolloverDayKey = try container.decodeIfPresent(String.self, forKey: .dismissedRolloverDayKey)
+        self.editorialSerifEnabled = (try? container.decodeIfPresent(Bool.self, forKey: .editorialSerifEnabled)) ?? true
+        self.dismissedRolloverDayKey = try? container.decodeIfPresent(String.self, forKey: .dismissedRolloverDayKey)
     }
 }

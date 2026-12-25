@@ -8,9 +8,12 @@ import TaskatyCore
 /// and Notion-style 6-dot `NotionGripButton` (`⋮⋮`) on the right edge.
 public struct TaskRowView: View {
     @Environment(\.taskatyPalette) private var palette
+    @Environment(\.taskatyLanguage) private var language
 
     public let task: TaskItem
     public let store: TaskStore
+
+    private var l10n: TaskatyL10n { TaskatyL10n(language) }
 
     @ViewState private var isHovered = false
     @ViewState private var isPopoverPresented = false
@@ -73,7 +76,7 @@ public struct TaskRowView: View {
             ) {
                 isPopoverPresented.toggle()
             }
-            .popover(isPresented: $isPopoverPresented, arrowEdge: .trailing) {
+            .popover(isPresented: $isPopoverPresented, arrowEdge: language.isRTL ? .leading : .trailing) {
                 TaskCustomizationPopover(
                     task: task,
                     store: store,
@@ -81,6 +84,7 @@ public struct TaskRowView: View {
                     onDismiss: { isPopoverPresented = false }
                 )
                 .taskatyPalette(palette)
+                .taskatyLanguage(language)
             }
         }
         .padding(.leading, 4)
@@ -107,25 +111,25 @@ public struct TaskRowView: View {
             }
         }
         .contextMenu {
-            Button("Customize…") {
+            Button(l10n.isArabic ? "تخصيص…" : "Customize…") {
                 isPopoverPresented = true
             }
             Divider()
-            Button("This Day") {
+            Button(l10n.thisDay) {
                 store.updateTaskPeriod(taskId: task.id, period: .thisDay)
             }
-            Button("24 Hours") {
+            Button(l10n.twentyFourHours) {
                 store.updateTaskPeriod(taskId: task.id, period: .twentyFourHours)
             }
             Divider()
-            Button("Set to Progression") {
+            Button(l10n.setToProgression) {
                 store.convertToProgression(taskId: task.id)
             }
-            Button("Rename") {
+            Button(l10n.isArabic ? "إعادة التسمية" : "Rename") {
                 beginInlineRename()
             }
             Divider()
-            Button("Delete", role: .destructive) {
+            Button(l10n.isArabic ? "حذف" : "Delete", role: .destructive) {
                 store.deleteTask(taskId: task.id)
             }
         }
@@ -164,9 +168,9 @@ public struct TaskRowView: View {
     }
 
     private func commitInlineRename() {
-        let trimmed = draftTitle.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !trimmed.isEmpty {
-            store.updateTaskTitle(taskId: task.id, title: trimmed)
+        let sanitized = TaskTextSanitizer.sanitizeTitle(draftTitle)
+        if !sanitized.isEmpty {
+            store.updateTaskTitle(taskId: task.id, title: sanitized)
         }
         isEditing = false
         isTitleFocused = false

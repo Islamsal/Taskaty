@@ -8,9 +8,12 @@ import TaskatyCore
 /// by `5pt` rounded-cap segmented progress bars with crisp `4pt` gaps and 50% active leading fill.
 public struct ProgressionCardView: View {
     @Environment(\.taskatyPalette) private var palette
+    @Environment(\.taskatyLanguage) private var language
 
     public let task: TaskItem
     public let store: TaskStore
+
+    private var l10n: TaskatyL10n { TaskatyL10n(language) }
 
     @ViewState private var isCardHovered = false
     @ViewState private var isPopoverPresented = false
@@ -36,22 +39,26 @@ public struct ProgressionCardView: View {
 
     private var currentStepLabel: String {
         if totalSteps == 0 {
-            return "No milestone steps yet"
+            return l10n.isArabic ? "لا توجد خطوات مرحلية بعد" : "No milestone steps yet"
         }
         if let active = task.currentActiveStep {
             return active.title
         }
-        return "All steps completed"
+        return l10n.isArabic ? "اكتملت جميع الخطوات" : "All steps completed"
     }
 
     private var currentStepSublabel: String {
         if totalSteps == 0 {
-            return "Add your first step below"
+            return l10n.isArabic ? "أضف أول خطوة بالأسفل" : "Add your first step below"
         }
         if let idx = firstIncompleteIndex {
-            return "Step \(idx + 1) of \(totalSteps) · Tap any circle to check"
+            return l10n.isArabic
+                ? "الخطوة \(idx + 1) من \(totalSteps) · انقر على أي دائرة لإكمالها"
+                : "Step \(idx + 1) of \(totalSteps) · Tap any circle to check"
         }
-        return "\(totalSteps) of \(totalSteps) completed"
+        return l10n.isArabic
+            ? "اكتمل \(totalSteps) من \(totalSteps)"
+            : "\(totalSteps) of \(totalSteps) completed"
     }
 
     public var body: some View {
@@ -85,10 +92,10 @@ public struct ProgressionCardView: View {
             }
         }
         .contextMenu {
-            Button("Customize…") {
+            Button(l10n.isArabic ? "تخصيص…" : "Customize…") {
                 isPopoverPresented = true
             }
-            Button("Add Step") {
+            Button(l10n.isArabic ? "إضافة خطوة" : "Add Step") {
                 withAnimation(TaskatyMetrics.springSnappy) {
                     isExpanded = true
                 }
@@ -97,18 +104,18 @@ public struct ProgressionCardView: View {
                 }
             }
             Divider()
-            Button("This Day") {
+            Button(l10n.thisDay) {
                 store.updateTaskPeriod(taskId: task.id, period: .thisDay)
             }
-            Button("24 Hours") {
+            Button(l10n.twentyFourHours) {
                 store.updateTaskPeriod(taskId: task.id, period: .twentyFourHours)
             }
             Divider()
-            Button("Convert to Standard Task") {
+            Button(l10n.convertToSingleTask) {
                 store.convertToNormalTask(taskId: task.id)
             }
             Divider()
-            Button("Delete", role: .destructive) {
+            Button(l10n.isArabic ? "حذف" : "Delete", role: .destructive) {
                 store.deleteTask(taskId: task.id)
             }
         }
@@ -186,7 +193,7 @@ public struct ProgressionCardView: View {
             ) {
                 isPopoverPresented.toggle()
             }
-            .popover(isPresented: $isPopoverPresented, arrowEdge: .trailing) {
+            .popover(isPresented: $isPopoverPresented, arrowEdge: language.isRTL ? .leading : .trailing) {
                 TaskCustomizationPopover(
                     task: task,
                     store: store,
@@ -201,6 +208,7 @@ public struct ProgressionCardView: View {
                     onDismiss: { isPopoverPresented = false }
                 )
                 .taskatyPalette(palette)
+                .taskatyLanguage(language)
             }
         }
     }
@@ -403,7 +411,9 @@ public struct ProgressionCardView: View {
                 }
             } label: {
                 HStack(spacing: 5) {
-                    Text(isExpanded ? "Hide Steps" : "Steps")
+                    Text(isExpanded
+                         ? (l10n.isArabic ? "إخفاء الخطوات" : "Hide Steps")
+                         : (l10n.isArabic ? "الخطوات" : "Steps"))
                         .font(TaskatyTypography.caption.weight(.medium))
                     Image(systemName: isExpanded ? "chevron.up" : "chevron.down")
                         .font(.system(size: 9.5, weight: .semibold))
@@ -446,7 +456,7 @@ public struct ProgressionCardView: View {
                     .foregroundStyle(palette.textTertiary)
                     .frame(width: 24, height: 24)
 
-                TextField("Add next step…", text: $newStepTitle)
+                TextField(l10n.isArabic ? "أضف الخطوة التالية…" : "Add next step…", text: $newStepTitle)
                     .textFieldStyle(.plain)
                     .font(TaskatyTypography.stepTitle)
                     .foregroundStyle(palette.textPrimary)
@@ -587,19 +597,19 @@ public struct ProgressionCardView: View {
     // MARK: - Actions
 
     private func submitNewStep() {
-        let trimmed = newStepTitle.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return }
+        let sanitized = TaskTextSanitizer.sanitizeTitle(newStepTitle)
+        guard !sanitized.isEmpty else { return }
         withAnimation(TaskatyMetrics.springSnappy) {
-            _ = store.addProgressionStep(taskId: task.id, title: trimmed)
+            _ = store.addProgressionStep(taskId: task.id, title: sanitized)
         }
         newStepTitle = ""
         isAddStepFocused = true
     }
 
     private func commitStepEdit(stepId: UUID) {
-        let trimmed = editingStepDraft.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !trimmed.isEmpty {
-            store.updateProgressionStep(taskId: task.id, stepId: stepId, title: trimmed)
+        let sanitized = TaskTextSanitizer.sanitizeTitle(editingStepDraft)
+        if !sanitized.isEmpty {
+            store.updateProgressionStep(taskId: task.id, stepId: stepId, title: sanitized)
         }
         editingStepId = nil
         isStepTitleFocused = false

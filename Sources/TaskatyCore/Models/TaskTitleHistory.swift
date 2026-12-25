@@ -20,8 +20,34 @@ public struct TaskTitleHistoryEntry: Codable, Equatable, Hashable, Sendable {
         lastUsedAt: Date = Date()
     ) {
         self.normalizedKey = normalizedKey
-        self.title = title
+        self.title = TaskTextSanitizer.sanitize(title, maxLength: TaskTextSanitizer.maxTaskTitleLength)
         self.useCount = max(1, useCount)
+        self.firstUsedAt = firstUsedAt
+        self.lastUsedAt = lastUsedAt
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case normalizedKey
+        case title
+        case useCount
+        case firstUsedAt
+        case lastUsedAt
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        let rawTitle = (try? container.decodeIfPresent(String.self, forKey: .title)) ?? ""
+        let sanitizedTitle = TaskTextSanitizer.sanitize(rawTitle, maxLength: TaskTextSanitizer.maxTaskTitleLength)
+        let rawKey = (try? container.decodeIfPresent(String.self, forKey: .normalizedKey)) ?? ""
+        let normalizedKey = rawKey.isEmpty ? TaskPredictionEngine.normalizeKey(sanitizedTitle) : rawKey
+        let useCount = max(1, (try? container.decodeIfPresent(Int.self, forKey: .useCount)) ?? 1)
+        let now = Date()
+        let firstUsedAt = (try? container.decodeIfPresent(Date.self, forKey: .firstUsedAt)) ?? now
+        let lastUsedAt = (try? container.decodeIfPresent(Date.self, forKey: .lastUsedAt)) ?? firstUsedAt
+
+        self.normalizedKey = normalizedKey
+        self.title = sanitizedTitle
+        self.useCount = useCount
         self.firstUsedAt = firstUsedAt
         self.lastUsedAt = lastUsedAt
     }

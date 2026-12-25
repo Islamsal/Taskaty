@@ -18,8 +18,11 @@ import TaskatyCore
 ///   and reproduces the exact same crop inside any `ProfileAvatarView` diameter!
 public struct AvatarCropSheetView: View {
     @Environment(\.taskatyPalette) private var palette
+    @Environment(\.taskatyLanguage) private var language
 
     public let imageURL: URL
+
+    private var l10n: TaskatyL10n { TaskatyL10n(language) }
     public let initialOffsetX: Double
     public let initialOffsetY: Double
     public let initialScale: Double
@@ -229,6 +232,7 @@ public struct AvatarCropSheetView: View {
                 .allowsHitTesting(false)
         }
         .frame(width: stageSize, height: stageSize)
+        .environment(\.layoutDirection, .leftToRight)
         .clipShape(RoundedRectangle(cornerRadius: TaskatyMetrics.radiusCard, style: .continuous))
         .overlay {
             RoundedRectangle(cornerRadius: TaskatyMetrics.radiusCard, style: .continuous)
@@ -323,7 +327,7 @@ public struct AvatarCropSheetView: View {
                 .frame(height: 1)
 
             HStack {
-                Button("Cancel") {
+                Button(l10n.isArabic ? "إلغاء" : "Cancel") {
                     onCancel()
                 }
                 .buttonStyle(.plain)
@@ -343,7 +347,7 @@ public struct AvatarCropSheetView: View {
 
                 Spacer()
 
-                Button("Save Photo") {
+                Button(l10n.isArabic ? "حفظ الصورة" : "Save Photo") {
                     onSave(offsetX, offsetY, scale)
                 }
                 .buttonStyle(.plain)
@@ -361,6 +365,8 @@ public struct AvatarCropSheetView: View {
                     x: 0,
                     y: 0
                 )
+                .disabled(nsImage == nil || loadFailed)
+                .opacity((nsImage == nil || loadFailed) ? 0.45 : 1.0)
                 .keyboardShortcut(.defaultAction)
             }
             .padding(.horizontal, 22)

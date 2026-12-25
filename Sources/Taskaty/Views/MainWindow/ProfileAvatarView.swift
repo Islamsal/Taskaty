@@ -9,20 +9,36 @@ import TaskatyCore
 private final class ProfileAvatarImageCache {
     static let shared = ProfileAvatarImageCache()
 
+    struct CacheKey: Hashable {
+        let url: URL
+        let modificationDate: Date?
+        let fileSize: Int64
+    }
+
     struct Entry {
         let image: NSImage
         let pixelWidth: Int?
         let pixelHeight: Int?
     }
 
-    private var entries: [URL: Entry] = [:]
+    private var entries: [CacheKey: Entry] = [:]
 
     func entry(for url: URL) -> Entry? {
-        if let cached = entries[url] {
+        guard FileManager.default.isReadableFile(atPath: url.path) else {
+            entries = entries.filter { $0.key.url != url }
+            return nil
+        }
+
+        let attrs = try? FileManager.default.attributesOfItem(atPath: url.path)
+        let modDate = attrs?[.modificationDate] as? Date
+        let fileSize = (attrs?[.size] as? NSNumber)?.int64Value ?? -1
+        let key = CacheKey(url: url, modificationDate: modDate, fileSize: fileSize)
+
+        if let cached = entries[key] {
             return cached
         }
-        guard FileManager.default.isReadableFile(atPath: url.path),
-              let source = CGImageSourceCreateWithURL(url as CFURL, nil),
+
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil),
               CGImageSourceGetCount(source) >= 1 else {
             return nil
         }
@@ -61,7 +77,7 @@ private final class ProfileAvatarImageCache {
             entries.removeAll()
         }
         let created = Entry(image: image, pixelWidth: width, pixelHeight: height)
-        entries[url] = created
+        entries[key] = created
         return created
     }
 }
@@ -150,6 +166,8 @@ public struct ProfileAvatarView: View {
                 }
             }
             .frame(width: size, height: size)
+            // Keep cropOffsetX strictly physical so RTL never mirrors the chosen focus region
+            .environment(\.layoutDirection, .leftToRight)
             .shadow(
                 color: showsFrame
                     ? (palette.isDark

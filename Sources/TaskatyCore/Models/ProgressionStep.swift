@@ -16,9 +16,27 @@ public struct ProgressionStep: Identifiable, Codable, Equatable, Hashable, Senda
         iconName: String? = nil
     ) {
         self.id = id
-        self.title = title
+        self.title = TaskTextSanitizer.sanitize(title, maxLength: TaskTextSanitizer.maxStepTitleLength)
         self.isCompleted = isCompleted
         self.completedAt = completedAt
         self.iconName = iconName
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id
+        case title
+        case isCompleted
+        case completedAt
+        case iconName
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        self.id = (try? container.decodeIfPresent(UUID.self, forKey: .id)) ?? UUID()
+        let rawTitle = (try? container.decodeIfPresent(String.self, forKey: .title)) ?? ""
+        self.title = TaskTextSanitizer.sanitize(rawTitle, maxLength: TaskTextSanitizer.maxStepTitleLength)
+        self.isCompleted = (try? container.decodeIfPresent(Bool.self, forKey: .isCompleted)) ?? false
+        self.completedAt = try? container.decodeIfPresent(Date.self, forKey: .completedAt)
+        self.iconName = try? container.decodeIfPresent(String.self, forKey: .iconName)
     }
 }

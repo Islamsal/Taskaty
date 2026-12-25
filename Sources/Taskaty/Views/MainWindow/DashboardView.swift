@@ -17,6 +17,18 @@ public struct DashboardView: View {
     @ViewState private var hoveredSegment: RingSegment?
     @ViewState private var hoveredCell: HeatmapCell?
 
+    private static let monthFormatter: DateFormatter = {
+        let f = DateFormatter()
+        f.dateFormat = "MMM"
+        return f
+    }()
+
+    private static let fullDateFormatter: DateFormatter = {
+        let f = DateFormatter()
+        f.dateFormat = "MMM d, yyyy"
+        return f
+    }()
+
     private var l10n: TaskatyL10n { TaskatyL10n(language) }
 
     private enum RingSegment {
@@ -52,29 +64,41 @@ public struct DashboardView: View {
                 .fill(palette.hairline)
                 .frame(height: 1)
 
-            ScrollView {
-                VStack(alignment: .leading, spacing: 14) {
-                    // Top Row: Completion Ratio Hero Card + Right Column (3 Numeric Records + Recurring)
-                    HStack(alignment: .top, spacing: 14) {
-                        completionRatioCard(snapshot: current)
-                            .frame(width: 288)
+            GeometryReader { geo in
+                let isCompactWidth = geo.size.width < 660
 
-                        VStack(spacing: 14) {
-                            numericRecordsRow(snapshot: current)
-                            recurringTasksCard(snapshot: current)
-                                .frame(maxHeight: .infinity, alignment: .top)
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 14) {
+                        // Top Row: Responsive — stacks cleanly below 660pt canvas so cards never crush at 780pt window width
+                        if isCompactWidth {
+                            VStack(spacing: 14) {
+                                completionRatioCard(snapshot: current)
+                                numericRecordsRow(snapshot: current)
+                                recurringTasksCard(snapshot: current)
+                            }
+                        } else {
+                            HStack(alignment: .top, spacing: 14) {
+                                completionRatioCard(snapshot: current)
+                                    .frame(width: 288)
+
+                                VStack(spacing: 14) {
+                                    numericRecordsRow(snapshot: current)
+                                    recurringTasksCard(snapshot: current)
+                                        .frame(maxHeight: .infinity, alignment: .top)
+                                }
+                                .frame(maxWidth: .infinity)
+                            }
+                            .fixedSize(horizontal: false, vertical: true)
                         }
-                        .frame(maxWidth: .infinity)
-                    }
-                    .fixedSize(horizontal: false, vertical: true)
 
-                    // Bottom: 52-Week Monochrome Consistency Heatmap
-                    consistencyHeatmapCard(snapshot: current)
+                        // Bottom: 52-Week Monochrome Consistency Heatmap
+                        consistencyHeatmapCard(snapshot: current)
+                    }
+                    .padding(.horizontal, 24)
+                    .padding(.vertical, 20)
+                    .frame(maxWidth: 900, alignment: .leading)
+                    .frame(maxWidth: .infinity, alignment: .center)
                 }
-                .padding(.horizontal, 24)
-                .padding(.vertical, 20)
-                .frame(maxWidth: 900, alignment: .leading)
-                .frame(maxWidth: .infinity, alignment: .center)
             }
         }
         .onAppear {
@@ -140,8 +164,10 @@ public struct DashboardView: View {
                     Text(title)
                         .font(TaskatyTypography.caption.weight(isSelected ? .semibold : .medium))
                         .foregroundStyle(isSelected ? palette.textPrimary : palette.textSecondary)
-                        .padding(.horizontal, 11)
+                        .lineLimit(1)
+                        .padding(.horizontal, 10)
                         .frame(height: 24)
+                        .fixedSize(horizontal: true, vertical: false)
                         .background {
                             if isSelected {
                                 RoundedRectangle(cornerRadius: 6, style: .continuous)
@@ -475,7 +501,7 @@ public struct DashboardView: View {
                 }
             }
 
-            // Month Labels + Grid
+            // Month Labels + Grid (kept strictly chronological LTR even in Arabic RTL)
             VStack(alignment: .leading, spacing: 4) {
                 // Month Labels aligned above week columns
                 HStack(spacing: 0) {
@@ -483,11 +509,6 @@ public struct DashboardView: View {
                     GeometryReader { proxy in
                         let colCount = max(weeks.count, 1)
                         let step = proxy.size.width / CGFloat(colCount)
-                        let monthFormatter: DateFormatter = {
-                            let f = DateFormatter()
-                            f.dateFormat = "MMM"
-                            return f
-                        }()
                         let cal = Calendar.current
 
                         ZStack(alignment: .leading) {
@@ -510,7 +531,7 @@ public struct DashboardView: View {
                                     let shouldShow = (colIdx == 0 && !nextSoonChangesMonth)
                                         || (colIdx > 0 && prevMonth != thisMonth && colIdx < weeks.count - 1)
                                     if shouldShow {
-                                        Text(monthFormatter.string(from: firstDate))
+                                        Text(Self.monthFormatter.string(from: firstDate))
                                             .font(.system(size: 9.5, weight: .medium))
                                             .foregroundStyle(palette.textTertiary)
                                             .position(x: CGFloat(colIdx) * step + 10, y: 6)
@@ -548,6 +569,7 @@ public struct DashboardView: View {
                     }
                 }
             }
+            .environment(\.layoutDirection, .leftToRight)
 
             // Footer: Live Hovered Readout + Monochrome Legend
             HStack(alignment: .center, spacing: 10) {
@@ -662,16 +684,20 @@ public struct DashboardView: View {
 
     private var heatmapFooterText: String {
         guard let cell = hoveredCell else {
-            return "Shaded strictly by daily completion ratio — hover any day to inspect exact counts."
+            return l10n.isArabic
+                ? "مظللة حسب نسبة الإنجاز اليومية — مرر على أي يوم لعرض الأرقام."
+                : "Shaded strictly by daily completion ratio — hover any day to inspect exact counts."
         }
-        let formatter = DateFormatter()
-        formatter.dateFormat = "MMM d, yyyy"
-        let dateStr = formatter.string(from: cell.date)
+        let dateStr = Self.fullDateFormatter.string(from: cell.date)
         if cell.totalCount == 0 {
-            return "\(dateStr) · No tasks recorded"
+            return l10n.isArabic
+                ? "\(dateStr) · لا توجد مهام مسجلة"
+                : "\(dateStr) · No tasks recorded"
         }
         let pct = Int((cell.ratio * 100).rounded())
-        return "\(dateStr) · \(cell.completedCount) of \(cell.totalCount) completed (\(pct)%)"
+        return l10n.isArabic
+            ? "\(dateStr) · اكتمل \(cell.completedCount) من \(cell.totalCount) (\(pct)%)"
+            : "\(dateStr) · \(cell.completedCount) of \(cell.totalCount) completed (\(pct)%)"
     }
 
     // MARK: - Entrance Animation
