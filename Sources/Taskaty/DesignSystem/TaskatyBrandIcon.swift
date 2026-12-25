@@ -23,6 +23,8 @@ public struct TaskatyBrandIcon: View {
         switch accent {
         case .iceBlue:
             self.config = AppIconConfig(concept: .perimeterHalo, theme: .midnightIce)
+        case .antho:
+            self.config = AppIconConfig(concept: .perimeterHalo, theme: .nocturneChampagne)
         case .white, .none:
             self.config = AppIconConfig(concept: .perimeterHalo, theme: .obsidianWhite)
         }

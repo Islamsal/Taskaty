@@ -102,6 +102,10 @@ public struct DynamicIslandCardView: View {
         TaskatyPalette.resolve(from: store.settings)
     }
 
+    private var l10n: TaskatyL10n {
+        TaskatyL10n(store.settings.language)
+    }
+
     private var effectivelyExpanded: Bool {
         forceExpandForSnapshot || isExpanded
     }
@@ -113,6 +117,7 @@ public struct DynamicIslandCardView: View {
     ) -> CGFloat {
         let headerAndFooter: CGFloat = 104
         let preMidnightHeight: CGFloat = store.activePreMidnightPrompt != nil ? 76 : 0
+        let focusPulseHeight: CGFloat = store.activeFocusSession != nil ? 48 : 0
         let quickAddHeight: CGFloat = showsQuickAdd ? 52 : 0
 
         let taskRowsHeight: CGFloat
@@ -130,7 +135,7 @@ public struct DynamicIslandCardView: View {
             taskRowsHeight = min(sum, 320)
         }
 
-        return headerAndFooter + preMidnightHeight + quickAddHeight + taskRowsHeight
+        return headerAndFooter + preMidnightHeight + focusPulseHeight + quickAddHeight + taskRowsHeight
     }
 
     /// Legacy estimate shim returning total height including top bridge & bottom shadow gutter.
@@ -236,11 +241,12 @@ public struct DynamicIslandCardView: View {
 
     private var collapsedTrigger: some View {
         let incompleteCount = store.incompleteTasks.count
-        let showDot = incompleteCount > 0 || isHoveringCollapsed
-        let dotDiameter: CGFloat = isHoveringCollapsed ? 5.5 : 4.5
+        let isFocusing = (store.activeFocusSession.map { !$0.isPaused }) ?? false
+        let showDot = incompleteCount > 0 || isFocusing || isHoveringCollapsed
+        let dotDiameter: CGFloat = isHoveringCollapsed ? 5.5 : (isFocusing ? 5.0 : 4.5)
         let dotOpacity: Double = isHoveringCollapsed
             ? 0.95
-            : (incompleteCount > 0 ? 0.56 : 0.0)
+            : (isFocusing ? 0.92 : (incompleteCount > 0 ? 0.56 : 0.0))
 
         return Button {
             onToggleExpand()
@@ -252,21 +258,23 @@ public struct DynamicIslandCardView: View {
                     .contentShape(Rectangle())
 
                 // Cutout displays (M5 Pro Dynamic Island / M1–M4 Notch): whisper pearl dot ONLY
-                // when tasks remain or on hover dwell — zero awkward floating horizontal line!
+                // when tasks remain, focusing, or on hover dwell — zero awkward floating horizontal line!
                 if geometry.hasHardwareCutout {
                     if showDot {
                         Circle()
                             .fill(
-                                incompleteCount > 0
-                                    ? palette.lightEmitter.opacity(dotOpacity)
-                                    : Color.white.opacity(dotOpacity)
+                                isFocusing
+                                    ? palette.lightCore.opacity(dotOpacity)
+                                    : (incompleteCount > 0
+                                        ? palette.lightEmitter.opacity(dotOpacity)
+                                        : Color.white.opacity(dotOpacity))
                             )
                             .frame(width: dotDiameter, height: dotDiameter)
                             .shadow(
-                                color: incompleteCount > 0
-                                    ? palette.lightBloom.opacity(isHoveringCollapsed ? 0.72 : 0.42)
+                                color: (isFocusing || incompleteCount > 0)
+                                    ? palette.lightBloom.opacity(isHoveringCollapsed ? 0.72 : (isFocusing ? 0.68 : 0.42))
                                     : .clear,
-                                radius: isHoveringCollapsed ? 4 : 2.5
+                                radius: isHoveringCollapsed ? 4 : (isFocusing ? 3.5 : 2.5)
                             )
                             .padding(.top, geometry.safeAreaTop + 3)
                             .transition(.opacity.combined(with: .scale(scale: 0.6)))
@@ -282,7 +290,7 @@ public struct DynamicIslandCardView: View {
                         .overlay {
                             HStack(spacing: 5) {
                                 Circle()
-                                    .fill(incompleteCount > 0 ? palette.lightEmitter : Color.white.opacity(0.45))
+                                    .fill(isFocusing ? palette.lightCore : (incompleteCount > 0 ? palette.lightEmitter : Color.white.opacity(0.45)))
                                     .frame(width: 5, height: 5)
                                 if incompleteCount > 0 {
                                     Text("\(incompleteCount)")
@@ -300,6 +308,7 @@ public struct DynamicIslandCardView: View {
         .buttonStyle(.plain)
         .animation(TaskatyMetrics.easeHover, value: isHoveringCollapsed)
         .animation(TaskatyMetrics.easeHover, value: showDot)
+        .animation(TaskatyMetrics.easeHover, value: isFocusing)
         .accessibilityLabel("Expand Taskaty Dynamic Island")
         .accessibilityValue("\(incompleteCount) tasks remaining")
     }
@@ -387,14 +396,15 @@ public struct DynamicIslandCardView: View {
         let outerShape = RoundedRectangle(cornerRadius: outerRadius, style: .continuous)
         let innerShape = RoundedRectangle(cornerRadius: outerRadius - 4, style: .continuous)
         let effectiveRingHover = forceRingHoverForSnapshot || isRingHovered || showsTimerLens
+        let ringProgress = store.activeFocusSession?.progress ?? store.dayProgress
 
         return PerimeterProgressRing(
-            progress: store.dayProgress,
+            progress: ringProgress,
             cornerRadius: outerRadius,
             lineWidth: 2.75,
             ringPadding: 4.5,
             showsLeadingTip: true,
-            showsGlow: palette.isDark || effectiveRingHover,
+            showsGlow: palette.isDark || effectiveRingHover || store.activeFocusSession != nil,
             forceDarkRing: false,
             isHoverHighlighted: effectiveRingHover,
             palette: palette
@@ -405,6 +415,11 @@ public struct DynamicIslandCardView: View {
 
                     if let prompt = store.activePreMidnightPrompt {
                         preMidnightBanner(prompt: prompt)
+                    }
+
+                    if let focus = store.activeFocusSession {
+                        focusPulseBar(focus)
+                            .transition(.opacity.combined(with: .move(edge: .top)))
                     }
 
                     taskListSection
@@ -466,6 +481,98 @@ public struct DynamicIslandCardView: View {
         .animation(TaskatyMetrics.springSnappy, value: showsQuickAdd)
         .animation(TaskatyMetrics.springSnappy, value: showsTimerLens)
         .animation(TaskatyMetrics.springSnappy, value: store.activePreMidnightPrompt != nil)
+        .animation(TaskatyMetrics.springSnappy, value: store.activeFocusSession != nil)
+    }
+
+    // MARK: - Ambient Focus Pulse Bar (25m)
+
+    private func focusPulseBar(_ focus: ActiveFocusSession) -> some View {
+        HStack(spacing: 8) {
+            Circle()
+                .fill(focus.isPaused ? palette.textTertiary : palette.lightCore)
+                .frame(width: 6, height: 6)
+                .shadow(
+                    color: focus.isPaused ? .clear : palette.lightBloom.opacity(0.75),
+                    radius: 3.5
+                )
+
+            VStack(alignment: .leading, spacing: 1) {
+                Text(l10n.focusPulseLabel)
+                    .font(.system(size: 9.5, weight: .semibold))
+                    .foregroundStyle(palette.lightCore.opacity(focus.isPaused ? 0.60 : 0.92))
+                    .lineLimit(1)
+
+                Text(focus.taskTitle)
+                    .font(.system(size: 11.5, weight: .medium))
+                    .foregroundStyle(palette.textPrimary)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+            }
+
+            Spacer(minLength: 6)
+
+            Text(focus.formattedRemaining)
+                .font(.system(size: 13, weight: .semibold, design: .default).monospacedDigit())
+                .foregroundStyle(focus.isPaused ? palette.textSecondary : palette.textPrimary)
+                .contentTransition(.numericText())
+
+            HStack(spacing: 3) {
+                focusControlButton(
+                    systemName: focus.isPaused ? "play.fill" : "pause.fill",
+                    helpText: focus.isPaused ? l10n.resumeFocus : l10n.pauseFocus
+                ) {
+                    onTaskInteraction()
+                    store.togglePauseFocus()
+                }
+
+                focusControlButton(
+                    systemName: "arrow.counterclockwise",
+                    helpText: l10n.resetFocus
+                ) {
+                    onTaskInteraction()
+                    store.resetFocus()
+                }
+
+                focusControlButton(
+                    systemName: "xmark",
+                    helpText: l10n.stopFocus
+                ) {
+                    onTaskInteraction()
+                    store.stopFocus()
+                }
+            }
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 7)
+        .background {
+            RoundedRectangle(cornerRadius: 11, style: .continuous)
+                .fill(palette.activeNavTint)
+                .overlay {
+                    RoundedRectangle(cornerRadius: 11, style: .continuous)
+                        .strokeBorder(palette.lightEmitter.opacity(palette.isDark ? 0.24 : 0.28), lineWidth: 0.75)
+                }
+        }
+    }
+
+    private func focusControlButton(
+        systemName: String,
+        helpText: String,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            Image(systemName: systemName)
+                .font(.system(size: 9.5, weight: .semibold))
+                .foregroundStyle(palette.textSecondary)
+                .frame(width: 22, height: 22)
+                .background {
+                    Circle()
+                        .fill(palette.interactive.opacity(0.85))
+                }
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .help(helpText)
+        .accessibilityLabel(helpText)
     }
 
     // MARK: - Single-Slot Cycle Lens (2C — Pure Air / Zero Clutter)

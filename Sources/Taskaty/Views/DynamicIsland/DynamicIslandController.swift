@@ -49,6 +49,7 @@ public final class DynamicIslandController {
     nonisolated(unsafe) private var wakeObserver: NSObjectProtocol?
 
     private var lastObservedPopupInterval: Double = -1
+    private var lastObservedFocusTaskId: UUID? = nil
     private var isObservingStore = false
 
     /// Short dwell before hover-expand prevents accidental fly-through flashes while opening cleanly on first approach.
@@ -622,15 +623,26 @@ public final class DynamicIslandController {
             _ = self.store.tasks
             _ = self.store.settings
             _ = self.store.activePreMidnightPrompt
+            _ = self.store.activeFocusSession
         } onChange: { [weak self] in
             Task { @MainActor [weak self] in
                 guard let self, !self.isShuttingDown else { return }
                 if self.store.settings.islandPopupIntervalHours != self.lastObservedPopupInterval {
                     self.reschedulePeriodicPopup()
                 }
-                self.measuredCardHeight = 0
+                let currentFocusTaskId = self.store.activeFocusSession?.taskId
+                let focusSessionJustStarted = currentFocusTaskId != nil && currentFocusTaskId != self.lastObservedFocusTaskId
+                let focusPresenceChanged = (currentFocusTaskId != nil) != (self.lastObservedFocusTaskId != nil)
+                self.lastObservedFocusTaskId = currentFocusTaskId
+
+                if focusPresenceChanged {
+                    self.measuredCardHeight = 0
+                }
                 self.refreshHostedView()
-                if self.isExpanded {
+                if focusSessionJustStarted {
+                    self.expand(reason: .manualPreview)
+                    self.schedulePeekDismiss()
+                } else if self.isExpanded {
                     self.applyPanelFrame(forExpanded: true)
                 }
                 self.observeStoreChanges()

@@ -96,7 +96,49 @@ public struct TaskCustomizationPopover: View {
 
             sectionDivider
 
-            // 2. Progression Section
+            // 2. Focus Section (Dynamic Island 25m Ambient Pulse)
+            if !task.isCompleted || store.activeFocusSession?.taskId == task.id {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(l10n.focusSection)
+                        .taskatySectionLabel(palette: palette)
+                        .padding(.horizontal, 4)
+
+                    if let session = store.activeFocusSession, session.taskId == task.id {
+                        actionRow(
+                            id: "toggleFocusPause",
+                            title: session.isPaused ? l10n.resumeFocus : l10n.pauseFocus,
+                            icon: session.isPaused ? "play.fill" : "pause.fill",
+                            tint: palette.textPrimary
+                        ) {
+                            store.togglePauseFocus()
+                        }
+
+                        actionRow(
+                            id: "stopFocus",
+                            title: l10n.stopFocus,
+                            icon: "xmark.circle",
+                            tint: palette.textSecondary
+                        ) {
+                            store.stopFocus()
+                            onDismiss()
+                        }
+                    } else {
+                        actionRow(
+                            id: "startFocus25",
+                            title: l10n.focusInIsland25m,
+                            icon: "timer",
+                            tint: palette.textPrimary
+                        ) {
+                            store.startFocus(taskId: task.id, durationMinutes: 25)
+                            onDismiss()
+                        }
+                    }
+                }
+
+                sectionDivider
+            }
+
+            // 3. Progression Section
             VStack(alignment: .leading, spacing: 6) {
                 Text(l10n.progressionBadge)
                     .taskatySectionLabel(palette: palette)

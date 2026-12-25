@@ -13,7 +13,7 @@ public typealias ViewState<Value> = SwiftUI.State<Value>
 // MARK: - Taskaty Palette
 
 /// Resolved visual tokens for Taskaty across Dark (default obsidian) and Light (warm ivory) themes,
-/// paired with pure White Light (default) or subtle Ice-Blue Light — strictly zero green light.
+/// paired with pure White Light (default), subtle Ice-Blue Light, or Antho Terracotta Clay — strictly zero green light.
 public struct TaskatyPalette: Sendable, Equatable {
     public let themeMode: ThemeMode
     public let accentLight: AccentLight
@@ -51,7 +51,7 @@ public struct TaskatyPalette: Sendable, Equatable {
     public let textMuted: Color
     public let textCompleted: Color
 
-    // MARK: Physical Lighting (White Light default, optional Ice Blue — never green)
+    // MARK: Physical Lighting (White Light default, optional Ice Blue or Antho Clay — never green)
     public let lightCore: Color
     public let lightEmitter: Color
     public let lightBloom: Color
@@ -79,7 +79,7 @@ public struct TaskatyPalette: Sendable, Equatable {
         self.themeMode = theme
         self.accentLight = accent
 
-        // Emitter physics: always crisp physical white or subtle ice blue (zero green).
+        // Emitter physics: always crisp physical white, subtle ice blue, or Antho terracotta clay (zero green).
         let emitterColor: Color
         let darkBloomColor: Color
         let lightBloomColor: Color
@@ -105,27 +105,36 @@ public struct TaskatyPalette: Sendable, Equatable {
             lightRingActive = Color(hex: 0x2B6EA6)
             darkRingTip = Color(hex: 0xE6F5FF)
             lightRingTip = Color(hex: 0x4D9BE0)
+        case .antho:
+            emitterColor = Color(hex: 0xD97757)
+            darkBloomColor = Color(hex: 0xE0896B)
+            lightBloomColor = Color(hex: 0xC15F3C)
+            darkRingActive = Color(hex: 0xD97757)
+            lightRingActive = Color(hex: 0xC15F3C)
+            darkRingTip = Color(hex: 0xF3B199)
+            lightRingTip = Color(hex: 0xD97757)
         }
 
         self.lightEmitter = emitterColor
+        let isAntho = (accent == .antho)
 
         switch theme {
         case .dark:
-            self.canvas = Color(hex: 0x0E0E10)
-            self.sidebar = Color(hex: 0x121215)
-            self.panel = Color(hex: 0x141417)
-            self.card = Color(hex: 0x18181C)
-            self.cardElevated = Color(hex: 0x1E1E23)
-            self.interactive = Color(hex: 0x202025)
-            self.interactiveHover = Color(hex: 0x28282F)
-            self.keycapFill = Color(hex: 0x25252B)
-            self.islandShell = Color(hex: 0x060608)
-            self.islandCard = Color(hex: 0x111114)
+            self.canvas = isAntho ? Color(hex: 0x161514) : Color(hex: 0x0E0E10)
+            self.sidebar = isAntho ? Color(hex: 0x1B1A18) : Color(hex: 0x121215)
+            self.panel = isAntho ? Color(hex: 0x1E1D1B) : Color(hex: 0x141417)
+            self.card = isAntho ? Color(hex: 0x22201E) : Color(hex: 0x18181C)
+            self.cardElevated = isAntho ? Color(hex: 0x292724) : Color(hex: 0x1E1E23)
+            self.interactive = isAntho ? Color(hex: 0x2B2926) : Color(hex: 0x202025)
+            self.interactiveHover = isAntho ? Color(hex: 0x33302C) : Color(hex: 0x28282F)
+            self.keycapFill = isAntho ? Color(hex: 0x2F2C29) : Color(hex: 0x25252B)
+            self.islandShell = isAntho ? Color(hex: 0x0C0B0A) : Color(hex: 0x060608)
+            self.islandCard = isAntho ? Color(hex: 0x181715) : Color(hex: 0x111114)
 
-            self.smokedGlassTop = Color(hex: 0x0B0B0D)
-            self.smokedGlassBottom = Color(hex: 0x141418)
-            self.smokedGlassElevatedTop = Color(hex: 0x151519)
-            self.smokedGlassElevatedBottom = Color(hex: 0x1B1B20)
+            self.smokedGlassTop = isAntho ? Color(hex: 0x141312) : Color(hex: 0x0B0B0D)
+            self.smokedGlassBottom = isAntho ? Color(hex: 0x1D1B19) : Color(hex: 0x141418)
+            self.smokedGlassElevatedTop = isAntho ? Color(hex: 0x1E1C1A) : Color(hex: 0x151519)
+            self.smokedGlassElevatedBottom = isAntho ? Color(hex: 0x262421) : Color(hex: 0x1B1B20)
 
             self.hairline = Color.white.opacity(0.07)
             self.hairlineStrong = Color.white.opacity(0.13)
@@ -134,25 +143,32 @@ public struct TaskatyPalette: Sendable, Equatable {
             self.specularSide = Color.white.opacity(0.03)
             self.bracketStroke = Color.white.opacity(0.72)
 
-            self.textPrimary = Color(hex: 0xF5F5F7)
-            self.textSecondary = Color(hex: 0x8E8E93)
-            self.textTertiary = Color(hex: 0x636366)
-            self.textMuted = Color(hex: 0x48484D)
-            self.textCompleted = Color(hex: 0x636366)
+            self.textPrimary = isAntho ? Color(hex: 0xEFECE6) : Color(hex: 0xF5F5F7)
+            self.textSecondary = isAntho ? Color(hex: 0xA8A298) : Color(hex: 0x8E8E93)
+            self.textTertiary = isAntho ? Color(hex: 0x7A746C) : Color(hex: 0x636366)
+            self.textMuted = isAntho ? Color(hex: 0x57524C) : Color(hex: 0x48484D)
+            self.textCompleted = isAntho ? Color(hex: 0x7A746C) : Color(hex: 0x636366)
 
-            self.lightCore = accent == .white ? Color(hex: 0xFFFFFF) : Color(hex: 0xDDF1FF)
+            switch accent {
+            case .white:
+                self.lightCore = Color(hex: 0xFFFFFF)
+                self.activeNavTint = Color.white.opacity(0.09)
+            case .iceBlue:
+                self.lightCore = Color(hex: 0xDDF1FF)
+                self.activeNavTint = Color(hex: 0x6BBFFF).opacity(0.12)
+            case .antho:
+                self.lightCore = Color(hex: 0xE89578)
+                self.activeNavTint = Color(hex: 0xD97757).opacity(0.14)
+            }
             self.lightBloom = darkBloomColor
-            self.activeNavTint = accent == .white
-                ? Color.white.opacity(0.09)
-                : Color(hex: 0x6BBFFF).opacity(0.12)
 
-            self.ringTrack = Color(hex: 0x26262A)
+            self.ringTrack = isAntho ? Color(hex: 0x2E2B28) : Color(hex: 0x26262A)
             self.ringActive = darkRingActive
             self.ringBloom = darkBloomColor
             self.ringTip = darkRingTip
 
-            self.checkFillChecked = Color(hex: 0xF5F5F7)
-            self.checkGlyphChecked = Color(hex: 0x0E0E10)
+            self.checkFillChecked = isAntho ? Color(hex: 0xD97757) : Color(hex: 0xF5F5F7)
+            self.checkGlyphChecked = isAntho ? Color(hex: 0x161514) : Color(hex: 0x0E0E10)
             self.checkStrokeUnchecked = Color.white.opacity(0.28)
             self.checkStrokeHover = Color.white.opacity(0.62)
 
@@ -160,10 +176,10 @@ public struct TaskatyPalette: Sendable, Equatable {
             self.danger = Color(hex: 0xE5584F)
 
         case .light:
-            self.canvas = Color(hex: 0xF7F5F0)
-            self.sidebar = Color(hex: 0xF1EEE8)
-            self.panel = Color(hex: 0xF9F7F2)
-            self.card = Color(hex: 0xFDFBF7)
+            self.canvas = isAntho ? Color(hex: 0xF5F4EF) : Color(hex: 0xF7F5F0)
+            self.sidebar = isAntho ? Color(hex: 0xEEEDE6) : Color(hex: 0xF1EEE8)
+            self.panel = isAntho ? Color(hex: 0xF8F7F2) : Color(hex: 0xF9F7F2)
+            self.card = isAntho ? Color(hex: 0xFAF9F5) : Color(hex: 0xFDFBF7)
             self.cardElevated = Color(hex: 0xFFFFFF)
             self.interactive = Color(hex: 0xEEEAE2)
             self.interactiveHover = Color(hex: 0xE6E1D7)
@@ -171,10 +187,10 @@ public struct TaskatyPalette: Sendable, Equatable {
             self.islandShell = Color(hex: 0x08080A) // Seamless with physical MacBook notch hardware
             self.islandCard = Color(hex: 0xFDFBF7)
 
-            self.smokedGlassTop = Color(hex: 0xFDFBF7)
-            self.smokedGlassBottom = Color(hex: 0xF5F1E9)
+            self.smokedGlassTop = isAntho ? Color(hex: 0xFAF9F5) : Color(hex: 0xFDFBF7)
+            self.smokedGlassBottom = isAntho ? Color(hex: 0xF2F0E8) : Color(hex: 0xF5F1E9)
             self.smokedGlassElevatedTop = Color(hex: 0xFFFFFF)
-            self.smokedGlassElevatedBottom = Color(hex: 0xF8F5EE)
+            self.smokedGlassElevatedBottom = isAntho ? Color(hex: 0xF6F5EE) : Color(hex: 0xF8F5EE)
 
             self.hairline = Color.black.opacity(0.07)
             self.hairlineStrong = Color.black.opacity(0.13)
@@ -183,25 +199,32 @@ public struct TaskatyPalette: Sendable, Equatable {
             self.specularSide = Color.black.opacity(0.03)
             self.bracketStroke = Color(hex: 0x1C1A18).opacity(0.58)
 
-            self.textPrimary = Color(hex: 0x1C1A18)
-            self.textSecondary = Color(hex: 0x6F6961)
+            self.textPrimary = isAntho ? Color(hex: 0x141413) : Color(hex: 0x1C1A18)
+            self.textSecondary = isAntho ? Color(hex: 0x6B6860) : Color(hex: 0x6F6961)
             self.textTertiary = Color(hex: 0x8C857D)
             self.textMuted = Color(hex: 0xB5AEA5)
             self.textCompleted = Color(hex: 0x9C958C)
 
-            self.lightCore = accent == .white ? Color(hex: 0x1C1A18) : Color(hex: 0x2B6EA6)
+            switch accent {
+            case .white:
+                self.lightCore = Color(hex: 0x1C1A18)
+                self.activeNavTint = Color(hex: 0x1C1A18).opacity(0.06)
+            case .iceBlue:
+                self.lightCore = Color(hex: 0x2B6EA6)
+                self.activeNavTint = Color(hex: 0x2B6EA6).opacity(0.10)
+            case .antho:
+                self.lightCore = Color(hex: 0xC15F3C)
+                self.activeNavTint = Color(hex: 0xC15F3C).opacity(0.10)
+            }
             self.lightBloom = lightBloomColor
-            self.activeNavTint = accent == .white
-                ? Color(hex: 0x1C1A18).opacity(0.06)
-                : Color(hex: 0x2B6EA6).opacity(0.10)
 
             self.ringTrack = Color(hex: 0xE5E0D8)
             self.ringActive = lightRingActive
             self.ringBloom = lightBloomColor
             self.ringTip = lightRingTip
 
-            self.checkFillChecked = Color(hex: 0x1C1A18)
-            self.checkGlyphChecked = Color(hex: 0xFDFBF7)
+            self.checkFillChecked = isAntho ? Color(hex: 0xC15F3C) : Color(hex: 0x1C1A18)
+            self.checkGlyphChecked = isAntho ? Color(hex: 0xFAF9F5) : Color(hex: 0xFDFBF7)
             self.checkStrokeUnchecked = Color(hex: 0xC4BDB3)
             self.checkStrokeHover = Color(hex: 0x6F6961)
 
@@ -240,6 +263,16 @@ public enum TaskatyTypography {
     public static let numericSmall = Font.system(size: 11, weight: .medium, design: .default).monospacedDigit()
 
     public static let sectionTracking: CGFloat = 0.9
+
+    /// Optional editorial serif greeting font (falls back cleanly to SF Pro `.default` when disabled).
+    public static func editorialGreeting(serif: Bool) -> Font {
+        Font.system(size: 24, weight: .semibold, design: serif ? .serif : .default)
+    }
+
+    /// Optional editorial serif window title font (falls back cleanly to SF Pro `.default` when disabled).
+    public static func editorialWindowTitle(serif: Bool) -> Font {
+        Font.system(size: 20, weight: .semibold, design: serif ? .serif : .default)
+    }
 }
 
 // MARK: - Metrics, Corner Radii & Motion

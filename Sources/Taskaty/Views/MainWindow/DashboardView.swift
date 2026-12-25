@@ -103,7 +103,7 @@ public struct DashboardView: View {
         HStack(alignment: .center, spacing: 12) {
             HStack(alignment: .firstTextBaseline, spacing: 10) {
                 Text(l10n.dashboard)
-                    .font(TaskatyTypography.windowTitle)
+                    .font(TaskatyTypography.editorialWindowTitle(serif: store.settings.editorialSerifEnabled))
                     .foregroundStyle(palette.textPrimary)
 
                 Text(snapshot.dateRangeLabel)

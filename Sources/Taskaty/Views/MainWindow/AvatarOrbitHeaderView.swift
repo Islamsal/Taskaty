@@ -65,64 +65,102 @@ public struct AvatarOrbitHeaderView: View {
     // Near-canvas circular background & edge tones calibrated strictly to palette (zero green)
     private var plusBackground: Color {
         if palette.isDark {
-            if palette.accentLight == .iceBlue {
+            switch palette.accentLight {
+            case .white:
+                return effectivePlusHover ? Color(hex: 0x17171C) : Color(hex: 0x131317)
+            case .iceBlue:
                 return effectivePlusHover ? Color(hex: 0x151A22) : Color(hex: 0x12151A)
+            case .antho:
+                return effectivePlusHover ? Color(hex: 0x262320) : Color(hex: 0x1F1D1B)
             }
-            return effectivePlusHover ? Color(hex: 0x17171C) : Color(hex: 0x131317)
         } else {
-            if palette.accentLight == .iceBlue {
+            switch palette.accentLight {
+            case .white:
+                return effectivePlusHover ? Color(hex: 0xE9E3D8) : Color(hex: 0xEEEAE1)
+            case .iceBlue:
                 return effectivePlusHover ? Color(hex: 0xE7EEF3) : Color(hex: 0xEEF1F3)
+            case .antho:
+                return effectivePlusHover ? Color(hex: 0xE9E4DA) : Color(hex: 0xEFECE5)
             }
-            return effectivePlusHover ? Color(hex: 0xE9E3D8) : Color(hex: 0xEEEAE1)
         }
     }
 
     private var plusEdgeColor: Color {
         if palette.isDark {
-            if palette.accentLight == .iceBlue {
+            switch palette.accentLight {
+            case .white:
+                return effectivePlusHover
+                    ? Color.white.opacity(0.78)
+                    : Color.white.opacity(0.28)
+            case .iceBlue:
                 return effectivePlusHover
                     ? Color(hex: 0x92D4FF).opacity(0.88)
                     : Color(hex: 0x86CEFF).opacity(0.30)
+            case .antho:
+                return effectivePlusHover
+                    ? Color(hex: 0xD97757).opacity(0.88)
+                    : Color(hex: 0xD97757).opacity(0.36)
             }
-            return effectivePlusHover
-                ? Color.white.opacity(0.78)
-                : Color.white.opacity(0.28)
         } else {
-            if palette.accentLight == .iceBlue {
+            switch palette.accentLight {
+            case .white:
+                return effectivePlusHover
+                    ? Color(hex: 0x1C1A18).opacity(0.72)
+                    : Color(hex: 0x1C1A18).opacity(0.30)
+            case .iceBlue:
                 return effectivePlusHover
                     ? Color(hex: 0x2A6DA6).opacity(0.78)
                     : Color(hex: 0x2A6DA6).opacity(0.30)
+            case .antho:
+                return effectivePlusHover
+                    ? Color(hex: 0xC15F3C).opacity(0.82)
+                    : Color(hex: 0xC15F3C).opacity(0.34)
             }
-            return effectivePlusHover
-                ? Color(hex: 0x1C1A18).opacity(0.72)
-                : Color(hex: 0x1C1A18).opacity(0.30)
         }
     }
 
     private var plusGlyphColor: Color {
         if palette.isDark {
-            if palette.accentLight == .iceBlue {
+            switch palette.accentLight {
+            case .white:
+                return effectivePlusHover ? .white : Color(hex: 0xF5F5F7).opacity(0.76)
+            case .iceBlue:
                 return effectivePlusHover ? Color(hex: 0xEAF7FF) : Color(hex: 0xDAF0FF).opacity(0.82)
+            case .antho:
+                return effectivePlusHover ? Color(hex: 0xF8D8CC) : Color(hex: 0xEFECE6)
             }
-            return effectivePlusHover ? .white : Color(hex: 0xF5F5F7).opacity(0.76)
         } else {
-            if palette.accentLight == .iceBlue {
+            switch palette.accentLight {
+            case .white:
+                return effectivePlusHover ? Color(hex: 0x1C1A18) : Color(hex: 0x1C1A18).opacity(0.70)
+            case .iceBlue:
                 return effectivePlusHover ? Color(hex: 0x1D5586) : Color(hex: 0x225886).opacity(0.78)
+            case .antho:
+                return effectivePlusHover ? Color(hex: 0xA84D2E) : Color(hex: 0x141413)
             }
-            return effectivePlusHover ? Color(hex: 0x1C1A18) : Color(hex: 0x1C1A18).opacity(0.70)
         }
     }
 
     private var primaryShadowColor: Color {
         guard effectivePlusHover else { return .clear }
         if palette.isDark {
-            return palette.accentLight == .iceBlue
-                ? Color(hex: 0x6BBFFF).opacity(0.34)
-                : Color(red: 0.95, green: 0.96, blue: 1.0).opacity(0.22)
+            switch palette.accentLight {
+            case .white:
+                return Color(red: 0.95, green: 0.96, blue: 1.0).opacity(0.22)
+            case .iceBlue:
+                return Color(hex: 0x6BBFFF).opacity(0.34)
+            case .antho:
+                return Color(hex: 0xD97757).opacity(0.34)
+            }
         } else {
-            return palette.accentLight == .iceBlue
-                ? Color(hex: 0x2A6DA6).opacity(0.26)
-                : Color(hex: 0x1C1A18).opacity(0.18)
+            switch palette.accentLight {
+            case .white:
+                return Color(hex: 0x1C1A18).opacity(0.18)
+            case .iceBlue:
+                return Color(hex: 0x2A6DA6).opacity(0.26)
+            case .antho:
+                return Color(hex: 0xC15F3C).opacity(0.24)
+            }
         }
     }
 

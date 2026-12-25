@@ -250,11 +250,18 @@ public struct PerimeterProgressRingOverlay: View {
     public let showsGlow: Bool
     public let forceDarkRing: Bool
     public let isHoverHighlighted: Bool
+    public let celebrationToken: Int
     public let onRingHover: ((Bool) -> Void)?
     public let onRingTap: (() -> Void)?
     private let overridePalette: TaskatyPalette?
 
+    @ViewState private var isCelebrating: Bool = false
+    @ViewState private var rippleScale: CGFloat = 1.0
+    @ViewState private var rippleOpacity: Double = 0.0
+    @ViewState private var rippleGeneration: Int = 0
+
     private static let glowBleed: CGFloat = 32
+    private static let rippleBleed: CGFloat = 44
 
     public init(
         progress: Double,
@@ -265,6 +272,7 @@ public struct PerimeterProgressRingOverlay: View {
         showsGlow: Bool = true,
         forceDarkRing: Bool = false,
         isHoverHighlighted: Bool = false,
+        celebrationToken: Int = 0,
         onRingHover: ((Bool) -> Void)? = nil,
         onRingTap: (() -> Void)? = nil,
         palette: TaskatyPalette? = nil
@@ -277,6 +285,7 @@ public struct PerimeterProgressRingOverlay: View {
         self.showsGlow = showsGlow
         self.forceDarkRing = forceDarkRing
         self.isHoverHighlighted = isHoverHighlighted
+        self.celebrationToken = celebrationToken
         self.onRingHover = onRingHover
         self.onRingTap = onRingTap
         self.overridePalette = palette
@@ -425,11 +434,88 @@ public struct PerimeterProgressRingOverlay: View {
                         .position(tipPoint)
                         .allowsHitTesting(false)
                 }
+
+                // 5. Organic All-Clear sculptural outward halo ripple (zero GPU cost when idle)
+                if isCelebrating {
+                    let rippleBleed = Self.rippleBleed
+                    ZStack {
+                        ringShape
+                            .stroke(
+                                palette.lightBloom,
+                                style: StrokeStyle(
+                                    lineWidth: lineWidth + 3.5,
+                                    lineCap: .round,
+                                    lineJoin: .round
+                                )
+                            )
+                            .padding(rippleBleed + effectiveInset)
+                            .blur(radius: 5.5)
+
+                        ringShape
+                            .stroke(
+                                palette.lightBloom,
+                                style: StrokeStyle(
+                                    lineWidth: lineWidth,
+                                    lineCap: .round,
+                                    lineJoin: .round
+                                )
+                            )
+                            .padding(rippleBleed + effectiveInset)
+                            .blur(radius: 1.0)
+                    }
+                    .scaleEffect(rippleScale)
+                    .frame(
+                        width: proxy.size.width + rippleBleed * 2,
+                        height: proxy.size.height + rippleBleed * 2
+                    )
+                    .mask {
+                        ExteriorOnlyRingMaskShape(
+                            innerInset: rippleBleed + effectiveInset,
+                            innerCornerRadius: effectiveRadius
+                        )
+                        .fill(Color.white, style: FillStyle(eoFill: true))
+                    }
+                    .opacity(rippleOpacity)
+                    .position(x: proxy.size.width * 0.5, y: proxy.size.height * 0.5)
+                    .allowsHitTesting(false)
+                }
             }
         }
         .allowsHitTesting(false)
         .animation(.easeInOut(duration: 0.45), value: clamped)
         .animation(.easeOut(duration: 0.22), value: isHoverHighlighted)
+        .onChange(of: celebrationToken) { oldValue, newValue in
+            guard newValue > oldValue, newValue > 0 else { return }
+            triggerCelebrationRipple()
+        }
+    }
+
+    private func triggerCelebrationRipple() {
+        rippleGeneration += 1
+        let activeGeneration = rippleGeneration
+
+        var resetTransaction = Transaction()
+        resetTransaction.disablesAnimations = true
+        withTransaction(resetTransaction) {
+            isCelebrating = true
+            rippleScale = 1.0
+            rippleOpacity = 0.65
+        }
+
+        DispatchQueue.main.async {
+            guard rippleGeneration == activeGeneration else { return }
+            withAnimation(.easeOut(duration: 1.15)) {
+                rippleScale = 1.032
+                rippleOpacity = 0.0
+            }
+        }
+
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.22) {
+            guard rippleGeneration == activeGeneration else { return }
+            isCelebrating = false
+            rippleScale = 1.0
+            rippleOpacity = 0.0
+        }
     }
 }
 
@@ -446,6 +532,7 @@ public struct PerimeterProgressRing<Content: View>: View {
     public let showsGlow: Bool
     public let forceDarkRing: Bool
     public let isHoverHighlighted: Bool
+    public let celebrationToken: Int
     public let onRingHover: ((Bool) -> Void)?
     public let onRingTap: (() -> Void)?
     private let palette: TaskatyPalette?
@@ -460,6 +547,7 @@ public struct PerimeterProgressRing<Content: View>: View {
         showsGlow: Bool = true,
         forceDarkRing: Bool = false,
         isHoverHighlighted: Bool = false,
+        celebrationToken: Int = 0,
         onRingHover: ((Bool) -> Void)? = nil,
         onRingTap: (() -> Void)? = nil,
         palette: TaskatyPalette? = nil,
@@ -473,6 +561,7 @@ public struct PerimeterProgressRing<Content: View>: View {
         self.showsGlow = showsGlow
         self.forceDarkRing = forceDarkRing
         self.isHoverHighlighted = isHoverHighlighted
+        self.celebrationToken = celebrationToken
         self.onRingHover = onRingHover
         self.onRingTap = onRingTap
         self.palette = palette
@@ -492,6 +581,7 @@ public struct PerimeterProgressRing<Content: View>: View {
                     showsGlow: showsGlow,
                     forceDarkRing: forceDarkRing,
                     isHoverHighlighted: isHoverHighlighted,
+                    celebrationToken: celebrationToken,
                     onRingHover: onRingHover,
                     onRingTap: onRingTap,
                     palette: palette
@@ -511,6 +601,7 @@ public extension View {
         showsGlow: Bool = true,
         forceDarkRing: Bool = false,
         isHoverHighlighted: Bool = false,
+        celebrationToken: Int = 0,
         onRingHover: ((Bool) -> Void)? = nil,
         onRingTap: (() -> Void)? = nil,
         palette: TaskatyPalette? = nil
@@ -525,6 +616,7 @@ public extension View {
                 showsGlow: showsGlow,
                 forceDarkRing: forceDarkRing,
                 isHoverHighlighted: isHoverHighlighted,
+                celebrationToken: celebrationToken,
                 onRingHover: onRingHover,
                 onRingTap: onRingTap,
                 palette: palette

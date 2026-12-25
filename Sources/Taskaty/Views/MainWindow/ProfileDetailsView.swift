@@ -62,7 +62,7 @@ public struct ProfileDetailsView: View {
         VStack(spacing: 0) {
             HStack(alignment: .center, spacing: 12) {
                 Text(l10n.profile)
-                    .font(TaskatyTypography.windowTitle)
+                    .font(TaskatyTypography.editorialWindowTitle(serif: store.settings.editorialSerifEnabled))
                     .foregroundStyle(palette.textPrimary)
                 Spacer()
             }

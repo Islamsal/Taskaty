@@ -32,10 +32,11 @@ public enum ThemeMode: String, Codable, CaseIterable, Equatable, Hashable, Senda
     }
 }
 
-/// Accent illumination tone (monochrome white/dark or subtle ice blue — never green).
+/// Accent illumination tone (monochrome white/dark, subtle ice blue, or warm Antho terracotta — never green).
 public enum AccentLight: String, Codable, CaseIterable, Equatable, Hashable, Sendable {
     case white
     case iceBlue
+    case antho
 
     public var displayName: String {
         displayName(for: .dark, language: .english)
@@ -51,6 +52,8 @@ public enum AccentLight: String, Codable, CaseIterable, Equatable, Hashable, Sen
         case (.white, .light, .arabic): return "إضاءة داكنة"
         case (.iceBlue, _, .english): return "Ice Blue"
         case (.iceBlue, _, .arabic): return "أزرق جليدي"
+        case (.antho, _, .english): return "Antho"
+        case (.antho, _, .arabic): return "أنثو"
         }
     }
 }
@@ -236,6 +239,10 @@ public struct AppSettings: Codable, Equatable, Hashable, Sendable {
     public var userDisplayName: String
     public var profileAvatar: ProfileAvatarConfig
     public var appIcon: AppIconConfig
+    /// Enables editorial serif typography for main window greetings and titles.
+    public var editorialSerifEnabled: Bool
+    /// Local calendar day key (`YYYY-MM-DD`) for which the Morning Rollover pill was dismissed.
+    public var dismissedRolloverDayKey: String?
 
     /// Maximum character length allowed for `userDisplayName`.
     public static let maxUserDisplayNameLength: Int = 60
@@ -269,7 +276,9 @@ public struct AppSettings: Codable, Equatable, Hashable, Sendable {
         launchAtLogin: Bool = false,
         userDisplayName: String = AppSettings.defaultUserDisplayName,
         profileAvatar: ProfileAvatarConfig = ProfileAvatarConfig(),
-        appIcon: AppIconConfig = AppIconConfig()
+        appIcon: AppIconConfig = AppIconConfig(),
+        editorialSerifEnabled: Bool = true,
+        dismissedRolloverDayKey: String? = nil
     ) {
         self.themeMode = themeMode
         self.accentLight = accentLight
@@ -285,6 +294,8 @@ public struct AppSettings: Codable, Equatable, Hashable, Sendable {
         self.userDisplayName = userDisplayName
         self.profileAvatar = profileAvatar
         self.appIcon = appIcon
+        self.editorialSerifEnabled = editorialSerifEnabled
+        self.dismissedRolloverDayKey = dismissedRolloverDayKey
     }
 
     /// Human-readable label for `islandPopupIntervalHours`.
@@ -336,6 +347,8 @@ public struct AppSettings: Codable, Equatable, Hashable, Sendable {
         case userDisplayName
         case profileAvatar
         case appIcon
+        case editorialSerifEnabled
+        case dismissedRolloverDayKey
     }
 
     public init(from decoder: Decoder) throws {
@@ -361,5 +374,7 @@ public struct AppSettings: Codable, Equatable, Hashable, Sendable {
             ?? ProfileAvatarConfig()
         self.appIcon = try container.decodeIfPresent(AppIconConfig.self, forKey: .appIcon)
             ?? AppIconConfig()
+        self.editorialSerifEnabled = try container.decodeIfPresent(Bool.self, forKey: .editorialSerifEnabled) ?? true
+        self.dismissedRolloverDayKey = try container.decodeIfPresent(String.self, forKey: .dismissedRolloverDayKey)
     }
 }

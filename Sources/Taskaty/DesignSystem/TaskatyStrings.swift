@@ -111,6 +111,35 @@ public struct TaskatyL10n: Sendable {
     public var switchTo24h: String { t("Switch to 24h", "تحويل إلى 24 ساعة") }
     public var keepThisDay: String { t("Keep This Day", "إبقاء لهذا اليوم") }
 
+    // MARK: - Morning Rollover Grace Pill
+    public func unfinishedFromYesterday(_ count: Int) -> String {
+        if isArabic {
+            if count == 1 { return "مهمة غير مكتملة من الأمس" }
+            if count == 2 { return "مهمتان غير مكتملتين من الأمس" }
+            return "\(count) مهام غير مكتملة من الأمس"
+        } else {
+            return count == 1 ? "1 unfinished from yesterday" : "\(count) unfinished from yesterday"
+        }
+    }
+    public var rolloverSubtitle: String {
+        t("Held gently past midnight — carry forward or dismiss.", "محفوظة بهدوء بعد منتصف الليل — انقلها لليوم أو أرشفها.")
+    }
+    public var carryIntoToday: String { t("Carry into Today", "نقل إلى اليوم") }
+    public var dismissRollover: String { t("Archive", "أرشفة") }
+
+    // MARK: - All-Clear Halo Caption
+    public var allClearQuietBanner: String { t("All clear for today", "أنجزت مهام اليوم بالكامل") }
+
+    // MARK: - Dynamic Island Focus Timer
+    public var focusSection: String { t("Focus", "التركيز") }
+    public var focusInIsland25m: String { t("Focus in Dynamic Island (25m)", "التركيز في الجزيرة التفاعلية (25 د)") }
+    public var pauseFocus: String { t("Pause Focus", "إيقاف مؤقت للتركيز") }
+    public var resumeFocus: String { t("Resume Focus", "استئناف التركيز") }
+    public var stopFocus: String { t("Stop Focus", "إنهاء التركيز") }
+    public var resetFocus: String { t("Reset", "إعادة ضبط") }
+    public var focusPulseLabel: String { t("Focus Pulse", "نبض التركيز") }
+    public var focusingNow: String { t("Focusing", "قيد التركيز") }
+
     // MARK: - Top-Center Avatar & Add by iCode
     public var addByICode: String { t("Add by iCode", "إضافة عبر iCode") }
     public var addByICodeSubtitle: String {
@@ -174,6 +203,10 @@ public struct TaskatyL10n: Sendable {
     public var accentLightTitle: String { t("Accent Light", "لون الإضاءة") }
     public var accentLightSubtitle: String {
         t("Directional backlight color behind controls and edges.", "لون الإضاءة الموجّهة خلف العناصر والحواف.")
+    }
+    public var editorialSerifTitle: String { t("Editorial Serif", "الخط التحريري") }
+    public var editorialSerifSubtitle: String {
+        t("Refined serif titles paired with crisp SF Pro task rows.", "عناوين تحريرية أنيقة مع صفوف مهام واضحة.")
     }
     public var navSideTitle: String { t("Navigation Bar Side", "جهة القائمة الجانبية") }
     public var navSideSubtitle: String {

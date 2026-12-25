@@ -747,6 +747,226 @@ enum SnapshotRenderer {
             .environment(\.colorScheme, palette.colorScheme)
             try renderHostedPNG(view, size: NSSize(width: 960, height: 680), appearance: .aqua, to: outputDir.appendingPathComponent("verify_settings_arabic_rtl.png"))
         }
+
+        // 29. Antho Dark Main Window — Left Sidebar, Dead-Center Avatar, Morning Rollover Pill & Editorial Serif
+        do {
+            let store = makeAnthoRolloverStore(theme: .dark, language: .english)
+            let palette = TaskatyPalette.resolve(from: store.settings)
+            let view = HStack(spacing: 0) {
+                RightSidebarView(
+                    store: store,
+                    selectedRoute: .constant(.today),
+                    outerEdge: .leading,
+                    isNewTaskHighlighted: false,
+                    onBrandTap: {},
+                    onNewTaskTap: {}
+                )
+                .frame(width: 228)
+                .background(palette.sidebar)
+                .taskatyLanguage(.english)
+
+                Rectangle().fill(palette.hairline).frame(width: 1)
+
+                TodayTasksView(
+                    store: store,
+                    forceAvatarOpenForSnapshot: true,
+                    forceAvatarPlusHoverForSnapshot: false
+                )
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(palette.canvas)
+                .taskatyLanguage(.english)
+            }
+            .environment(\.layoutDirection, .leftToRight)
+            .frame(width: 960, height: 660)
+            .taskatyPalette(palette)
+            .environment(\.colorScheme, palette.colorScheme)
+            try renderHostedPNG(view, size: NSSize(width: 960, height: 660), appearance: .darkAqua, to: outputDir.appendingPathComponent("verify_antho_dark_main.png"))
+        }
+
+        // 30. Antho Light Settings — Dark Light | Ice Blue | Antho + Editorial Serif Toggle
+        do {
+            let store = makeDemoStore(theme: .light, accent: .antho, includePreMidnight: false)
+            store.updateSettings {
+                $0.sidebarPosition = .left
+                $0.language = .english
+                $0.editorialSerifEnabled = true
+                $0.userDisplayName = "Eso"
+            }
+            let palette = TaskatyPalette.resolve(from: store.settings)
+            let view = HStack(spacing: 0) {
+                RightSidebarView(
+                    store: store,
+                    selectedRoute: .constant(.settings),
+                    outerEdge: .leading,
+                    isNewTaskHighlighted: false,
+                    onBrandTap: {},
+                    onNewTaskTap: {}
+                )
+                .frame(width: 228)
+                .background(palette.sidebar)
+                .taskatyLanguage(.english)
+
+                Rectangle().fill(palette.hairline).frame(width: 1)
+
+                ProfileSettingsView(store: store)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(palette.canvas)
+                    .taskatyLanguage(.english)
+            }
+            .environment(\.layoutDirection, .leftToRight)
+            .frame(width: 960, height: 700)
+            .taskatyPalette(palette)
+            .environment(\.colorScheme, palette.colorScheme)
+            try renderHostedPNG(view, size: NSSize(width: 960, height: 700), appearance: .aqua, to: outputDir.appendingPathComponent("verify_antho_light_settings.png"))
+        }
+
+        // 31. Dynamic Island — Antho Dark + Active Focus Pulse (21:42 remaining, progress ≈ 0.13)
+        do {
+            let store = makeDemoStore(theme: .dark, accent: .antho, includePreMidnight: false)
+            store.updateSettings {
+                $0.language = .english
+                $0.editorialSerifEnabled = true
+                $0.userDisplayName = "Eso"
+            }
+            if let first = store.activeTasks.first {
+                store.startFocus(taskId: first.id, durationMinutes: 25)
+                store.tickFocus(elapsedSeconds: 198)
+            }
+            let cardHeight = DynamicIslandCardView.estimatedCardHeight(for: store, showsQuickAdd: false)
+            let frame = m5Geometry.expandedFrame(cardHeight: cardHeight + 16)
+            let view = ZStack(alignment: .top) {
+                LinearGradient(
+                    colors: [Color(hex: 0x221F1C), Color(hex: 0x151312)],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                )
+                VStack(spacing: 0) {
+                    ZStack {
+                        Color.white.opacity(0.05).frame(height: m5Geometry.safeAreaTop)
+                        Capsule(style: .continuous)
+                            .fill(Color.black)
+                            .frame(width: m5Geometry.cutoutRect.width, height: 26)
+                    }
+                    Spacer()
+                }
+                DynamicIslandCardView(
+                    store: store,
+                    geometry: m5Geometry,
+                    isExpanded: true,
+                    showsQuickAdd: false,
+                    forceExpandForSnapshot: true
+                )
+                .frame(width: frame.width, height: frame.height)
+            }
+            .frame(width: frame.width + 48, height: frame.height + 16)
+            try renderPNG(view, to: outputDir.appendingPathComponent("verify_focus_island_antho.png"))
+        }
+
+        // 32. Task Customization Popover — Antho Dark with Focus in Dynamic Island (25m)
+        do {
+            let store = makeDemoStore(theme: .dark, accent: .antho, includePreMidnight: false)
+            store.updateSettings {
+                $0.language = .english
+                $0.editorialSerifEnabled = true
+                $0.userDisplayName = "Eso"
+            }
+            let palette = TaskatyPalette.resolve(from: store.settings)
+            if let task = store.activeTasks.first {
+                let view = ZStack {
+                    palette.canvas
+                    TaskCustomizationPopover(task: task, store: store, onRequestAddStep: {}, onDismiss: {})
+                        .padding(20)
+                }
+                .frame(width: 340, height: 520)
+                .taskatyPalette(palette)
+                .taskatyLanguage(.english)
+                .environment(\.colorScheme, palette.colorScheme)
+                try renderHostedPNG(view, size: NSSize(width: 340, height: 520), appearance: .darkAqua, to: outputDir.appendingPathComponent("verify_focus_popover_antho.png"))
+            }
+        }
+
+        // 33. Antho Dark + Arabic (العربية) RTL + Left Sidebar + Morning Rollover Pill + Editorial Serif
+        do {
+            let store = makeAnthoRolloverStore(theme: .dark, language: .arabic)
+            let palette = TaskatyPalette.resolve(from: store.settings)
+            let view = HStack(spacing: 0) {
+                RightSidebarView(
+                    store: store,
+                    selectedRoute: .constant(.today),
+                    outerEdge: .leading,
+                    isNewTaskHighlighted: false,
+                    onBrandTap: {},
+                    onNewTaskTap: {}
+                )
+                .frame(width: 228)
+                .background(palette.sidebar)
+                .taskatyLanguage(.arabic)
+
+                Rectangle().fill(palette.hairline).frame(width: 1)
+
+                TodayTasksView(
+                    store: store,
+                    forceAvatarOpenForSnapshot: true,
+                    forceAvatarPlusHoverForSnapshot: false
+                )
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(palette.canvas)
+                .taskatyLanguage(.arabic)
+            }
+            .environment(\.layoutDirection, .leftToRight)
+            .frame(width: 960, height: 660)
+            .taskatyPalette(palette)
+            .environment(\.colorScheme, palette.colorScheme)
+            try renderHostedPNG(view, size: NSSize(width: 960, height: 660), appearance: .darkAqua, to: outputDir.appendingPathComponent("verify_antho_dark_arabic_rtl.png"))
+        }
+    }
+
+    private static func makeAnthoRolloverStore(
+        theme: ThemeMode,
+        language: AppLanguage
+    ) -> TaskStore {
+        let tempDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("taskaty-antho-snapshot-\(UUID().uuidString)", isDirectory: true)
+        let persistence = PersistenceManager(baseDirectoryURL: tempDir)
+        let now = Date()
+        let yesterday = Calendar.current.date(byAdding: .hour, value: -18, to: now) ?? now.addingTimeInterval(-64800)
+        let archivedYesterday = [
+            TaskItem(
+                title: language == .arabic ? "مراجعة عرض الإطلاق" : "Review launch deck notes",
+                isCompleted: false,
+                createdAt: yesterday,
+                period: .thisDay,
+                sortOrder: 0,
+                archivedAt: now.addingTimeInterval(-3600)
+            ),
+            TaskItem(
+                title: language == .arabic ? "إرسال تحديث التصميم" : "Send design sign-off summary",
+                isCompleted: false,
+                createdAt: yesterday,
+                period: .thisDay,
+                sortOrder: 1,
+                archivedAt: now.addingTimeInterval(-3600)
+            )
+        ]
+        var settings = AppSettings()
+        settings.themeMode = theme
+        settings.accentLight = .antho
+        settings.sidebarPosition = .left
+        settings.language = language
+        settings.editorialSerifEnabled = true
+        settings.userDisplayName = "Eso"
+        let seedState = PersistedState(
+            schemaVersion: PersistedState.currentSchemaVersion,
+            tasks: [],
+            archivedTasks: archivedYesterday,
+            settings: settings,
+            lastSavedAt: now
+        )
+        try? persistence.save(seedState)
+
+        let store = TaskStore(persistence: persistence, startTimers: false)
+        store.seedDemoTasks()
+        return store
     }
 
     private static func makeEmptyStore(

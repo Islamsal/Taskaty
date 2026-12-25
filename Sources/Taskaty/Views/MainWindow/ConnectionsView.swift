@@ -59,7 +59,7 @@ public struct ConnectionsView: View {
         VStack(spacing: 0) {
             HStack(alignment: .center, spacing: 12) {
                 Text(l10n.connections)
-                    .font(TaskatyTypography.windowTitle)
+                    .font(TaskatyTypography.editorialWindowTitle(serif: store.settings.editorialSerifEnabled))
                     .foregroundStyle(palette.textPrimary)
 
                 Spacer()

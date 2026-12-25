@@ -67,7 +67,7 @@ public struct ProfileSettingsView: View {
         VStack(spacing: 0) {
             HStack(alignment: .center, spacing: 12) {
                 Text(l10n.settings)
-                    .font(TaskatyTypography.windowTitle)
+                    .font(TaskatyTypography.editorialWindowTitle(serif: store.settings.editorialSerifEnabled))
                     .foregroundStyle(palette.textPrimary)
                 Spacer()
             }
@@ -490,6 +490,22 @@ public struct ProfileSettingsView: View {
                 rowDivider
 
                 settingsRow(
+                    title: l10n.editorialSerifTitle,
+                    subtitle: l10n.editorialSerifSubtitle
+                ) {
+                    Toggle("", isOn: Binding(
+                        get: { store.settings.editorialSerifEnabled },
+                        set: { value in
+                            store.updateSettings { $0.editorialSerifEnabled = value }
+                        }
+                    ))
+                    .toggleStyle(.switch)
+                    .labelsHidden()
+                }
+
+                rowDivider
+
+                settingsRow(
                     title: l10n.navSideTitle,
                     subtitle: l10n.navSideSubtitle
                 ) {
@@ -687,8 +703,9 @@ public struct ProfileSettingsView: View {
                     Text(label(option))
                         .font(TaskatyTypography.caption.weight(isSelected ? .semibold : .medium))
                         .foregroundStyle(isSelected ? palette.textPrimary : palette.textSecondary)
-                        .padding(.horizontal, 11)
+                        .padding(.horizontal, 10)
                         .frame(height: 24)
+                        .fixedSize(horizontal: true, vertical: false)
                         .background {
                             if isSelected {
                                 RoundedRectangle(cornerRadius: 6, style: .continuous)

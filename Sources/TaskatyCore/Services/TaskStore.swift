@@ -41,6 +41,9 @@ public final class TaskStore {
     /// Number of tasks archived during the most recent non-empty expiration sweep.
     public private(set) var lastMidnightResetCount: Int = 0
 
+    /// Currently active ambient focus timer session, if any.
+    public private(set) var activeFocusSession: ActiveFocusSession? = nil
+
     // MARK: - Callbacks
 
     /// Invoked immediately when a new `.thisDay` task triggers the pre-midnight alert window.
@@ -76,6 +79,9 @@ public final class TaskStore {
 
     @ObservationIgnored
     nonisolated(unsafe) private var midnightTimer: Timer?
+
+    @ObservationIgnored
+    nonisolated(unsafe) private var focusTimer: Timer?
 
     @ObservationIgnored
     nonisolated(unsafe) private var defaultNotificationTokens: [NSObjectProtocol] = []
@@ -128,6 +134,7 @@ public final class TaskStore {
     deinit {
         periodicTimer?.invalidate()
         midnightTimer?.invalidate()
+        focusTimer?.invalidate()
         for token in defaultNotificationTokens {
             NotificationCenter.default.removeObserver(token)
         }
@@ -211,6 +218,132 @@ public final class TaskStore {
         return trimmed.isEmpty ? AppSettings.defaultUserDisplayName : trimmed
     }
 
+    // MARK: - Morning Rollover Grace
+
+    /// Local calendar day key (`YYYY-MM-DD`) derived from `lastSweepDate`.
+    public var currentLocalDayKey: String {
+        DashboardMetricsCalculator.dateKey(for: lastSweepDate, calendar: calendar)
+    }
+
+    /// Unfinished `.thisDay` tasks archived within the previous 36 hours, unless the rollover
+    /// banner has already been dismissed for `currentLocalDayKey`.
+    public var yesterdayUnfinishedTasks: [TaskItem] {
+        let dayKey = currentLocalDayKey
+        guard settings.dismissedRolloverDayKey != dayKey else { return [] }
+        let cutoff = lastSweepDate.addingTimeInterval(-36 * 3600)
+        return archivedTasks.filter { task in
+            guard !task.isCompleted, task.period == .thisDay else { return false }
+            let marker = task.archivedAt ?? task.expirationDate(calendar: calendar)
+            return marker >= cutoff && marker <= lastSweepDate
+        }
+    }
+
+    /// Restores matching `yesterdayUnfinishedTasks` into Today with a fresh `.thisDay` deadline.
+    /// Marks `dismissedRolloverDayKey = currentLocalDayKey` when all candidates are carried over.
+    public func carryOverYesterdayTasks(taskIds: [UUID]? = nil) {
+        let candidates = yesterdayUnfinishedTasks
+        guard !candidates.isEmpty else { return }
+
+        let targets: [TaskItem]
+        if let taskIds {
+            let idSet = Set(taskIds)
+            targets = candidates.filter { idSet.contains($0.id) }
+        } else {
+            targets = candidates
+        }
+        guard !targets.isEmpty else { return }
+
+        let carryAll = targets.count == candidates.count
+        let now = nowProvider()
+        let targetIDs = Set(targets.map(\.id))
+
+        for var task in targets {
+            task.createdAt = now
+            task.period = .thisDay
+            task.archivedAt = nil
+            task.isCompleted = false
+            task.completedAt = nil
+            for stepIdx in task.steps.indices {
+                task.steps[stepIdx].isCompleted = false
+                task.steps[stepIdx].completedAt = nil
+            }
+            task.sortOrder = (tasks.map(\.sortOrder).max() ?? -1) + 1
+            tasks.append(task)
+        }
+        archivedTasks.removeAll { targetIDs.contains($0.id) }
+
+        if carryAll {
+            settings.dismissedRolloverDayKey = currentLocalDayKey
+        }
+        saveState(now: now)
+    }
+
+    /// Dismisses the Morning Rollover banner for the current local calendar day and persists.
+    public func dismissRolloverBanner() {
+        let dayKey = currentLocalDayKey
+        guard settings.dismissedRolloverDayKey != dayKey else { return }
+        settings.dismissedRolloverDayKey = dayKey
+        saveState()
+    }
+
+    // MARK: - Ambient Focus Session
+
+    /// Starts an ambient focus countdown for an active task.
+    public func startFocus(taskId: UUID, durationMinutes: Int = 25) {
+        guard let task = tasks.first(where: { $0.id == taskId }) else { return }
+        let safeDuration = TimeInterval(max(1, durationMinutes) * 60)
+        activeFocusSession = ActiveFocusSession(
+            taskId: task.id,
+            taskTitle: task.title,
+            durationSeconds: safeDuration,
+            remainingSeconds: safeDuration,
+            isPaused: false,
+            startedAt: nowProvider()
+        )
+        startFocusTimerIfNeeded()
+    }
+
+    /// Pauses or resumes the active focus session, starting/stopping the 1-second timer accordingly.
+    public func togglePauseFocus() {
+        guard var session = activeFocusSession else { return }
+        session.isPaused.toggle()
+        activeFocusSession = session
+        if session.isPaused {
+            stopFocusTimer()
+        } else {
+            startFocusTimerIfNeeded()
+        }
+    }
+
+    /// Resets the active focus session back to full duration in a paused state.
+    public func resetFocus() {
+        guard var session = activeFocusSession else { return }
+        session.remainingSeconds = session.durationSeconds
+        session.isPaused = true
+        activeFocusSession = session
+        stopFocusTimer()
+    }
+
+    /// Ends the active focus session and invalidates the 1-second focus timer.
+    public func stopFocus() {
+        stopFocusTimer()
+        activeFocusSession = nil
+    }
+
+    /// Advances the active focus countdown when unpaused; stops gracefully once remaining reaches `0`.
+    public func tickFocus(elapsedSeconds: TimeInterval = 1.0) {
+        guard elapsedSeconds > 0,
+              var session = activeFocusSession,
+              !session.isPaused else { return }
+        let updatedRemaining = max(0, session.remainingSeconds - elapsedSeconds)
+        if updatedRemaining <= 0 {
+            stopFocus()
+        } else {
+            session.remainingSeconds = updatedRemaining
+            activeFocusSession = session
+        }
+    }
+
     // MARK: - Task CRUD & Period Management
 
     /// Creates and immediately starts a new task (no explicit "Start" step required).
@@ -290,6 +423,9 @@ public final class TaskStore {
                 tasks[index].steps[stepIdx].completedAt = newCompleted ? now : nil
             }
         }
+        if newCompleted, activeFocusSession?.taskId == taskId {
+            stopFocus()
+        }
         saveState(now: now)
     }
 
@@ -306,6 +442,16 @@ public final class TaskStore {
                 timeUntilMidnight: prompt.timeUntilMidnight,
                 formattedRemaining: prompt.formattedRemaining,
                 createdAt: prompt.createdAt
+            )
+        }
+        if let session = activeFocusSession, session.taskId == taskId {
+            activeFocusSession = ActiveFocusSession(
+                taskId: session.taskId,
+                taskTitle: trimmed,
+                durationSeconds: session.durationSeconds,
+                remainingSeconds: session.remainingSeconds,
+                isPaused: session.isPaused,
+                startedAt: session.startedAt
             )
         }
         saveState()
@@ -335,6 +481,9 @@ public final class TaskStore {
         tasks.remove(at: index)
         if activePreMidnightPrompt?.taskId == taskId {
             activePreMidnightPrompt = nil
+        }
+        if activeFocusSession?.taskId == taskId {
+            stopFocus()
         }
         reindexSortOrder()
         saveState()
@@ -522,6 +671,11 @@ public final class TaskStore {
             if let prompt = activePreMidnightPrompt,
                expired.contains(where: { $0.id == prompt.taskId }) {
                 activePreMidnightPrompt = nil
+            }
+
+            if let focusTaskId = activeFocusSession?.taskId,
+               expired.contains(where: { $0.id == focusTaskId }) {
+                stopFocus()
             }
 
             saveState(now: currentNow)
@@ -825,6 +979,9 @@ public final class TaskStore {
         let allCompleted = steps.allSatisfy(\.isCompleted)
         tasks[taskIndex].isCompleted = allCompleted
         tasks[taskIndex].completedAt = allCompleted ? (tasks[taskIndex].completedAt ?? now) : nil
+        if allCompleted, activeFocusSession?.taskId == tasks[taskIndex].id {
+            stopFocus()
+        }
     }
 
     private func reindexSortOrder() {
@@ -934,5 +1091,25 @@ public final class TaskStore {
     private func handleSystemTimeBoundaryEvent() {
         performExpirationSweep()
         scheduleNextMidnightTimer()
+    }
+
+    private func startFocusTimerIfNeeded() {
+        stopFocusTimer()
+        guard timersEnabled,
+              let session = activeFocusSession,
+              !session.isPaused else { return }
+        let timer = Timer(timeInterval: 1.0, repeats: true) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                self?.tickFocus(elapsedSeconds: 1.0)
+            }
+        }
+        timer.tolerance = 0.05
+        RunLoop.main.add(timer, forMode: .common)
+        self.focusTimer = timer
+    }
+
+    private func stopFocusTimer() {
+        focusTimer?.invalidate()
+        focusTimer = nil
     }
 }

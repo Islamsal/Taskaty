@@ -27,6 +27,9 @@ public struct TodayTasksView: View {
     @ViewState private var hoveredStarter: StarterIntent?
     @ViewState private var isComposerFocused = false
     @ViewState private var dismissedPredictionKey: String?
+    @ViewState private var isRolloverExpanded = false
+    @ViewState private var celebrationToken = 0
+    @ViewState private var wasAllCompleted = false
 
     private enum StarterIntent: Equatable {
         case priority
@@ -107,6 +110,12 @@ public struct TodayTasksView: View {
                                 )
                             }
 
+                            // Morning Rollover Grace Pill (shown only when yesterday has unfinished This Day tasks)
+                            if !store.yesterdayUnfinishedTasks.isEmpty {
+                                morningRolloverPill
+                                    .transition(.opacity.combined(with: .move(edge: .top)))
+                            }
+
                             // Zen greeting + whisper-thin day-horizon ambient line (collapses smoothly when tasks exist)
                             zenHeaderSection
                                 .opacity(isEmpty ? 1.0 : 0.0)
@@ -133,7 +142,14 @@ public struct TodayTasksView: View {
             .animation(layoutTransition, value: isEmpty)
         }
         .onAppear {
+            wasAllCompleted = isAllTasksCompleted
             consumePendingComposerFocusIfNeeded()
+        }
+        .onChange(of: store.completedTaskCount) { _, _ in
+            evaluateAllClearTransition()
+        }
+        .onChange(of: store.totalTaskCount) { _, _ in
+            evaluateAllClearTransition()
         }
         .onChange(of: pendingFocusComposer) { _, _ in
             consumePendingComposerFocusIfNeeded()
@@ -146,6 +162,18 @@ public struct TodayTasksView: View {
                 onComposerFocusChanged(false)
             }
         }
+    }
+
+    private var isAllTasksCompleted: Bool {
+        store.totalTaskCount > 0 && store.completedTaskCount == store.totalTaskCount
+    }
+
+    private func evaluateAllClearTransition() {
+        let nowAllDone = isAllTasksCompleted
+        if !wasAllCompleted && nowAllDone {
+            celebrationToken += 1
+        }
+        wasAllCompleted = nowAllDone
     }
 
     private var activePrediction: TaskTitlePrediction? {
@@ -174,8 +202,8 @@ public struct TodayTasksView: View {
 
         return VStack(spacing: 0) {
             Text(greetingText)
-                .font(.system(size: 24, weight: .semibold))
-                .tracking(-0.45)
+                .font(TaskatyTypography.editorialGreeting(serif: store.settings.editorialSerifEnabled))
+                .tracking(store.settings.editorialSerifEnabled ? -0.25 : -0.45)
                 .foregroundStyle(palette.textPrimary)
                 .lineLimit(1)
                 .truncationMode(.tail)
@@ -242,6 +270,146 @@ public struct TodayTasksView: View {
         .help(l10n.timeUntilMidnightHelp(store.formattedTimeUntilMidnight))
     }
 
+    // MARK: - Morning Rollover Grace Pill
+
+    private var morningRolloverPill: some View {
+        let unfinished = store.yesterdayUnfinishedTasks
+
+        return VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 10) {
+                Button {
+                    withAnimation(TaskatyMetrics.springSnappy) {
+                        isRolloverExpanded.toggle()
+                    }
+                } label: {
+                    HStack(spacing: 10) {
+                        ZStack {
+                            Circle()
+                                .fill(palette.activeNavTint)
+                                .frame(width: 26, height: 26)
+                            Image(systemName: "sunrise")
+                                .font(.system(size: 11.5, weight: .medium))
+                                .foregroundStyle(palette.lightCore)
+                        }
+
+                        VStack(alignment: .leading, spacing: 1) {
+                            HStack(spacing: 5) {
+                                Text(l10n.unfinishedFromYesterday(unfinished.count))
+                                    .font(TaskatyTypography.stepTitle.weight(.medium))
+                                    .foregroundStyle(palette.textPrimary)
+
+                                Image(systemName: isRolloverExpanded ? "chevron.up" : "chevron.down")
+                                    .font(.system(size: 8.5, weight: .semibold))
+                                    .foregroundStyle(palette.textTertiary)
+                            }
+
+                            Text(l10n.rolloverSubtitle)
+                                .font(TaskatyTypography.micro)
+                                .foregroundStyle(palette.textTertiary)
+                                .lineLimit(1)
+                        }
+
+                        Spacer(minLength: 8)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+
+                HStack(spacing: 6) {
+                    Button {
+                        withAnimation(TaskatyMetrics.springSnappy) {
+                            isRolloverExpanded = false
+                            store.dismissRolloverBanner()
+                        }
+                    } label: {
+                        Text(l10n.dismissRollover)
+                            .font(TaskatyTypography.micro.weight(.medium))
+                            .foregroundStyle(palette.textSecondary)
+                            .padding(.horizontal, 9)
+                            .frame(height: 26)
+                            .background {
+                                RoundedRectangle(cornerRadius: TaskatyMetrics.radiusPill, style: .continuous)
+                                    .fill(palette.interactive.opacity(0.65))
+                            }
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+
+                    Button {
+                        withAnimation(layoutTransition) {
+                            isRolloverExpanded = false
+                            store.carryOverYesterdayTasks()
+                        }
+                    } label: {
+                        Text(l10n.carryIntoToday)
+                            .font(TaskatyTypography.micro.weight(.semibold))
+                            .foregroundStyle(palette.checkGlyphChecked)
+                            .padding(.horizontal, 11)
+                            .frame(height: 26)
+                            .background {
+                                RoundedRectangle(cornerRadius: TaskatyMetrics.radiusPill, style: .continuous)
+                                    .fill(palette.checkFillChecked)
+                            }
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(.horizontal, 13)
+            .padding(.vertical, 10)
+
+            if isRolloverExpanded {
+                VStack(alignment: .leading, spacing: 2) {
+                    Rectangle()
+                        .fill(palette.hairline)
+                        .frame(height: 1)
+                        .padding(.horizontal, 13)
+                        .padding(.bottom, 4)
+
+                    ForEach(unfinished) { item in
+                        HStack(spacing: 9) {
+                            Circle()
+                                .strokeBorder(palette.textTertiary.opacity(0.55), lineWidth: 1.2)
+                                .frame(width: 12, height: 12)
+
+                            Text(item.title)
+                                .font(TaskatyTypography.caption)
+                                .foregroundStyle(palette.textSecondary)
+                                .lineLimit(1)
+
+                            Spacer(minLength: 8)
+
+                            Button {
+                                withAnimation(layoutTransition) {
+                                    store.carryOverYesterdayTasks(taskIds: [item.id])
+                                }
+                            } label: {
+                                Image(systemName: "plus")
+                                    .font(.system(size: 10, weight: .semibold))
+                                    .foregroundStyle(palette.textSecondary)
+                                    .frame(width: 22, height: 22)
+                                    .background(Circle().fill(palette.interactive.opacity(0.7)))
+                                    .contentShape(Circle())
+                            }
+                            .buttonStyle(.plain)
+                            .help(l10n.carryIntoToday)
+                        }
+                        .padding(.horizontal, 15)
+                        .padding(.vertical, 5)
+                    }
+                }
+                .padding(.bottom, 8)
+                .transition(.opacity.combined(with: .move(edge: .top)))
+            }
+        }
+        .smokedGlassSurface(cornerRadius: TaskatyMetrics.radiusPanel, elevated: false)
+        .overlay {
+            RoundedRectangle(cornerRadius: TaskatyMetrics.radiusPanel, style: .continuous)
+                .strokeBorder(palette.hairlineStrong.opacity(0.65), lineWidth: 0.75)
+                .allowsHitTesting(false)
+        }
+    }
+
     // MARK: - Persistent Today's Tasks Container inside PerimeterProgressRing
 
     private var todayContainerWithPerimeterRing: some View {
@@ -251,7 +419,8 @@ public struct TodayTasksView: View {
             lineWidth: 3.25,
             ringPadding: 6,
             showsLeadingTip: true,
-            showsGlow: true
+            showsGlow: true,
+            celebrationToken: celebrationToken
         ) {
             VStack(alignment: .leading, spacing: 14) {
                 quickAddComposer
@@ -561,6 +730,20 @@ public struct TodayTasksView: View {
                             .transition(.opacity.combined(with: .move(edge: .top)))
                     }
                 }
+            }
+
+            if isAllTasksCompleted {
+                HStack(spacing: 6) {
+                    Circle()
+                        .fill(palette.lightCore.opacity(0.85))
+                        .frame(width: 4.5, height: 4.5)
+                    Text(l10n.allClearQuietBanner)
+                        .font(TaskatyTypography.micro)
+                        .foregroundStyle(palette.textTertiary)
+                }
+                .frame(maxWidth: .infinity, alignment: .center)
+                .padding(.top, 4)
+                .transition(.opacity)
             }
         }
     }
