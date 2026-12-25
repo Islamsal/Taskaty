@@ -78,17 +78,20 @@ public struct ProfileAvatarView: View {
     public let size: CGFloat
     public let isActive: Bool
     public let emitterAlignment: UnitPoint
+    public let showsFrame: Bool
 
     public init(
         store: TaskStore,
         size: CGFloat = 28,
         isActive: Bool = true,
-        emitterAlignment: UnitPoint = UnitPoint(x: 0.5, y: 0.25)
+        emitterAlignment: UnitPoint = UnitPoint(x: 0.5, y: 0.25),
+        showsFrame: Bool = true
     ) {
         self.store = store
         self.size = size
         self.isActive = isActive
         self.emitterAlignment = emitterAlignment
+        self.showsFrame = showsFrame
     }
 
     private var config: ProfileAvatarConfig {
@@ -119,39 +122,43 @@ public struct ProfileAvatarView: View {
                     .frame(width: size, height: size)
                     .clipShape(Circle())
 
-                // Smoked-glass specular rim ring
-                Circle()
-                    .strokeBorder(
-                        LinearGradient(
-                            stops: [
-                                .init(
-                                    color: palette.isDark
-                                        ? Color.white.opacity(isActive ? 0.36 : 0.20)
-                                        : Color.white.opacity(0.90),
-                                    location: 0.0
-                                ),
-                                .init(color: palette.specularSide, location: 0.48),
-                                .init(
-                                    color: palette.isDark
-                                        ? Color.white.opacity(isActive ? 0.16 : 0.08)
-                                        : Color.black.opacity(0.14),
-                                    location: 1.0
-                                )
-                            ],
-                            startPoint: .top,
-                            endPoint: .bottom
-                        ),
-                        lineWidth: size >= 44 ? 1.25 : 0.9
-                    )
+                // Smoked-glass specular rim ring (omitted when frameless)
+                if showsFrame {
+                    Circle()
+                        .strokeBorder(
+                            LinearGradient(
+                                stops: [
+                                    .init(
+                                        color: palette.isDark
+                                            ? Color.white.opacity(isActive ? 0.36 : 0.20)
+                                            : Color.white.opacity(0.90),
+                                        location: 0.0
+                                    ),
+                                    .init(color: palette.specularSide, location: 0.48),
+                                    .init(
+                                        color: palette.isDark
+                                            ? Color.white.opacity(isActive ? 0.16 : 0.08)
+                                            : Color.black.opacity(0.14),
+                                        location: 1.0
+                                    )
+                                ],
+                                startPoint: .top,
+                                endPoint: .bottom
+                            ),
+                            lineWidth: size >= 44 ? 1.25 : 0.9
+                        )
+                }
             }
             .frame(width: size, height: size)
             .shadow(
-                color: palette.isDark
-                    ? (isActive ? palette.lightBloom.opacity(0.16) : Color.black.opacity(0.35))
-                    : Color.black.opacity(0.10),
-                radius: size >= 44 ? 6 : 3,
+                color: showsFrame
+                    ? (palette.isDark
+                        ? (isActive ? palette.lightBloom.opacity(0.16) : Color.black.opacity(0.35))
+                        : Color.black.opacity(0.10))
+                    : .clear,
+                radius: showsFrame ? (size >= 44 ? 6 : 3) : 0,
                 x: 0,
-                y: size >= 44 ? 2 : 1
+                y: showsFrame ? (size >= 44 ? 2 : 1) : 0
             )
         } else {
             // Circular smoked-glass empty-state avatar with backlit person silhouette
@@ -201,29 +208,31 @@ public struct ProfileAvatarView: View {
                     )
                     .offset(y: size * 0.04)
 
-                Circle()
-                    .strokeBorder(
-                        LinearGradient(
-                            stops: [
-                                .init(
-                                    color: palette.isDark
-                                        ? Color.white.opacity(isActive ? 0.30 : 0.16)
-                                        : Color.white.opacity(0.88),
-                                    location: 0.0
-                                ),
-                                .init(color: palette.specularSide, location: 0.48),
-                                .init(
-                                    color: palette.isDark
-                                        ? Color.white.opacity(isActive ? 0.16 : 0.08)
-                                        : Color.black.opacity(0.12),
-                                    location: 1.0
-                                )
-                            ],
-                            startPoint: .top,
-                            endPoint: .bottom
-                        ),
-                        lineWidth: size >= 44 ? 1.25 : 0.9
-                    )
+                if showsFrame {
+                    Circle()
+                        .strokeBorder(
+                            LinearGradient(
+                                stops: [
+                                    .init(
+                                        color: palette.isDark
+                                            ? Color.white.opacity(isActive ? 0.30 : 0.16)
+                                            : Color.white.opacity(0.88),
+                                        location: 0.0
+                                    ),
+                                    .init(color: palette.specularSide, location: 0.48),
+                                    .init(
+                                        color: palette.isDark
+                                            ? Color.white.opacity(isActive ? 0.16 : 0.08)
+                                            : Color.black.opacity(0.12),
+                                        location: 1.0
+                                    )
+                                ],
+                                startPoint: .top,
+                                endPoint: .bottom
+                            ),
+                            lineWidth: size >= 44 ? 1.25 : 0.9
+                        )
+                }
             }
             .frame(width: size, height: size)
         }

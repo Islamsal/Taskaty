@@ -21,13 +21,15 @@ public enum MainWindowRoute: String, Equatable, Sendable {
     case dashboard
     case connections
     case profile
+    case settings
 }
 
 // MARK: - Main Window Root View
 
 /// Primary two-pane macOS desktop window for Taskaty.
-/// Respects `store.settings.sidebarPosition` (`.right` by default), injects `TaskatyPalette`,
-/// and connects global `⌘N` / `newTaskTrigger` directly to the inline task composer.
+/// Respects `store.settings.sidebarPosition` (`.left` by default), injects `TaskatyPalette`
+/// and `AppLanguage` (English default, Arabic RTL supported), and connects global `⌘N` /
+/// `newTaskTrigger` directly to the inline task composer.
 public struct MainWindowView: View {
     @Bindable private var store: TaskStore
     private let bridge: MainWindowBridge?
@@ -62,17 +64,24 @@ public struct MainWindowView: View {
         let currentPalette = palette
         let sidebarOnRight = store.settings.sidebarPosition == .right
 
+        // Outer split remains physically LTR so `sidebarPosition == .left` ALWAYS docks the
+        // main menu on the physical left edge beneath macOS traffic lights (even in Arabic RTL).
         HStack(spacing: 0) {
             if sidebarOnRight {
                 mainCanvas(palette: currentPalette)
+                    .taskatyLanguage(store.settings.language)
                 hairlineDivider(palette: currentPalette)
                 sidebar(edge: .trailing, palette: currentPalette)
+                    .taskatyLanguage(store.settings.language)
             } else {
                 sidebar(edge: .leading, palette: currentPalette)
+                    .taskatyLanguage(store.settings.language)
                 hairlineDivider(palette: currentPalette)
                 mainCanvas(palette: currentPalette)
+                    .taskatyLanguage(store.settings.language)
             }
         }
+        .environment(\.layoutDirection, .leftToRight)
         .frame(minWidth: 780, idealWidth: 960, minHeight: 540, idealHeight: 660)
         .background(currentPalette.canvas.ignoresSafeArea())
         .taskatyPalette(currentPalette)
@@ -98,6 +107,11 @@ public struct MainWindowView: View {
                         withAnimation(TaskatyMetrics.springSnappy) {
                             isNewTaskHighlighted = focused
                         }
+                    },
+                    onOpenProfile: {
+                        withAnimation(TaskatyMetrics.easeHover) {
+                            selectedRoute = .profile
+                        }
                     }
                 )
             case .dashboard:
@@ -105,6 +119,15 @@ public struct MainWindowView: View {
             case .connections:
                 ConnectionsView(store: store)
             case .profile:
+                ProfileDetailsView(
+                    store: store,
+                    onOpenSettings: {
+                        withAnimation(TaskatyMetrics.easeHover) {
+                            selectedRoute = .settings
+                        }
+                    }
+                )
+            case .settings:
                 ProfileSettingsView(
                     store: store,
                     onPreviewDynamicIsland: onPreviewDynamicIsland

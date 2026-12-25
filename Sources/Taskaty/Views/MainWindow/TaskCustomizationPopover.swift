@@ -7,11 +7,14 @@ import TaskatyCore
 /// converting between standard and Progression modes, adding steps, renaming, or deleting.
 public struct TaskCustomizationPopover: View {
     @Environment(\.taskatyPalette) private var palette
+    @Environment(\.taskatyLanguage) private var language
 
     public let task: TaskItem
     public let store: TaskStore
     public let onRequestAddStep: (() -> Void)?
     public let onDismiss: () -> Void
+
+    private var l10n: TaskatyL10n { TaskatyL10n(language) }
 
     @ViewState private var customHours: Int
     @ViewState private var editedTitle: String
@@ -48,14 +51,14 @@ public struct TaskCustomizationPopover: View {
         VStack(alignment: .leading, spacing: 14) {
             // 1. Period Section
             VStack(alignment: .leading, spacing: 6) {
-                Text("Period")
+                Text(l10n.period)
                     .taskatySectionLabel(palette: palette)
                     .padding(.horizontal, 4)
 
                 periodOptionRow(
                     id: "thisDay",
-                    title: "This Day",
-                    subtitle: "Resets at 12:00 AM",
+                    title: l10n.thisDay,
+                    subtitle: l10n.isArabic ? "يتجدد عند منتصف الليل" : "Resets at 12:00 AM",
                     icon: "sun.max",
                     isSelected: task.period == .thisDay
                 ) {
@@ -64,8 +67,8 @@ public struct TaskCustomizationPopover: View {
 
                 periodOptionRow(
                     id: "24h",
-                    title: "24 Hours",
-                    subtitle: "Full 24h from start",
+                    title: l10n.twentyFourHours,
+                    subtitle: l10n.isArabic ? "24 ساعة من البدء" : "Full 24h from start",
                     icon: "clock.arrow.circlepath",
                     isSelected: task.period == .twentyFourHours
                 ) {
@@ -74,8 +77,8 @@ public struct TaskCustomizationPopover: View {
 
                 periodOptionRow(
                     id: "custom",
-                    title: "Custom Hours",
-                    subtitle: isCustomPeriod ? "Active for \(customHours)h" : "Set 1h – 168h",
+                    title: l10n.customHours,
+                    subtitle: isCustomPeriod ? (l10n.isArabic ? "نشطة لـ \(customHours) س" : "Active for \(customHours)h") : (l10n.isArabic ? "اضبط 1 – 168 ساعة" : "Set 1h – 168h"),
                     icon: "timer",
                     isSelected: isCustomPeriod
                 ) {
@@ -95,14 +98,14 @@ public struct TaskCustomizationPopover: View {
 
             // 2. Progression Section
             VStack(alignment: .leading, spacing: 6) {
-                Text("Progression")
+                Text(l10n.progressionBadge)
                     .taskatySectionLabel(palette: palette)
                     .padding(.horizontal, 4)
 
                 if task.isProgression {
                     actionRow(
                         id: "addStep",
-                        title: "Add Step",
+                        title: l10n.isArabic ? "إضافة خطوة" : "Add Step",
                         icon: "plus.circle",
                         tint: palette.textPrimary
                     ) {
@@ -112,7 +115,7 @@ public struct TaskCustomizationPopover: View {
 
                     actionRow(
                         id: "toStandard",
-                        title: "Convert to Standard Task",
+                        title: l10n.convertToSingleTask,
                         icon: "circle",
                         tint: palette.textSecondary
                     ) {
@@ -122,7 +125,7 @@ public struct TaskCustomizationPopover: View {
                 } else {
                     actionRow(
                         id: "toProgression",
-                        title: "Set to Progression",
+                        title: l10n.setToProgression,
                         icon: "point.topleft.down.to.point.bottomright.curvepath",
                         tint: palette.textPrimary
                     ) {

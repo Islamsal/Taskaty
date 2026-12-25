@@ -16,7 +16,10 @@ public final class MenuBarController: NSObject, NSMenuDelegate {
     private var statusItem: NSStatusItem?
     private let menu = NSMenu()
     private let statusHeaderItem = NSMenuItem(title: "Taskaty", action: nil, keyEquivalent: "")
+    private let openMenuItem = NSMenuItem(title: "Open Taskaty", action: #selector(handleOpenMainWindow), keyEquivalent: "o")
+    private let newTaskMenuItem = NSMenuItem(title: "New Task", action: #selector(handleNewTask), keyEquivalent: "n")
     private let islandToggleItem = NSMenuItem(title: "Show Dynamic Island", action: #selector(handleToggleIsland), keyEquivalent: "")
+    private let quitMenuItem = NSMenuItem(title: "Quit Taskaty", action: #selector(handleQuit), keyEquivalent: "q")
 
     public init(
         store: TaskStore,
@@ -68,38 +71,33 @@ public final class MenuBarController: NSObject, NSMenuDelegate {
 
         menu.addItem(.separator())
 
-        let openItem = NSMenuItem(title: "Open Taskaty", action: #selector(handleOpenMainWindow), keyEquivalent: "o")
-        openItem.keyEquivalentModifierMask = [.command]
-        openItem.target = self
-        menu.addItem(openItem)
+        openMenuItem.keyEquivalentModifierMask = [.command]
+        openMenuItem.target = self
+        menu.addItem(openMenuItem)
 
-        let newTaskItem = NSMenuItem(title: "New Task", action: #selector(handleNewTask), keyEquivalent: "n")
-        newTaskItem.keyEquivalentModifierMask = [.command]
-        newTaskItem.target = self
-        menu.addItem(newTaskItem)
+        newTaskMenuItem.keyEquivalentModifierMask = [.command]
+        newTaskMenuItem.target = self
+        menu.addItem(newTaskMenuItem)
 
         islandToggleItem.target = self
         menu.addItem(islandToggleItem)
 
         menu.addItem(.separator())
 
-        let quitItem = NSMenuItem(title: "Quit Taskaty", action: #selector(handleQuit), keyEquivalent: "q")
-        quitItem.keyEquivalentModifierMask = [.command]
-        quitItem.target = self
-        menu.addItem(quitItem)
+        quitMenuItem.keyEquivalentModifierMask = [.command]
+        quitMenuItem.target = self
+        menu.addItem(quitMenuItem)
     }
 
     // MARK: - NSMenuDelegate
 
     public func menuNeedsUpdate(_ menu: NSMenu) {
-        let completed = store.completedTaskCount
-        let total = store.totalTaskCount
-        if total == 0 {
-            statusHeaderItem.title = "Taskaty — All clear today"
-        } else {
-            statusHeaderItem.title = "Taskaty — \(completed) of \(total) completed"
-        }
-        islandToggleItem.title = isIslandExpanded() ? "Hide Dynamic Island" : "Show Dynamic Island"
+        let l10n = TaskatyL10n(store.settings.language)
+        statusHeaderItem.title = l10n.menuBarStatus(store.completedTaskCount, store.totalTaskCount)
+        openMenuItem.title = l10n.openTaskaty
+        newTaskMenuItem.title = l10n.newTaskMenuBar
+        islandToggleItem.title = isIslandExpanded() ? l10n.hideIsland : l10n.showIsland
+        quitMenuItem.title = l10n.quitTaskaty
     }
 
     // MARK: - Actions

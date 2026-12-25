@@ -557,6 +557,196 @@ enum SnapshotRenderer {
             .frame(width: frame.width + 48, height: frame.height + 16)
             try renderPNG(view, to: outputDir.appendingPathComponent("island_timer_lens_light.png"))
         }
+
+        // 24. v2 Main Window — Dark Theme, Left Sidebar Default, Dead-Center Frameless Avatar (30% arc)
+        do {
+            let store = makeDemoStore(theme: .dark, accent: .white, includePreMidnight: false)
+            store.updateSettings {
+                $0.sidebarPosition = .left
+                $0.language = .english
+                $0.userDisplayName = "Eso"
+            }
+            let palette = TaskatyPalette.resolve(from: store.settings)
+            let view = HStack(spacing: 0) {
+                RightSidebarView(
+                    store: store,
+                    selectedRoute: .constant(.today),
+                    outerEdge: .leading,
+                    isNewTaskHighlighted: false,
+                    onBrandTap: {},
+                    onNewTaskTap: {}
+                )
+                .frame(width: 228)
+                .background(palette.sidebar)
+                .taskatyLanguage(.english)
+
+                Rectangle().fill(palette.hairline).frame(width: 1)
+
+                TodayTasksView(
+                    store: store,
+                    forceAvatarOpenForSnapshot: true,
+                    forceAvatarPlusHoverForSnapshot: false
+                )
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(palette.canvas)
+                .taskatyLanguage(.english)
+            }
+            .environment(\.layoutDirection, .leftToRight)
+            .frame(width: 960, height: 640)
+            .taskatyPalette(palette)
+            .environment(\.colorScheme, palette.colorScheme)
+            try renderHostedPNG(view, size: NSSize(width: 960, height: 640), appearance: .darkAqua, to: outputDir.appendingPathComponent("verify_main_dark_left_30pct.png"))
+        }
+
+        // 25. v2 Main Window — Dark Theme, Left Sidebar, + Hovered (100% rim + beneath shadow)
+        do {
+            let store = makeDemoStore(theme: .dark, accent: .white, includePreMidnight: false)
+            store.updateSettings {
+                $0.sidebarPosition = .left
+                $0.language = .english
+                $0.userDisplayName = "Eso"
+            }
+            let palette = TaskatyPalette.resolve(from: store.settings)
+            let view = HStack(spacing: 0) {
+                RightSidebarView(
+                    store: store,
+                    selectedRoute: .constant(.today),
+                    outerEdge: .leading,
+                    isNewTaskHighlighted: false,
+                    onBrandTap: {},
+                    onNewTaskTap: {}
+                )
+                .frame(width: 228)
+                .background(palette.sidebar)
+                .taskatyLanguage(.english)
+
+                Rectangle().fill(palette.hairline).frame(width: 1)
+
+                TodayTasksView(
+                    store: store,
+                    forceAvatarOpenForSnapshot: true,
+                    forceAvatarPlusHoverForSnapshot: true
+                )
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(palette.canvas)
+                .taskatyLanguage(.english)
+            }
+            .environment(\.layoutDirection, .leftToRight)
+            .frame(width: 960, height: 640)
+            .taskatyPalette(palette)
+            .environment(\.colorScheme, palette.colorScheme)
+            try renderHostedPNG(view, size: NSSize(width: 960, height: 640), appearance: .darkAqua, to: outputDir.appendingPathComponent("verify_main_dark_left_100pct.png"))
+        }
+
+        // 26. v2 Settings — Light Theme ("Dark Light" label + English/العربية + Left default)
+        do {
+            let store = makeDemoStore(theme: .light, accent: .white, includePreMidnight: false)
+            store.updateSettings {
+                $0.sidebarPosition = .left
+                $0.language = .english
+            }
+            let palette = TaskatyPalette.resolve(from: store.settings)
+            let view = HStack(spacing: 0) {
+                RightSidebarView(
+                    store: store,
+                    selectedRoute: .constant(.settings),
+                    outerEdge: .leading,
+                    isNewTaskHighlighted: false,
+                    onBrandTap: {},
+                    onNewTaskTap: {}
+                )
+                .frame(width: 228)
+                .background(palette.sidebar)
+                .taskatyLanguage(.english)
+
+                Rectangle().fill(palette.hairline).frame(width: 1)
+
+                ProfileSettingsView(store: store)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(palette.canvas)
+                    .taskatyLanguage(.english)
+            }
+            .environment(\.layoutDirection, .leftToRight)
+            .frame(width: 960, height: 680)
+            .taskatyPalette(palette)
+            .environment(\.colorScheme, palette.colorScheme)
+            try renderHostedPNG(view, size: NSSize(width: 960, height: 680), appearance: .aqua, to: outputDir.appendingPathComponent("verify_settings_light_darklight.png"))
+        }
+
+        // 27. v2 Main Window — Arabic RTL, Left Sidebar Docked Physically Left, + on Right (30% arc)
+        do {
+            let store = makeDemoStore(theme: .dark, accent: .white, includePreMidnight: false)
+            store.updateSettings {
+                $0.sidebarPosition = .left
+                $0.language = .arabic
+                $0.userDisplayName = "Eso"
+            }
+            let palette = TaskatyPalette.resolve(from: store.settings)
+            let view = HStack(spacing: 0) {
+                RightSidebarView(
+                    store: store,
+                    selectedRoute: .constant(.today),
+                    outerEdge: .leading,
+                    isNewTaskHighlighted: false,
+                    onBrandTap: {},
+                    onNewTaskTap: {}
+                )
+                .frame(width: 228)
+                .background(palette.sidebar)
+                .taskatyLanguage(.arabic)
+
+                Rectangle().fill(palette.hairline).frame(width: 1)
+
+                TodayTasksView(
+                    store: store,
+                    forceAvatarOpenForSnapshot: true,
+                    forceAvatarPlusHoverForSnapshot: false
+                )
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(palette.canvas)
+                .taskatyLanguage(.arabic)
+            }
+            .environment(\.layoutDirection, .leftToRight)
+            .frame(width: 960, height: 640)
+            .taskatyPalette(palette)
+            .environment(\.colorScheme, palette.colorScheme)
+            try renderHostedPNG(view, size: NSSize(width: 960, height: 640), appearance: .darkAqua, to: outputDir.appendingPathComponent("verify_main_arabic_rtl_left.png"))
+        }
+
+        // 28. v2 Settings — Arabic RTL Light Mode ("إضاءة داكنة" + العربية)
+        do {
+            let store = makeDemoStore(theme: .light, accent: .white, includePreMidnight: false)
+            store.updateSettings {
+                $0.sidebarPosition = .left
+                $0.language = .arabic
+            }
+            let palette = TaskatyPalette.resolve(from: store.settings)
+            let view = HStack(spacing: 0) {
+                RightSidebarView(
+                    store: store,
+                    selectedRoute: .constant(.settings),
+                    outerEdge: .leading,
+                    isNewTaskHighlighted: false,
+                    onBrandTap: {},
+                    onNewTaskTap: {}
+                )
+                .frame(width: 228)
+                .background(palette.sidebar)
+                .taskatyLanguage(.arabic)
+
+                Rectangle().fill(palette.hairline).frame(width: 1)
+
+                ProfileSettingsView(store: store)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(palette.canvas)
+                    .taskatyLanguage(.arabic)
+            }
+            .environment(\.layoutDirection, .leftToRight)
+            .frame(width: 960, height: 680)
+            .taskatyPalette(palette)
+            .environment(\.colorScheme, palette.colorScheme)
+            try renderHostedPNG(view, size: NSSize(width: 960, height: 680), appearance: .aqua, to: outputDir.appendingPathComponent("verify_settings_arabic_rtl.png"))
+        }
     }
 
     private static func makeEmptyStore(

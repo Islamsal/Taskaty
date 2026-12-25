@@ -1,5 +1,24 @@
 import Foundation
 
+/// Supported UI languages for Taskaty (English default, Arabic with RTL support).
+public enum AppLanguage: String, Codable, CaseIterable, Identifiable, Equatable, Hashable, Sendable {
+    case english = "en"
+    case arabic = "ar"
+
+    public var id: String { rawValue }
+
+    public var nativeDisplayName: String {
+        switch self {
+        case .english: return "English"
+        case .arabic: return "العربية"
+        }
+    }
+
+    public var isRTL: Bool {
+        self == .arabic
+    }
+}
+
 /// Visual appearance theme for Taskaty.
 public enum ThemeMode: String, Codable, CaseIterable, Equatable, Hashable, Sendable {
     case dark
@@ -13,28 +32,38 @@ public enum ThemeMode: String, Codable, CaseIterable, Equatable, Hashable, Senda
     }
 }
 
-/// Accent illumination tone (monochrome white or subtle ice blue — never green).
+/// Accent illumination tone (monochrome white/dark or subtle ice blue — never green).
 public enum AccentLight: String, Codable, CaseIterable, Equatable, Hashable, Sendable {
     case white
     case iceBlue
 
     public var displayName: String {
-        switch self {
-        case .white: return "Pure White"
-        case .iceBlue: return "Ice Blue"
+        displayName(for: .dark, language: .english)
+    }
+
+    /// Theme- and language-aware label. In Light Mode, the monochrome option is labeled
+    /// "Dark Light" (label only — underlying Light Mode colors remain identical).
+    public func displayName(for themeMode: ThemeMode, language: AppLanguage = .english) -> String {
+        switch (self, themeMode, language) {
+        case (.white, .dark, .english): return "White Light"
+        case (.white, .light, .english): return "Dark Light"
+        case (.white, .dark, .arabic): return "إضاءة بيضاء"
+        case (.white, .light, .arabic): return "إضاءة داكنة"
+        case (.iceBlue, _, .english): return "Ice Blue"
+        case (.iceBlue, _, .arabic): return "أزرق جليدي"
         }
     }
 }
 
-/// Docked side for the collapsible utility sidebar in the main window.
+/// Docked side for the collapsible utility sidebar in the main window (Left by default).
 public enum SidebarPosition: String, Codable, CaseIterable, Equatable, Hashable, Sendable {
-    case right
     case left
+    case right
 
     public var displayName: String {
         switch self {
-        case .right: return "Right"
         case .left: return "Left"
+        case .right: return "Right"
         }
     }
 }
@@ -195,6 +224,8 @@ public struct AppSettings: Codable, Equatable, Hashable, Sendable {
     public var themeMode: ThemeMode
     public var accentLight: AccentLight
     public var sidebarPosition: SidebarPosition
+    public var language: AppLanguage
+    public var userICode: String
     /// Interval in hours for periodic Dynamic Island check-in popups (`0` disables periodic popups).
     public var islandPopupIntervalHours: Double
     public var islandHoverEnabled: Bool
@@ -212,6 +243,14 @@ public struct AppSettings: Codable, Equatable, Hashable, Sendable {
     /// Preset options for the periodic Dynamic Island popup interval (in hours). `0` = Off.
     public static let presetPopupIntervals: [Double] = [0, 0.5, 1, 2, 3, 4, 6, 8, 12]
 
+    /// Generates a unique, human-readable `TSK-XXXX-XX` invite code using unambiguous characters.
+    public static func generateICode() -> String {
+        let alphabet = Array("ABCDEFGHJKLMNPQRSTUVWXYZ23456789")
+        let partA = String((0..<4).map { _ in alphabet.randomElement()! })
+        let partB = String((0..<2).map { _ in alphabet.randomElement()! })
+        return "TSK-\(partA)-\(partB)"
+    }
+
     public static var defaultUserDisplayName: String {
         let name = NSFullUserName().trimmingCharacters(in: .whitespacesAndNewlines)
         return name.isEmpty ? "You" : name
@@ -220,7 +259,9 @@ public struct AppSettings: Codable, Equatable, Hashable, Sendable {
     public init(
         themeMode: ThemeMode = .dark,
         accentLight: AccentLight = .white,
-        sidebarPosition: SidebarPosition = .right,
+        sidebarPosition: SidebarPosition = .left,
+        language: AppLanguage = .english,
+        userICode: String = AppSettings.generateICode(),
         islandPopupIntervalHours: Double = 1.0,
         islandHoverEnabled: Bool = true,
         preMidnightAlertEnabled: Bool = true,
@@ -233,6 +274,9 @@ public struct AppSettings: Codable, Equatable, Hashable, Sendable {
         self.themeMode = themeMode
         self.accentLight = accentLight
         self.sidebarPosition = sidebarPosition
+        self.language = language
+        let trimmedCode = userICode.trimmingCharacters(in: .whitespacesAndNewlines)
+        self.userICode = trimmedCode.isEmpty ? Self.generateICode() : trimmedCode
         self.islandPopupIntervalHours = max(0, islandPopupIntervalHours)
         self.islandHoverEnabled = islandHoverEnabled
         self.preMidnightAlertEnabled = preMidnightAlertEnabled
@@ -245,29 +289,45 @@ public struct AppSettings: Codable, Equatable, Hashable, Sendable {
 
     /// Human-readable label for `islandPopupIntervalHours`.
     public var islandPopupIntervalLabel: String {
-        Self.label(forPopupIntervalHours: islandPopupIntervalHours)
+        Self.label(forPopupIntervalHours: islandPopupIntervalHours, language: language)
     }
 
     /// Formats an interval in hours for settings pickers.
-    public static func label(forPopupIntervalHours hours: Double) -> String {
-        if hours <= 0 {
-            return "Off"
+    public static func label(forPopupIntervalHours hours: Double, language: AppLanguage = .english) -> String {
+        switch language {
+        case .english:
+            if hours <= 0 { return "Off" }
+            if hours < 1 {
+                let mins = Int((hours * 60).rounded())
+                return "Every \(mins)m"
+            }
+            if hours.rounded() == hours {
+                let intHours = Int(hours)
+                return intHours == 1 ? "Every 1 hour" : "Every \(intHours) hours"
+            }
+            return String(format: "Every %.1f hours", hours)
+        case .arabic:
+            if hours <= 0 { return "إيقاف" }
+            if hours < 1 {
+                let mins = Int((hours * 60).rounded())
+                return "كل \(mins) د"
+            }
+            if hours.rounded() == hours {
+                let intHours = Int(hours)
+                if intHours == 1 { return "كل ساعة" }
+                if intHours == 2 { return "كل ساعتين" }
+                return "كل \(intHours) ساعات"
+            }
+            return String(format: "كل %.1f ساعة", hours)
         }
-        if hours < 1 {
-            let mins = Int((hours * 60).rounded())
-            return "Every \(mins)m"
-        }
-        if hours.rounded() == hours {
-            let intHours = Int(hours)
-            return intHours == 1 ? "Every 1 hour" : "Every \(intHours) hours"
-        }
-        return String(format: "Every %.1f hours", hours)
     }
 
     private enum CodingKeys: String, CodingKey {
         case themeMode
         case accentLight
         case sidebarPosition
+        case language
+        case userICode
         case islandPopupIntervalHours
         case islandHoverEnabled
         case preMidnightAlertEnabled
@@ -282,7 +342,11 @@ public struct AppSettings: Codable, Equatable, Hashable, Sendable {
         let container = try decoder.container(keyedBy: CodingKeys.self)
         self.themeMode = try container.decodeIfPresent(ThemeMode.self, forKey: .themeMode) ?? .dark
         self.accentLight = try container.decodeIfPresent(AccentLight.self, forKey: .accentLight) ?? .white
-        self.sidebarPosition = try container.decodeIfPresent(SidebarPosition.self, forKey: .sidebarPosition) ?? .right
+        self.sidebarPosition = try container.decodeIfPresent(SidebarPosition.self, forKey: .sidebarPosition) ?? .left
+        self.language = try container.decodeIfPresent(AppLanguage.self, forKey: .language) ?? .english
+        let decodedCode = (try container.decodeIfPresent(String.self, forKey: .userICode))?
+            .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        self.userICode = decodedCode.isEmpty ? Self.generateICode() : decodedCode
         let rawInterval = try container.decodeIfPresent(Double.self, forKey: .islandPopupIntervalHours) ?? 1.0
         self.islandPopupIntervalHours = max(0, rawInterval)
         self.islandHoverEnabled = try container.decodeIfPresent(Bool.self, forKey: .islandHoverEnabled) ?? true

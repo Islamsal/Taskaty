@@ -7,8 +7,11 @@ import TaskatyCore
 /// upcoming local integrations with understated "Coming Soon" pills — zero fake logins.
 public struct ConnectionsView: View {
     @Environment(\.taskatyPalette) private var palette
+    @Environment(\.taskatyLanguage) private var language
 
     public let store: TaskStore
+
+    private var l10n: TaskatyL10n { TaskatyL10n(language) }
 
     private struct IntegrationItem: Identifiable {
         let id: String
@@ -48,20 +51,20 @@ public struct ConnectionsView: View {
         self.store = store
     }
 
-    private var leftHeaderPadding: CGFloat {
+    private var physicalLeftHeaderPadding: CGFloat {
         store.settings.sidebarPosition == .right ? 84 : 26
     }
 
     public var body: some View {
         VStack(spacing: 0) {
             HStack(alignment: .center, spacing: 12) {
-                Text("Connections")
+                Text(l10n.connections)
                     .font(TaskatyTypography.windowTitle)
                     .foregroundStyle(palette.textPrimary)
 
                 Spacer()
 
-                Text("Local-first")
+                Text(l10n.localFirst)
                     .font(TaskatyTypography.micro)
                     .foregroundStyle(palette.textTertiary)
                     .padding(.horizontal, 8)
@@ -75,8 +78,8 @@ public struct ConnectionsView: View {
                             .strokeBorder(palette.hairline, lineWidth: 0.75)
                     }
             }
-            .padding(.leading, leftHeaderPadding)
-            .padding(.trailing, 26)
+            .padding(.leading, language.isRTL ? 26 : physicalLeftHeaderPadding)
+            .padding(.trailing, language.isRTL ? physicalLeftHeaderPadding : 26)
             .frame(height: 60)
             .background(palette.canvas)
 
@@ -86,7 +89,7 @@ public struct ConnectionsView: View {
 
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
-                    Text("All tasks currently stay private and local on your Mac. Optional connections are planned for a future update.")
+                    Text(l10n.connectionsIntro)
                         .font(TaskatyTypography.caption)
                         .foregroundStyle(palette.textSecondary)
 
@@ -122,7 +125,7 @@ public struct ConnectionsView: View {
 
                 Spacer()
 
-                Text("Coming Soon")
+                Text(l10n.comingSoon)
                     .font(TaskatyTypography.micro)
                     .foregroundStyle(palette.textTertiary)
                     .padding(.horizontal, 8)

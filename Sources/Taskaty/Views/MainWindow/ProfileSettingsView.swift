@@ -12,6 +12,7 @@ import UniformTypeIdentifiers
 /// and Launch at Login.
 public struct ProfileSettingsView: View {
     @Environment(\.taskatyPalette) private var palette
+    @Environment(\.taskatyLanguage) private var language
 
     public let store: TaskStore
     public let onPreviewDynamicIsland: (() -> Void)?
@@ -52,7 +53,9 @@ public struct ProfileSettingsView: View {
         _displayNameDraft = State(initialValue: store.settings.userDisplayName)
     }
 
-    private var leftHeaderPadding: CGFloat {
+    private var l10n: TaskatyL10n { TaskatyL10n(language) }
+
+    private var physicalLeftHeaderPadding: CGFloat {
         store.settings.sidebarPosition == .right ? 84 : 26
     }
 
@@ -63,13 +66,13 @@ public struct ProfileSettingsView: View {
     public var body: some View {
         VStack(spacing: 0) {
             HStack(alignment: .center, spacing: 12) {
-                Text("Profile & Settings")
+                Text(l10n.settings)
                     .font(TaskatyTypography.windowTitle)
                     .foregroundStyle(palette.textPrimary)
                 Spacer()
             }
-            .padding(.leading, leftHeaderPadding)
-            .padding(.trailing, 26)
+            .padding(.leading, language.isRTL ? 26 : physicalLeftHeaderPadding)
+            .padding(.trailing, language.isRTL ? physicalLeftHeaderPadding : 26)
             .frame(height: 60)
             .background(palette.canvas)
 
@@ -79,9 +82,8 @@ public struct ProfileSettingsView: View {
 
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
-                    profileHeaderCard
-                    dynamicIslandGroup
                     appearanceGroup
+                    dynamicIslandGroup
                     workflowGroup
                 }
                 .padding(.horizontal, 26)
@@ -359,14 +361,14 @@ public struct ProfileSettingsView: View {
 
     private var dynamicIslandGroup: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("Dynamic Island")
+            Text(l10n.dynamicIslandSection)
                 .taskatySectionLabel(palette: palette)
                 .padding(.horizontal, 4)
 
             VStack(spacing: 0) {
                 settingsRow(
-                    title: "Auto-Popup Interval",
-                    subtitle: "Briefly surface your active task from the MacBook notch."
+                    title: l10n.autoPopupInterval,
+                    subtitle: l10n.autoPopupSubtitle
                 ) {
                     HStack(spacing: 8) {
                         Picker("", selection: Binding(
@@ -376,7 +378,7 @@ public struct ProfileSettingsView: View {
                             }
                         )) {
                             ForEach(AppSettings.presetPopupIntervals, id: \.self) { hours in
-                                Text(AppSettings.label(forPopupIntervalHours: hours))
+                                Text(AppSettings.label(forPopupIntervalHours: hours, language: language))
                                     .tag(hours)
                             }
                         }
@@ -386,7 +388,7 @@ public struct ProfileSettingsView: View {
 
                         if let onPreviewDynamicIsland {
                             Button(action: onPreviewDynamicIsland) {
-                                Text("Preview Now")
+                                Text(l10n.previewNow)
                                     .font(TaskatyTypography.caption.weight(.medium))
                                     .foregroundStyle(palette.textPrimary)
                                     .padding(.horizontal, 10)
@@ -414,8 +416,8 @@ public struct ProfileSettingsView: View {
                 rowDivider
 
                 settingsRow(
-                    title: "Hover Dynamic Island to Expand",
-                    subtitle: "Move your cursor over the notch to reveal today’s tasks and progression."
+                    title: l10n.hoverIslandTitle,
+                    subtitle: l10n.hoverIslandSubtitle
                 ) {
                     Toggle("", isOn: Binding(
                         get: { store.settings.islandHoverEnabled },
@@ -435,19 +437,34 @@ public struct ProfileSettingsView: View {
 
     private var appearanceGroup: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("Appearance & Layout")
+            Text(l10n.appearanceLayoutSection)
                 .taskatySectionLabel(palette: palette)
                 .padding(.horizontal, 4)
 
             VStack(spacing: 0) {
                 settingsRow(
-                    title: "Theme",
-                    subtitle: "Obsidian dark by default, or calm warm ivory light."
+                    title: l10n.languageTitle,
+                    subtitle: l10n.languageSubtitle
+                ) {
+                    segmentedPicker(
+                        options: AppLanguage.allCases,
+                        selected: store.settings.language,
+                        label: \.nativeDisplayName
+                    ) { lang in
+                        store.updateSettings { $0.language = lang }
+                    }
+                }
+
+                rowDivider
+
+                settingsRow(
+                    title: l10n.themeTitle,
+                    subtitle: l10n.themeSubtitle
                 ) {
                     segmentedPicker(
                         options: ThemeMode.allCases,
                         selected: store.settings.themeMode,
-                        label: \.displayName
+                        label: { l10n.themeName($0) }
                     ) { mode in
                         store.updateSettings { $0.themeMode = mode }
                     }
@@ -456,14 +473,14 @@ public struct ProfileSettingsView: View {
                 rowDivider
 
                 settingsRow(
-                    title: "Accent Light",
-                    subtitle: "Directional backlight color behind controls and edges."
+                    title: l10n.accentLightTitle,
+                    subtitle: l10n.accentLightSubtitle
                 ) {
                     segmentedPicker(
                         options: AccentLight.allCases,
                         selected: store.settings.accentLight,
                         label: { accent in
-                            accent == .white ? "White Light" : "Ice Blue"
+                            accent.displayName(for: store.settings.themeMode, language: language)
                         }
                     ) { accent in
                         store.updateSettings { $0.accentLight = accent }
@@ -473,13 +490,13 @@ public struct ProfileSettingsView: View {
                 rowDivider
 
                 settingsRow(
-                    title: "Navigation Bar Side",
-                    subtitle: "Dock the main menu on the right (default) or left edge."
+                    title: l10n.navSideTitle,
+                    subtitle: l10n.navSideSubtitle
                 ) {
                     segmentedPicker(
                         options: SidebarPosition.allCases,
                         selected: store.settings.sidebarPosition,
-                        label: \.displayName
+                        label: { l10n.sideName($0) }
                     ) { side in
                         store.updateSettings { $0.sidebarPosition = side }
                     }
@@ -496,14 +513,14 @@ public struct ProfileSettingsView: View {
 
     private var workflowGroup: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("Schedule & System")
+            Text(l10n.scheduleSystemSection)
                 .taskatySectionLabel(palette: palette)
                 .padding(.horizontal, 4)
 
             VStack(spacing: 0) {
                 settingsRow(
-                    title: "Pre-Midnight 3-Hour Alert",
-                    subtitle: "Ask to switch new “This Day” tasks to 24h when added within 3 hours of 12:00 AM."
+                    title: l10n.preMidnightAlertTitle,
+                    subtitle: l10n.preMidnightAlertSubtitle
                 ) {
                     Toggle("", isOn: Binding(
                         get: { store.settings.preMidnightAlertEnabled },
@@ -518,10 +535,10 @@ public struct ProfileSettingsView: View {
                 rowDivider
 
                 settingsRow(
-                    title: "Launch at Login",
+                    title: l10n.launchAtLoginTitle,
                     subtitle: LaunchAtLoginManager.isBundledApp
-                        ? "Start Taskaty quietly in the menu bar when you sign in."
-                        : "Available when running from the packaged Taskaty.app bundle."
+                        ? l10n.launchAtLoginBundled
+                        : l10n.launchAtLoginUnbundled
                 ) {
                     Toggle("", isOn: Binding(
                         get: { store.settings.launchAtLogin },

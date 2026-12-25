@@ -13,8 +13,11 @@ import TaskatyCore
 /// Dock bar and `/Applications/Taskaty.app` via `AppIconManager`.
 public struct AppIconPickerSection: View {
     @Environment(\.taskatyPalette) private var palette
+    @Environment(\.taskatyLanguage) private var language
 
     public let store: TaskStore
+
+    private var l10n: TaskatyL10n { TaskatyL10n(language) }
 
     @ViewState private var isExpanded: Bool
     @ViewState private var isHeaderHovered = false
@@ -48,7 +51,7 @@ public struct AppIconPickerSection: View {
                     .frame(width: 30, height: 30)
 
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("App Icon")
+                        Text(l10n.appIconTitle)
                             .font(TaskatyTypography.taskTitleMedium)
                             .foregroundStyle(palette.textPrimary)
 
@@ -59,7 +62,7 @@ public struct AppIconPickerSection: View {
 
                     Spacer(minLength: 12)
 
-                    Image(systemName: "chevron.right")
+                    Image(systemName: "chevron.forward")
                         .font(.system(size: 11, weight: .semibold))
                         .foregroundStyle(isHeaderHovered ? palette.textPrimary : palette.textTertiary)
                         .rotationEffect(.degrees(isExpanded ? 90 : 0))

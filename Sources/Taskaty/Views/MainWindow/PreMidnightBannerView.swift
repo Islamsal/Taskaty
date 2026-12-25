@@ -7,6 +7,7 @@ import TaskatyCore
 /// hours before 12:00 AM, offering a one-click switch to a full 24-hour window.
 public struct PreMidnightBannerView: View {
     @Environment(\.taskatyPalette) private var palette
+    @Environment(\.taskatyLanguage) private var language
 
     public let prompt: PreMidnightPrompt
     public let onSwitchTo24h: () -> Void
@@ -14,6 +15,8 @@ public struct PreMidnightBannerView: View {
 
     @ViewState private var isPrimaryHovered = false
     @ViewState private var isDismissHovered = false
+
+    private var l10n: TaskatyL10n { TaskatyL10n(language) }
 
     public init(
         prompt: PreMidnightPrompt,
@@ -35,11 +38,13 @@ public struct PreMidnightBannerView: View {
             )
 
             VStack(alignment: .leading, spacing: 2) {
-                Text("Less than \(prompt.formattedRemaining) until 12:00 AM")
+                Text(l10n.isArabic
+                     ? "متبقي أقل من \(prompt.formattedRemaining) حتى منتصف الليل"
+                     : "Less than \(prompt.formattedRemaining) until 12:00 AM")
                     .font(TaskatyTypography.taskTitleMedium)
                     .foregroundStyle(palette.textPrimary)
 
-                Text("Switch “\(prompt.taskTitle)” to 24h so it doesn’t reset tonight?")
+                Text(l10n.preMidnightBody(prompt.taskTitle))
                     .font(TaskatyTypography.caption)
                     .foregroundStyle(palette.textSecondary)
                     .lineLimit(2)
@@ -49,7 +54,7 @@ public struct PreMidnightBannerView: View {
 
             HStack(spacing: 8) {
                 Button(action: onDismiss) {
-                    Text("Keep This Day")
+                    Text(l10n.keepThisDay)
                         .font(TaskatyTypography.caption.weight(.medium))
                         .foregroundStyle(isDismissHovered ? palette.textPrimary : palette.textSecondary)
                         .padding(.horizontal, 10)
@@ -68,7 +73,7 @@ public struct PreMidnightBannerView: View {
                 }
 
                 Button(action: onSwitchTo24h) {
-                    Text("Switch to 24h")
+                    Text(l10n.switchTo24h)
                         .font(TaskatyTypography.caption.weight(.semibold))
                         .foregroundStyle(palette.isDark ? Color(hex: 0x0E0E10) : Color(hex: 0xFDFBF7))
                         .padding(.horizontal, 12)

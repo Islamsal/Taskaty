@@ -11,10 +11,14 @@ import TaskatyCore
 ///   smoothly between optical center and top-anchored flow with zero unmount or focus flicker.
 public struct TodayTasksView: View {
     @Environment(\.taskatyPalette) private var palette
+    @Environment(\.taskatyLanguage) private var language
 
     public let store: TaskStore
     @Binding public var pendingFocusComposer: Bool
     public let onComposerFocusChanged: (Bool) -> Void
+    public let onOpenProfile: () -> Void
+    public let forceAvatarOpenForSnapshot: Bool
+    public let forceAvatarPlusHoverForSnapshot: Bool
 
     @ViewState private var newTaskTitle = ""
     @ViewState private var createAsProgression = false
@@ -39,57 +43,52 @@ public struct TodayTasksView: View {
     public init(
         store: TaskStore,
         pendingFocusComposer: Binding<Bool> = .constant(false),
-        onComposerFocusChanged: @escaping (Bool) -> Void = { _ in }
+        onComposerFocusChanged: @escaping (Bool) -> Void = { _ in },
+        onOpenProfile: @escaping () -> Void = {},
+        forceAvatarOpenForSnapshot: Bool = false,
+        forceAvatarPlusHoverForSnapshot: Bool = false
     ) {
         self.store = store
         self._pendingFocusComposer = pendingFocusComposer
         self.onComposerFocusChanged = onComposerFocusChanged
+        self.onOpenProfile = onOpenProfile
+        self.forceAvatarOpenForSnapshot = forceAvatarOpenForSnapshot
+        self.forceAvatarPlusHoverForSnapshot = forceAvatarPlusHoverForSnapshot
     }
+
+    private var l10n: TaskatyL10n { TaskatyL10n(language) }
 
     private var isEmpty: Bool {
         store.activeTasks.isEmpty
     }
 
-    private var formattedTodayDate: String {
-        let formatter = DateFormatter()
-        formatter.dateFormat = "EEE, MMM d"
-        return formatter.string(from: Date())
-    }
-
     private var greetingText: String {
         let hour = Calendar.current.component(.hour, from: store.lastSweepDate)
-        let prefix: String
-        if hour < 12 {
-            prefix = "Good morning"
-        } else if hour < 17 {
-            prefix = "Good afternoon"
-        } else {
-            prefix = "Good evening"
-        }
-        return "\(prefix), \(store.effectiveDisplayName)"
-    }
-
-    private var leftHeaderPadding: CGFloat {
-        // Extra left clearance for macOS traffic lights when sidebar is docked on the right
-        store.settings.sidebarPosition == .right ? 84 : 26
+        return l10n.greeting(hour: hour, name: store.effectiveDisplayName)
     }
 
     public var body: some View {
         VStack(spacing: 0) {
-            headerBar
-
-            Rectangle()
-                .fill(palette.hairline)
-                .frame(height: 1)
+            // Top-center frameless circular avatar (slightly lowered, zero "Tasks for Today" header or divider)
+            AvatarOrbitHeaderView(
+                store: store,
+                onOpenProfile: onOpenProfile,
+                forceOpenForSnapshot: forceAvatarOpenForSnapshot,
+                forcePlusHoverForSnapshot: forceAvatarPlusHoverForSnapshot
+            )
+            .padding(.top, 30)
+            .padding(.bottom, 6)
+            .frame(maxWidth: .infinity, alignment: .center)
+            .zIndex(20)
 
             GeometryReader { geo in
-                let centeredPadding = max(24, (geo.size.height - 320) * 0.40)
+                let centeredPadding = max(18, (geo.size.height - 320) * 0.34)
 
                 ScrollView {
                     VStack(alignment: .center, spacing: 0) {
                         // Top breathing spacer glides smoothly between optical center and top flow
                         Color.clear
-                            .frame(height: isEmpty ? centeredPadding : 22)
+                            .frame(height: isEmpty ? centeredPadding : 18)
 
                         VStack(alignment: .leading, spacing: 18) {
                             if let prompt = store.activePreMidnightPrompt {
@@ -165,44 +164,7 @@ public struct TodayTasksView: View {
         }
     }
 
-    // MARK: - Top Header Bar
-
-    private var headerBar: some View {
-        HStack(alignment: .center, spacing: 12) {
-            HStack(alignment: .firstTextBaseline, spacing: 10) {
-                Text("Tasks for Today")
-                    .font(TaskatyTypography.windowTitle)
-                    .foregroundStyle(palette.textPrimary)
-
-                Text(formattedTodayDate)
-                    .font(TaskatyTypography.caption)
-                    .foregroundStyle(palette.textTertiary)
-            }
-
-            Spacer(minLength: 12)
-
-            if store.totalTaskCount > 0 {
-                Text("\(store.completedTaskCount) / \(store.totalTaskCount)")
-                    .font(TaskatyTypography.numeric)
-                    .foregroundStyle(palette.textSecondary)
-                    .padding(.horizontal, 9)
-                    .padding(.vertical, 4)
-                    .background {
-                        RoundedRectangle(cornerRadius: TaskatyMetrics.radiusPill, style: .continuous)
-                            .fill(palette.card)
-                    }
-                    .overlay {
-                        RoundedRectangle(cornerRadius: TaskatyMetrics.radiusPill, style: .continuous)
-                            .strokeBorder(palette.hairline, lineWidth: 0.75)
-                    }
-                    .transition(.opacity.combined(with: .scale(scale: 0.92)))
-            }
-        }
-        .padding(.leading, leftHeaderPadding)
-        .padding(.trailing, 26)
-        .frame(height: 60)
-        .background(palette.canvas)
-    }
+    // (Top headerBar removed per minimal top-center avatar design)
 
     // MARK: - Zen Greeting + Day-Horizon Ambient Line
 
@@ -219,7 +181,7 @@ public struct TodayTasksView: View {
                 .truncationMode(.tail)
                 .padding(.bottom, 6)
 
-            Text("Your day is clear — start with what matters most.")
+            Text(l10n.emptySubtitle)
                 .font(TaskatyTypography.taskTitle)
                 .foregroundStyle(palette.textSecondary)
                 .padding(.bottom, 18)
@@ -277,7 +239,7 @@ public struct TodayTasksView: View {
         }
         .frame(maxWidth: .infinity, alignment: .center)
         .multilineTextAlignment(.center)
-        .help("\(store.formattedTimeUntilMidnight) until 12:00 AM reset")
+        .help(l10n.timeUntilMidnightHelp(store.formattedTimeUntilMidnight))
     }
 
     // MARK: - Persistent Today's Tasks Container inside PerimeterProgressRing
@@ -307,7 +269,7 @@ public struct TodayTasksView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .smokedGlassSurface(cornerRadius: TaskatyMetrics.radiusCard, elevated: false)
         }
-        .help("\(store.formattedTimeUntilMidnight) until 12:00 AM reset")
+        .help(l10n.timeUntilMidnightHelp(store.formattedTimeUntilMidnight))
     }
 
     // MARK: - Quick-Add Inline Row
@@ -453,12 +415,12 @@ public struct TodayTasksView: View {
 
     private var composerPlaceholder: String {
         if createAsProgression {
-            return "Add a progression task…"
+            return l10n.isArabic ? "أضف مهمة متتابعة…" : "Add a progression task…"
         }
         if createAs24Hours {
-            return "Add a 24-hour task…"
+            return l10n.isArabic ? "أضف مهمة لمدة 24 ساعة…" : "Add a 24-hour task…"
         }
-        return "Add a task for today…"
+        return l10n.addTaskPlaceholder
     }
 
     // MARK: - 3 Restrained Starter Intent Cards (First Launch Only)
@@ -468,8 +430,8 @@ public struct TodayTasksView: View {
             starterChip(
                 id: .priority,
                 icon: "plus.circle",
-                title: "Add today's priority",
-                subtitle: "Resets at 12:00 AM"
+                title: l10n.starterPriorityTitle,
+                subtitle: l10n.starterPrioritySub
             ) {
                 createAsProgression = false
                 createAs24Hours = false
@@ -479,19 +441,21 @@ public struct TodayTasksView: View {
             starterChip(
                 id: .progression,
                 icon: "point.topleft.down.to.point.bottomright.curvepath",
-                title: "Start a progression",
-                subtitle: "Interactive milestone track"
+                title: l10n.starterProgressionTitle,
+                subtitle: l10n.starterProgressionSub
             ) {
                 withAnimation(layoutTransition) {
                     _ = store.addTask(
-                        title: "Focus milestone",
+                        title: l10n.isArabic ? "هدف مرحلي" : "Focus milestone",
                         period: .thisDay,
                         isProgression: true,
-                        steps: [
-                            "Define the outcome",
-                            "Build the core piece",
-                            "Review and wrap up"
-                        ]
+                        steps: l10n.isArabic
+                            ? ["تحديد الهدف", "تنفيذ الجزء الأساسي", "المراجعة والإنهاء"]
+                            : [
+                                "Define the outcome",
+                                "Build the core piece",
+                                "Review and wrap up"
+                            ]
                     )
                 }
             }
@@ -499,8 +463,8 @@ public struct TodayTasksView: View {
             starterChip(
                 id: .twentyFourHours,
                 icon: "clock.arrow.circlepath",
-                title: "Add a 24h task",
-                subtitle: "Carries past midnight"
+                title: l10n.starter24hTitle,
+                subtitle: l10n.starter24hSub
             ) {
                 withAnimation(TaskatyMetrics.springSnappy) {
                     createAsProgression = false
@@ -588,7 +552,7 @@ public struct TodayTasksView: View {
                 }
 
                 VStack(alignment: .leading, spacing: 10) {
-                    Text("Progressions")
+                    Text(l10n.progressions)
                         .taskatySectionLabel(palette: palette)
                         .padding(.horizontal, 4)
 
@@ -611,11 +575,11 @@ public struct TodayTasksView: View {
                 }
             } label: {
                 HStack(spacing: 8) {
-                    Image(systemName: isArchivedExpanded ? "chevron.down" : "chevron.right")
+                    Image(systemName: isArchivedExpanded ? "chevron.down" : "chevron.forward")
                         .font(.system(size: 10, weight: .semibold))
                         .foregroundStyle(palette.textTertiary)
 
-                    Text("Earlier / Archived")
+                    Text(l10n.archived)
                         .taskatySectionLabel(palette: palette)
 
                     Text("\(store.archivedTasks.count)")

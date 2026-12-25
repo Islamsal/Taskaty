@@ -7,6 +7,7 @@ import TaskatyCore
 /// zero extra user input, zero guesswork, monochrome obsidian/ivory aesthetics (zero green).
 public struct DashboardView: View {
     @Environment(\.taskatyPalette) private var palette
+    @Environment(\.taskatyLanguage) private var language
 
     public let store: TaskStore
     private let initiallySettled: Bool
@@ -15,6 +16,8 @@ public struct DashboardView: View {
     @ViewState private var animatedRatio: Double
     @ViewState private var hoveredSegment: RingSegment?
     @ViewState private var hoveredCell: HeatmapCell?
+
+    private var l10n: TaskatyL10n { TaskatyL10n(language) }
 
     private enum RingSegment {
         case done
@@ -35,7 +38,7 @@ public struct DashboardView: View {
         store.dashboardSnapshot(for: selectedTimeframe, now: store.lastSweepDate)
     }
 
-    private var leftHeaderPadding: CGFloat {
+    private var physicalLeftHeaderPadding: CGFloat {
         store.settings.sidebarPosition == .right ? 84 : 26
     }
 
@@ -99,7 +102,7 @@ public struct DashboardView: View {
     private func headerBar(snapshot: DashboardSnapshot) -> some View {
         HStack(alignment: .center, spacing: 12) {
             HStack(alignment: .firstTextBaseline, spacing: 10) {
-                Text("Dashboard")
+                Text(l10n.dashboard)
                     .font(TaskatyTypography.windowTitle)
                     .foregroundStyle(palette.textPrimary)
 
@@ -112,8 +115,8 @@ public struct DashboardView: View {
 
             timeframeSegmentedControl
         }
-        .padding(.leading, leftHeaderPadding)
-        .padding(.trailing, 24)
+        .padding(.leading, language.isRTL ? 24 : physicalLeftHeaderPadding)
+        .padding(.trailing, language.isRTL ? physicalLeftHeaderPadding : 24)
         .frame(height: 60)
         .background(palette.canvas)
     }
@@ -122,12 +125,19 @@ public struct DashboardView: View {
         HStack(spacing: 3) {
             ForEach(DashboardTimeframe.allCases) { tf in
                 let isSelected = selectedTimeframe == tf
+                let title: String = {
+                    switch tf {
+                    case .week: return l10n.thisWeek
+                    case .month: return l10n.thisMonth
+                    case .year: return l10n.thisYear
+                    }
+                }()
                 Button {
                     withAnimation(TaskatyMetrics.springSnappy) {
                         selectedTimeframe = tf
                     }
                 } label: {
-                    Text(tf.displayName)
+                    Text(title)
                         .font(TaskatyTypography.caption.weight(isSelected ? .semibold : .medium))
                         .foregroundStyle(isSelected ? palette.textPrimary : palette.textSecondary)
                         .padding(.horizontal, 11)
@@ -168,7 +178,7 @@ public struct DashboardView: View {
 
         return VStack(alignment: .leading, spacing: 16) {
             HStack(alignment: .firstTextBaseline) {
-                Text("Completion Ratio")
+                Text(l10n.completionRate)
                     .taskatySectionLabel(palette: palette)
                 Spacer()
                 Text(snapshot.periodDaysLabel)
@@ -246,13 +256,13 @@ public struct DashboardView: View {
             // Interactive Done / Not completed pills
             HStack(spacing: 8) {
                 segmentPill(
-                    label: "Done",
+                    label: l10n.completed,
                     count: snapshot.completedCount,
                     isFilledDot: true,
                     segment: .done
                 )
                 segmentPill(
-                    label: "Incomplete",
+                    label: l10n.incomplete,
                     count: snapshot.incompleteCount,
                     isFilledDot: false,
                     segment: .incomplete
@@ -327,19 +337,19 @@ public struct DashboardView: View {
     private func numericRecordsRow(snapshot: DashboardSnapshot) -> some View {
         HStack(spacing: 12) {
             numericRecordCard(
-                label: "Total Completed",
+                label: l10n.tasksCompleted,
                 value: "\(snapshot.completedCount)",
-                sublabel: "of \(snapshot.totalCount) planned"
+                sublabel: l10n.isArabic ? "من \(snapshot.totalCount) مهام" : "of \(snapshot.totalCount) planned"
             )
             numericRecordCard(
-                label: "Progressions",
+                label: l10n.progressions,
                 value: "\(snapshot.progressionsFinished)",
-                sublabel: "\(snapshot.progressionStepsChecked) steps checked"
+                sublabel: l10n.isArabic ? "\(snapshot.progressionStepsChecked) خطوة مكتملة" : "\(snapshot.progressionStepsChecked) steps checked"
             )
             numericRecordCard(
-                label: "24h Rescues",
+                label: l10n.rescues24h,
                 value: "\(snapshot.twentyFourHourRescues)",
-                sublabel: "saved past 12am"
+                sublabel: l10n.isArabic ? "بعد منتصف الليل" : "saved past 12am"
             )
         }
     }
@@ -372,7 +382,7 @@ public struct DashboardView: View {
     private func recurringTasksCard(snapshot: DashboardSnapshot) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .firstTextBaseline) {
-                Text("Recurring Tasks")
+                Text(l10n.recurringTasks)
                     .taskatySectionLabel(palette: palette)
                 Spacer()
                 Text("Matched by title · zero setup")
@@ -382,7 +392,7 @@ public struct DashboardView: View {
 
             if snapshot.recurringTasks.isEmpty {
                 VStack(spacing: 4) {
-                    Text("Repeat any task across multiple days to see consistency here.")
+                    Text(l10n.noRecurringYet)
                         .font(TaskatyTypography.caption)
                         .foregroundStyle(palette.textTertiary)
                         .multilineTextAlignment(.center)
@@ -446,7 +456,7 @@ public struct DashboardView: View {
             // Header + Inline Streak Records
             HStack(alignment: .firstTextBaseline, spacing: 10) {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Text("Consistency")
+                    Text(l10n.consistency)
                         .taskatySectionLabel(palette: palette)
                     Text("52-week archive")
                         .font(TaskatyTypography.micro)
@@ -457,11 +467,11 @@ public struct DashboardView: View {
                 Spacer(minLength: 8)
 
                 HStack(spacing: 10) {
-                    inlineStreakStat(label: "Current Streak", value: "\(snapshot.currentStreak)d")
+                    inlineStreakStat(label: l10n.currentStreak, value: "\(snapshot.currentStreak)d")
                     Rectangle().fill(palette.hairline).frame(width: 1, height: 11)
-                    inlineStreakStat(label: "Longest Streak", value: "\(snapshot.longestStreak)d")
+                    inlineStreakStat(label: l10n.longestStreak, value: "\(snapshot.longestStreak)d")
                     Rectangle().fill(palette.hairline).frame(width: 1, height: 11)
-                    inlineStreakStat(label: "Active Days", value: "\(snapshot.activeDaysInPeriod) / \(snapshot.totalDaysInPeriod)")
+                    inlineStreakStat(label: l10n.activeDays, value: "\(snapshot.activeDaysInPeriod) / \(snapshot.totalDaysInPeriod)")
                 }
             }
 

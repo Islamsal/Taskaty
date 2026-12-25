@@ -11,6 +11,7 @@ import TaskatyCore
 /// 3. `Profile` (anchored to the very bottom above a hairline divider)
 public struct RightSidebarView: View {
     @Environment(\.taskatyPalette) private var palette
+    @Environment(\.taskatyLanguage) private var language
 
     let store: TaskStore
     @Binding var selectedRoute: MainWindowRoute
@@ -26,19 +27,29 @@ public struct RightSidebarView: View {
         case newTask
         case dashboard
         case connections
-        case profile
+        case settings
+    }
+
+    private var l10n: TaskatyL10n { TaskatyL10n(language) }
+
+    /// Structural outer edge matches physical window edge (`.leading` = left, `.trailing` = right).
+    private var emitterAlignment: Alignment {
+        outerEdge == .trailing ? .trailing : .leading
+    }
+
+    private var emitterEdge: HorizontalEdge {
+        outerEdge
     }
 
     private var headerHeight: CGFloat {
-        60
+        56
     }
 
     public var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             brandHeader
                 .padding(.top, outerEdge == .leading ? 22 : 0)
-                .padding(.horizontal, 14)
-                .frame(height: outerEdge == .leading ? 82 : headerHeight, alignment: .center)
+                .frame(height: outerEdge == .leading ? 78 : headerHeight, alignment: .center)
 
             Rectangle()
                 .fill(palette.hairline)
@@ -46,7 +57,7 @@ public struct RightSidebarView: View {
 
             // Main Menu — New task, Dashboard, Connections
             VStack(alignment: .leading, spacing: 6) {
-                Text("Main Menu")
+                Text(l10n.mainMenu)
                     .taskatySectionLabel(palette: palette)
                     .padding(.horizontal, 18)
                     .padding(.top, 16)
@@ -59,36 +70,37 @@ public struct RightSidebarView: View {
 
             Spacer(minLength: 16)
 
-            // Profile pinned cleanly to the very bottom
+            // Settings pinned cleanly to the very bottom (Profile lives behind the top-center avatar)
             Rectangle()
                 .fill(palette.hairline)
                 .frame(height: 1)
 
-            profileRow
+            settingsRow
                 .padding(.vertical, 12)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(palette.sidebar)
     }
 
-    // MARK: - Brand Header
+    // MARK: - Brand Header (Lowered to Match Menu Option Size)
 
     private var brandHeader: some View {
         Button(action: onBrandTap) {
             HStack(spacing: 10) {
-                TaskatyBrandIcon(size: 28, config: store.settings.appIcon)
+                TaskatyBrandIcon(size: 24, config: store.settings.appIcon)
 
                 Text("Taskaty")
-                    .font(TaskatyTypography.sidebarBrand)
+                    .font(TaskatyTypography.sidebarItem)
                     .foregroundStyle(palette.textPrimary)
 
                 Spacer(minLength: 0)
             }
-            .padding(.horizontal, 6)
-            .padding(.vertical, 4)
+            .padding(.horizontal, 18)
+            .padding(.vertical, 6)
             .background {
                 RoundedRectangle(cornerRadius: TaskatyMetrics.radiusRow, style: .continuous)
                     .fill(hoveredItem == .brand ? palette.interactive.opacity(0.45) : Color.clear)
+                    .padding(.horizontal, 10)
             }
             .contentShape(Rectangle())
         }
@@ -98,7 +110,7 @@ public struct RightSidebarView: View {
                 hoveredItem = hovering ? .brand : (hoveredItem == .brand ? nil : hoveredItem)
             }
         }
-        .accessibilityLabel("Taskaty — Go to Tasks for Today")
+        .accessibilityLabel("Taskaty — \(l10n.tasksForToday)")
     }
 
     // MARK: - 1. New Task Row (Original Frameless White-Light Wash + Edge Pearl Emitter)
@@ -108,19 +120,19 @@ public struct RightSidebarView: View {
         let isHovered = hoveredItem == .newTask
         let visuallyActive = isActive || isNewTaskHighlighted
 
-        return ZStack(alignment: outerEdge == .trailing ? .trailing : .leading) {
+        return ZStack(alignment: emitterAlignment) {
             Button(action: onNewTaskTap) {
                 HStack(spacing: 10) {
                     BacklitIconBadge(
                         systemName: "plus",
                         size: 26,
                         isActive: visuallyActive || isHovered,
-                        emitterAlignment: outerEdge == .trailing
+                        emitterAlignment: emitterEdge == .trailing
                             ? UnitPoint(x: 0.72, y: 0.22)
                             : UnitPoint(x: 0.28, y: 0.22)
                     )
 
-                    Text("New task")
+                    Text(l10n.newTask)
                         .font(TaskatyTypography.sidebarItem)
                         .foregroundStyle(
                             (visuallyActive || isHovered)
@@ -138,38 +150,42 @@ public struct RightSidebarView: View {
                     TaskatyNavLightRowBackground(
                         isActive: visuallyActive,
                         isHovered: isHovered,
-                        lightEdge: outerEdge,
+                        lightEdge: emitterEdge,
                         isNewTask: true
                     )
+                    .environment(\.layoutDirection, .leftToRight)
                 }
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .environment(\.layoutDirection, language.isRTL ? .rightToLeft : .leftToRight)
             .onHover { hovering in
                 withAnimation(TaskatyMetrics.easeHover) {
                     hoveredItem = hovering ? .newTask : (hoveredItem == .newTask ? nil : hoveredItem)
                 }
             }
-            .accessibilityLabel("New task (Command N)")
+            .accessibilityLabel("\(l10n.newTask) (Command N)")
 
             TaskatyEdgeLightEmitter(
-                edge: outerEdge,
+                edge: emitterEdge,
                 isActive: visuallyActive,
                 isHovered: isHovered,
                 height: 26,
                 bloomWidth: 38
             )
+            .environment(\.layoutDirection, .leftToRight)
         }
+        .environment(\.layoutDirection, .leftToRight)
         .frame(height: 44)
     }
 
-    // MARK: - 2. Dashboard Row (Bespoke Horizon Bars Icon)
+    // MARK: - 2. Dashboard Row (Cadence Grid Icon)
 
     private var dashboardRow: some View {
         let isActive = selectedRoute == .dashboard
         let isHovered = hoveredItem == .dashboard
 
-        return ZStack(alignment: outerEdge == .trailing ? .trailing : .leading) {
+        return ZStack(alignment: emitterAlignment) {
             Button {
                 withAnimation(TaskatyMetrics.easeHover) {
                     selectedRoute = .dashboard
@@ -179,18 +195,18 @@ public struct RightSidebarView: View {
                     DashboardBacklitIconBadge(
                         size: 26,
                         isActive: isActive || isHovered,
-                        emitterAlignment: outerEdge == .trailing
+                        emitterAlignment: emitterEdge == .trailing
                             ? UnitPoint(x: 0.72, y: 0.28)
                             : UnitPoint(x: 0.28, y: 0.28)
                     )
 
-                    Text("Dashboard")
+                    Text(l10n.dashboard)
                         .font(TaskatyTypography.sidebarItem)
                         .foregroundStyle(isActive || isHovered ? palette.textPrimary : palette.textSecondary)
 
                     Spacer(minLength: 4)
 
-                    Image(systemName: "chevron.right")
+                    Image(systemName: "chevron.forward")
                         .font(.system(size: 10, weight: .semibold))
                         .foregroundStyle(isActive || isHovered ? palette.textSecondary : palette.textMuted)
                 }
@@ -200,28 +216,32 @@ public struct RightSidebarView: View {
                     TaskatyNavLightRowBackground(
                         isActive: isActive,
                         isHovered: isHovered,
-                        lightEdge: outerEdge,
+                        lightEdge: emitterEdge,
                         isNewTask: false
                     )
+                    .environment(\.layoutDirection, .leftToRight)
                 }
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .environment(\.layoutDirection, language.isRTL ? .rightToLeft : .leftToRight)
             .onHover { hovering in
                 withAnimation(TaskatyMetrics.easeHover) {
                     hoveredItem = hovering ? .dashboard : (hoveredItem == .dashboard ? nil : hoveredItem)
                 }
             }
-            .accessibilityLabel("Dashboard")
+            .accessibilityLabel(l10n.dashboard)
 
             TaskatyEdgeLightEmitter(
-                edge: outerEdge,
+                edge: emitterEdge,
                 isActive: isActive,
                 isHovered: isHovered,
                 height: 24,
                 bloomWidth: 36
             )
+            .environment(\.layoutDirection, .leftToRight)
         }
+        .environment(\.layoutDirection, .leftToRight)
         .frame(height: 44)
     }
 
@@ -231,7 +251,7 @@ public struct RightSidebarView: View {
         let isActive = selectedRoute == .connections
         let isHovered = hoveredItem == .connections
 
-        return ZStack(alignment: outerEdge == .trailing ? .trailing : .leading) {
+        return ZStack(alignment: emitterAlignment) {
             Button {
                 withAnimation(TaskatyMetrics.easeHover) {
                     selectedRoute = .connections
@@ -242,18 +262,18 @@ public struct RightSidebarView: View {
                         systemName: "point.3.connected.trianglepath.dotted",
                         size: 26,
                         isActive: isActive || isHovered,
-                        emitterAlignment: outerEdge == .trailing
+                        emitterAlignment: emitterEdge == .trailing
                             ? UnitPoint(x: 0.72, y: 0.28)
                             : UnitPoint(x: 0.28, y: 0.28)
                     )
 
-                    Text("Connections")
+                    Text(l10n.connections)
                         .font(TaskatyTypography.sidebarItem)
                         .foregroundStyle(isActive || isHovered ? palette.textPrimary : palette.textSecondary)
 
                     Spacer(minLength: 4)
 
-                    Image(systemName: "chevron.right")
+                    Image(systemName: "chevron.forward")
                         .font(.system(size: 10, weight: .semibold))
                         .foregroundStyle(isActive || isHovered ? palette.textSecondary : palette.textMuted)
                 }
@@ -263,100 +283,99 @@ public struct RightSidebarView: View {
                     TaskatyNavLightRowBackground(
                         isActive: isActive,
                         isHovered: isHovered,
-                        lightEdge: outerEdge,
+                        lightEdge: emitterEdge,
                         isNewTask: false
                     )
+                    .environment(\.layoutDirection, .leftToRight)
                 }
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .environment(\.layoutDirection, language.isRTL ? .rightToLeft : .leftToRight)
             .onHover { hovering in
                 withAnimation(TaskatyMetrics.easeHover) {
                     hoveredItem = hovering ? .connections : (hoveredItem == .connections ? nil : hoveredItem)
                 }
             }
-            .accessibilityLabel("Connections")
+            .accessibilityLabel(l10n.connections)
 
             TaskatyEdgeLightEmitter(
-                edge: outerEdge,
+                edge: emitterEdge,
                 isActive: isActive,
                 isHovered: isHovered,
                 height: 24,
                 bloomWidth: 36
             )
+            .environment(\.layoutDirection, .leftToRight)
         }
+        .environment(\.layoutDirection, .leftToRight)
         .frame(height: 44)
     }
 
-    // MARK: - 3. Profile Row (Very Bottom — Displays Circular Avatar, Navigates Only)
+    // MARK: - 4. Settings Row (Very Bottom — Gear Icon Replaces Profile)
 
-    private var profileRow: some View {
-        let isActive = selectedRoute == .profile
-        let isHovered = hoveredItem == .profile
-        let displayName = store.settings.userDisplayName.trimmingCharacters(in: .whitespacesAndNewlines)
-        let captionText = displayName.isEmpty ? "Settings & preferences" : displayName
+    private var settingsRow: some View {
+        let isActive = selectedRoute == .settings
+        let isHovered = hoveredItem == .settings
 
-        return ZStack(alignment: outerEdge == .trailing ? .trailing : .leading) {
+        return ZStack(alignment: emitterAlignment) {
             Button {
                 withAnimation(TaskatyMetrics.easeHover) {
-                    selectedRoute = .profile
+                    selectedRoute = .settings
                 }
             } label: {
                 HStack(spacing: 10) {
-                    ProfileAvatarView(
-                        store: store,
-                        size: 28,
+                    BacklitIconBadge(
+                        systemName: "gearshape",
+                        size: 26,
                         isActive: isActive || isHovered,
-                        emitterAlignment: outerEdge == .trailing
+                        emitterAlignment: emitterEdge == .trailing
                             ? UnitPoint(x: 0.72, y: 0.28)
                             : UnitPoint(x: 0.28, y: 0.28)
                     )
 
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text("Profile")
-                            .font(TaskatyTypography.sidebarItem)
-                            .foregroundStyle(isActive || isHovered ? palette.textPrimary : palette.textSecondary)
-
-                        Text(captionText)
-                            .font(TaskatyTypography.caption)
-                            .foregroundStyle(palette.textTertiary)
-                            .lineLimit(1)
-                    }
+                    Text(l10n.settings)
+                        .font(TaskatyTypography.sidebarItem)
+                        .foregroundStyle(isActive || isHovered ? palette.textPrimary : palette.textSecondary)
 
                     Spacer(minLength: 4)
 
-                    Image(systemName: "chevron.right")
+                    Image(systemName: "chevron.forward")
                         .font(.system(size: 10, weight: .semibold))
                         .foregroundStyle(isActive || isHovered ? palette.textSecondary : palette.textMuted)
                 }
                 .padding(.horizontal, 18)
-                .frame(height: 46)
+                .frame(height: 42)
                 .background {
                     TaskatyNavLightRowBackground(
                         isActive: isActive,
                         isHovered: isHovered,
-                        lightEdge: outerEdge,
+                        lightEdge: emitterEdge,
                         isNewTask: false
                     )
+                    .environment(\.layoutDirection, .leftToRight)
                 }
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .environment(\.layoutDirection, language.isRTL ? .rightToLeft : .leftToRight)
             .onHover { hovering in
                 withAnimation(TaskatyMetrics.easeHover) {
-                    hoveredItem = hovering ? .profile : (hoveredItem == .profile ? nil : hoveredItem)
+                    hoveredItem = hovering ? .settings : (hoveredItem == .settings ? nil : hoveredItem)
                 }
             }
-            .accessibilityLabel("Profile and Settings")
+            .accessibilityLabel(l10n.settings)
 
             TaskatyEdgeLightEmitter(
-                edge: outerEdge,
+                edge: emitterEdge,
                 isActive: isActive,
                 isHovered: isHovered,
-                height: 26,
+                height: 24,
                 bloomWidth: 36
             )
+            .environment(\.layoutDirection, .leftToRight)
         }
-        .frame(height: 48)
+        .environment(\.layoutDirection, .leftToRight)
+        .frame(height: 44)
     }
 }

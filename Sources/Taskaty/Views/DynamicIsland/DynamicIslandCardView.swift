@@ -199,6 +199,7 @@ public struct DynamicIslandCardView: View {
             }
         }
         .taskatyPalette(palette)
+        .taskatyLanguage(store.settings.language)
         .environment(\.colorScheme, palette.colorScheme)
         .onChange(of: showsQuickAdd) { _, visible in
             if visible {
@@ -595,7 +596,7 @@ public struct DynamicIslandCardView: View {
 
     private var headerRow: some View {
         HStack(alignment: .center, spacing: 8) {
-            Text("Tasks for Today")
+            Text(TaskatyL10n(store.settings.language).tasksForToday)
                 .font(.system(size: 17, weight: .bold, design: .default))
                 .foregroundStyle(palette.textPrimary)
                 .lineLimit(1)
@@ -710,7 +711,9 @@ public struct DynamicIslandCardView: View {
                     Image(systemName: "sparkles")
                         .font(.system(size: 13, weight: .medium))
                         .foregroundStyle(palette.textTertiary)
-                    Text("All clear for today. Tap + to add a task.")
+                    Text(TaskatyL10n(store.settings.language).isArabic
+                         ? "لا توجد مهام اليوم. اضغط + للإضافة."
+                         : "All clear for today. Tap + to add a task.")
                         .font(TaskatyTypography.caption)
                         .foregroundStyle(palette.textSecondary)
                 }

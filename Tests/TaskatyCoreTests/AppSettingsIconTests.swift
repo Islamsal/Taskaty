@@ -100,4 +100,40 @@ struct AppSettingsIconTests {
         #expect(reloaded.settings.userDisplayName.isEmpty)
         #expect(reloaded.effectiveDisplayName == AppSettings.defaultUserDisplayName)
     }
+
+    @Test("Default sidebar is .left, default language is .english, EN/AR & Dark Light labels resolve accurately")
+    func defaultsLanguageAndAccentLabels() throws {
+        let settings = AppSettings()
+        #expect(settings.sidebarPosition == .left)
+        #expect(settings.language == .english)
+        #expect(AppLanguage.allCases == [.english, .arabic])
+        #expect(settings.userICode.hasPrefix("TSK-"))
+        #expect(settings.userICode.count == 11)
+
+        // Theme- and language-aware AccentLight display names (label-only change in Light Mode)
+        #expect(AccentLight.white.displayName(for: .dark, language: .english) == "White Light")
+        #expect(AccentLight.white.displayName(for: .light, language: .english) == "Dark Light")
+        #expect(AccentLight.iceBlue.displayName(for: .dark, language: .english) == "Ice Blue")
+        #expect(AccentLight.iceBlue.displayName(for: .light, language: .english) == "Ice Blue")
+
+        #expect(AccentLight.white.displayName(for: .dark, language: .arabic) == "إضاءة بيضاء")
+        #expect(AccentLight.white.displayName(for: .light, language: .arabic) == "إضاءة داكنة")
+        #expect(AccentLight.iceBlue.displayName(for: .dark, language: .arabic) == "أزرق جليدي")
+
+        // JSON round-trip preserves language & userICode
+        var custom = AppSettings(sidebarPosition: .right, language: .arabic, userICode: "TSK-7K9M-42")
+        custom.accentLight = .white
+        let data = try JSONEncoder().encode(custom)
+        let decoded = try JSONDecoder().decode(AppSettings.self, from: data)
+        #expect(decoded.sidebarPosition == .right)
+        #expect(decoded.language == .arabic)
+        #expect(decoded.userICode == "TSK-7K9M-42")
+
+        // Legacy JSON missing language/userICode defaults cleanly
+        let legacy = Data(#"{"themeMode":"light"}"#.utf8)
+        let decodedLegacy = try JSONDecoder().decode(AppSettings.self, from: legacy)
+        #expect(decodedLegacy.sidebarPosition == .left)
+        #expect(decodedLegacy.language == .english)
+        #expect(decodedLegacy.userICode.hasPrefix("TSK-"))
+    }
 }
