@@ -1,0 +1,16 @@
+name = "taskaty-hub"
+main = "src/worker.js"
+compatibility_date = "2026-01-01"
+
+# 100% Cloudflare Free Tier — ZERO R2, ZERO KV, ZERO Durable Objects paid add-ons,
+# ZERO credit card required. All E2EE peer avatars (<= 64 KB AES-256-GCM BLOBs)
+# and strict 1:1 private reactions live inside this single free D1 database.
+[[d1_databases]]
+binding = "DB"
+database_name = "taskaty-hub"
+database_id = "REPLACE_WITH_YOUR_D1_DATABASE_ID"
+migrations_dir = "migrations"
+
+# Free daily TTL cleanup cron (prunes expired auth_nonces and envelopes at 04:00 UTC).
+[triggers]
+crons = ["0 4 * * *"]

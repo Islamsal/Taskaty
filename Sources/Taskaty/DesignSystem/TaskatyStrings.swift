@@ -245,6 +245,18 @@ public struct TaskatyL10n: Sendable {
         }
     }
 
+    // MARK: - Wing-Integrated Pending Friend & D1 Avatar Sync
+    public var pendingFriendBadge: String { t("Pending", "معلّقة") }
+    public func pendingFriendWhisper(_ name: String, cadence: String) -> String {
+        t("\(name) · Pending · \(cadence)", "\(name) · معلّقة · \(cadence)")
+    }
+    public var d1AvatarSynced: String { t("Synced to D1", "مُزامنة مع D1") }
+    public var d1AvatarSyncing: String { t("Syncing to D1…", "جاري المزامنة…") }
+    public var d1AvatarLocalOnly: String { t("Ready for D1", "جاهزة لـ D1") }
+    public var d1AvatarSyncFailed: String { t("Sync paused", "توقّفت المزامنة") }
+    public var hubHostPlaceholder: String { t("your-hub.workers.dev", "your-hub.workers.dev") }
+    public var syncNowShort: String { t("Sync", "مزامنة") }
+
     // MARK: - Profile Details
     public var yourName: String { t("Your name", "اسمك") }
     public var personalDetailsSubtitle: String {

@@ -242,11 +242,13 @@ public enum PeerAvatarCodec {
 
     // MARK: - E2EE Seal / Unseal
 
-    /// Encrypts `encoded.data` with a fresh 256-bit random AES-GCM key bound to canonical length-prefixed AAD:
+    /// Encrypts `encoded.data` with a fresh 256-bit random AES-GCM key (or an explicit 32-byte key)
+    /// bound to canonical length-prefixed AAD:
     /// `"taskaty-avatar-v1" || LP(ownerUserId) || LP(avatarHash) || LP(mimeType)`.
     public static func encrypt(
         _ encoded: EncodedPeerAvatar,
-        ownerUserId: String
+        ownerUserId: String,
+        existingKeyData: Data? = nil
     ) throws -> EncryptedPeerAvatar {
         guard !ownerUserId.isEmpty else {
             throw PeerAvatarCodecError.invalidCryptoPayload
@@ -255,7 +257,15 @@ public enum PeerAvatarCodec {
             throw PeerAvatarCodecError.exceedsByteLimit(actual: encoded.data.count, limit: maxPlaintextBytes)
         }
 
-        let key = SymmetricKey(size: .bits256)
+        let key: SymmetricKey
+        if let existingKeyData {
+            guard existingKeyData.count == 32 else {
+                throw PeerAvatarCodecError.invalidCryptoPayload
+            }
+            key = SymmetricKey(data: existingKeyData)
+        } else {
+            key = SymmetricKey(size: .bits256)
+        }
         let keyData = key.withUnsafeBytes { Data($0) }
         let aad = buildAAD(userId: ownerUserId, avatarHash: encoded.sha256Hex, mimeType: encoded.mimeType)
 
@@ -285,6 +295,24 @@ public enum PeerAvatarCodec {
         expectedHash: String,
         mimeType: String = "image/jpeg"
     ) throws -> DecodedPeerAvatar {
+        try decryptAndDecodeWithPlaintext(
+            ciphertextBlob: ciphertextBlob,
+            avatarKeyData: avatarKeyData,
+            ownerUserId: ownerUserId,
+            expectedHash: expectedHash,
+            mimeType: mimeType
+        ).decoded
+    }
+
+    /// Decrypts, verifies AAD + SHA-256 + image safety, and returns both the decoded `CGImage`
+    /// and the verified plaintext thumbnail bytes (for disk caching in `PeerAvatarCache`).
+    public static func decryptAndDecodeWithPlaintext(
+        ciphertextBlob: Data,
+        avatarKeyData: Data,
+        ownerUserId: String,
+        expectedHash: String,
+        mimeType: String = "image/jpeg"
+    ) throws -> (decoded: DecodedPeerAvatar, plaintext: Data) {
         guard !ownerUserId.isEmpty,
               avatarKeyData.count == 32,
               expectedHash.count == 64,
@@ -301,7 +329,8 @@ public enum PeerAvatarCodec {
         guard let plaintext = try? AES.GCM.open(sealedBox, using: key, authenticating: aad) else {
             throw PeerAvatarCodecError.decryptionFailed
         }
-        return try decodeVerifiedAvatar(from: plaintext, expectedHash: expectedHash)
+        let decoded = try decodeVerifiedAvatar(from: plaintext, expectedHash: expectedHash)
+        return (decoded: decoded, plaintext: plaintext)
     }
 
     // MARK: - Defensive Incoming Decoding

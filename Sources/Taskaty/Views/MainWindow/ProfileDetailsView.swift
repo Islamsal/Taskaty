@@ -162,6 +162,7 @@ public struct ProfileDetailsView: View {
                         store.updateProfileAvatarCrop(offsetX: offsetX, offsetY: offsetY, scale: scale)
                         if let currentURL = store.profileAvatarURL {
                             _ = store.updateShareableProfileAvatar(from: currentURL, crop: store.settings.profileAvatar)
+                            syncAvatarIfCloudflare()
                         }
                         activeAvatarSheet = nil
                     }
@@ -187,6 +188,7 @@ public struct ProfileDetailsView: View {
                     onRemove: {
                         store.removeProfileAvatar()
                         store.clearShareableProfileAvatar()
+                        deleteAvatarIfCloudflare()
                         avatarErrorMessage = nil
                         activeAvatarSheet = nil
                     },
@@ -315,6 +317,7 @@ public struct ProfileDetailsView: View {
                         Button(l10n.remove) {
                             store.removeProfileAvatar()
                             store.clearShareableProfileAvatar()
+                            deleteAvatarIfCloudflare()
                             avatarErrorMessage = nil
                         }
                         .buttonStyle(.plain)
@@ -323,6 +326,11 @@ public struct ProfileDetailsView: View {
                     }
                 }
                 .padding(.top, 2)
+
+                if shouldShowD1AvatarStatus {
+                    d1AvatarStatusRow
+                        .padding(.top, 1)
+                }
 
                 if let message = avatarErrorMessage {
                     Text(message)
@@ -506,10 +514,98 @@ public struct ProfileDetailsView: View {
             )
             if let savedURL = store.profileAvatarURL {
                 _ = store.updateShareableProfileAvatar(from: savedURL, crop: store.settings.profileAvatar)
+                syncAvatarIfCloudflare()
             }
             avatarErrorMessage = nil
         } catch {
             avatarErrorMessage = "Could not save photo: \(error.localizedDescription)"
         }
+    }
+
+    private var shouldShowD1AvatarStatus: Bool {
+        store.socialState.connectionMode == .cloudflare
+            || store.socialState.shareableProfileAvatarData != nil
+    }
+
+    private var hasConfiguredCloudflareHub: Bool {
+        guard store.socialState.connectionMode == .cloudflare,
+              let host = store.socialState.connectedHubHost,
+              !host.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            return false
+        }
+        return true
+    }
+
+    private var d1StatusLabel: String {
+        switch store.socialState.profileAvatarSyncState {
+        case .synced: return l10n.d1AvatarSynced
+        case .syncing: return l10n.d1AvatarSyncing
+        case .localOnly: return l10n.d1AvatarLocalOnly
+        case .failed: return l10n.d1AvatarSyncFailed
+        }
+    }
+
+    private var d1StatusIcon: String {
+        switch store.socialState.profileAvatarSyncState {
+        case .synced: return "checkmark.icloud"
+        case .syncing: return "arrow.triangle.2.circlepath.icloud"
+        case .localOnly: return "icloud"
+        case .failed: return "exclamationmark.icloud"
+        }
+    }
+
+    private var d1StatusColor: Color {
+        switch store.socialState.profileAvatarSyncState {
+        case .synced: return palette.lightCore
+        case .syncing: return palette.textSecondary
+        case .localOnly: return palette.textTertiary
+        case .failed: return palette.danger.opacity(0.9)
+        }
+    }
+
+    private var d1AvatarStatusRow: some View {
+        HStack(spacing: 8) {
+            HStack(spacing: 5) {
+                Image(systemName: d1StatusIcon)
+                    .font(.system(size: 10.5, weight: .medium))
+                    .foregroundStyle(d1StatusColor)
+
+                Text(d1StatusLabel)
+                    .font(.system(size: 10.5, weight: .medium))
+                    .foregroundStyle(d1StatusColor)
+            }
+
+            if hasConfiguredCloudflareHub,
+               store.socialState.shareableProfileAvatarData != nil,
+               (store.socialState.profileAvatarSyncState == .localOnly
+                || store.socialState.profileAvatarSyncState == .failed) {
+                Button(l10n.syncNowShort) {
+                    Task { _ = await store.syncOwnProfileAvatarToD1() }
+                }
+                .buttonStyle(.plain)
+                .font(.system(size: 10, weight: .semibold))
+                .foregroundStyle(palette.textPrimary)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 2.5)
+                .background {
+                    Capsule(style: .continuous)
+                        .fill(palette.interactive)
+                }
+                .overlay {
+                    Capsule(style: .continuous)
+                        .strokeBorder(palette.hairlineStrong, lineWidth: 0.75)
+                }
+            }
+        }
+    }
+
+    private func syncAvatarIfCloudflare() {
+        guard hasConfiguredCloudflareHub else { return }
+        Task { _ = await store.syncOwnProfileAvatarToD1() }
+    }
+
+    private func deleteAvatarIfCloudflare() {
+        guard hasConfiguredCloudflareHub else { return }
+        Task { await store.deleteOwnProfileAvatarFromD1() }
     }
 }

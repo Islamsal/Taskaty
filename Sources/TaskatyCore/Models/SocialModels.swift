@@ -259,6 +259,60 @@ public struct PendingFriendInvite: Identifiable, Codable, Equatable, Hashable, S
     }
 }
 
+/// Sync status for the user's own D1 `profile_avatars` encrypted thumbnail.
+public enum ProfileAvatarSyncState: String, Codable, Equatable, Hashable, Sendable {
+    case localOnly
+    case syncing
+    case synced
+    case failed
+}
+
+/// Unified slot rendered in the Balanced Wings row (accepted friends + pending invites together).
+public enum SocialWingSlot: Identifiable, Equatable, Sendable {
+    case friend(SocialFriend)
+    case pendingInvite(PendingFriendInvite)
+
+    public var id: String {
+        switch self {
+        case .friend(let f): return "friend-\(f.id.uuidString)"
+        case .pendingInvite(let i): return "invite-\(i.id.uuidString)"
+        }
+    }
+
+    public var displayName: String {
+        switch self {
+        case .friend(let f): return f.displayName
+        case .pendingInvite(let i): return i.displayName
+        }
+    }
+
+    public var uCode: String {
+        switch self {
+        case .friend(let f): return f.uCode
+        case .pendingInvite(let i): return i.uCode
+        }
+    }
+
+    public var avatarData: Data? {
+        switch self {
+        case .friend(let f): return f.avatarData
+        case .pendingInvite(let i): return i.avatarData
+        }
+    }
+
+    public var avatarHash: String? {
+        switch self {
+        case .friend(let f): return f.avatarHash
+        case .pendingInvite(let i): return i.avatarHash
+        }
+    }
+
+    public var isPending: Bool {
+        if case .pendingInvite = self { return true }
+        return false
+    }
+}
+
 /// Persisted state for the minimal Balanced Wings social circle and connection preference.
 public struct SocialCircleState: Codable, Equatable, Hashable, Sendable {
     public static let maxFriends: Int = 12
@@ -272,6 +326,12 @@ public struct SocialCircleState: Codable, Equatable, Hashable, Sendable {
     /// User's own EXIF-stripped 256×256 JPEG peer thumbnail (`<= 64 KB`) ready for D1 `profile_avatars`.
     public var shareableProfileAvatarData: Data?
     public var shareableProfileAvatarHash: String?
+    /// D1 `profile_avatars` sync metadata (backwards-compatible optional fields).
+    public var profileAvatarETag: String?
+    public var profileAvatarSyncedAt: Date?
+    public var profileAvatarSyncState: ProfileAvatarSyncState
+    /// 32-byte AES-256-GCM symmetric key protecting the user's current encrypted D1 avatar BLOB.
+    public var shareableProfileAvatarKeyData: Data?
 
     public init(
         connectionMode: SocialConnectionMode = .disconnected,
@@ -279,7 +339,11 @@ public struct SocialCircleState: Codable, Equatable, Hashable, Sendable {
         friends: [SocialFriend] = [],
         pendingInvites: [PendingFriendInvite] = [],
         shareableProfileAvatarData: Data? = nil,
-        shareableProfileAvatarHash: String? = nil
+        shareableProfileAvatarHash: String? = nil,
+        profileAvatarETag: String? = nil,
+        profileAvatarSyncedAt: Date? = nil,
+        profileAvatarSyncState: ProfileAvatarSyncState = .localOnly,
+        shareableProfileAvatarKeyData: Data? = nil
     ) {
         let dedupedFriends = Self.deduplicateAndCap(friends)
         let friendCodes = Set(dedupedFriends.map { $0.uCode.uppercased() })
@@ -287,6 +351,7 @@ public struct SocialCircleState: Codable, Equatable, Hashable, Sendable {
             data: shareableProfileAvatarData,
             hash: shareableProfileAvatarHash
         )
+        let validatedKey = shareableProfileAvatarKeyData.flatMap { $0.count == 32 ? $0 : nil }
 
         self.connectionMode = connectionMode
         self.connectedHubHost = Self.sanitizeHubHost(connectedHubHost)
@@ -294,6 +359,10 @@ public struct SocialCircleState: Codable, Equatable, Hashable, Sendable {
         self.pendingInvites = Self.deduplicateAndCapInvites(pendingInvites, excludingCodes: friendCodes)
         self.shareableProfileAvatarData = validatedShareable.data
         self.shareableProfileAvatarHash = validatedShareable.hash
+        self.profileAvatarETag = profileAvatarETag.flatMap { $0.isEmpty ? nil : $0 }
+        self.profileAvatarSyncedAt = profileAvatarSyncedAt
+        self.profileAvatarSyncState = profileAvatarSyncState
+        self.shareableProfileAvatarKeyData = validatedKey
     }
 
     /// Returns ONLY the reaction visible between you and the requested friend,
@@ -315,6 +384,10 @@ public struct SocialCircleState: Codable, Equatable, Hashable, Sendable {
         case pendingInvites
         case shareableProfileAvatarData
         case shareableProfileAvatarHash
+        case profileAvatarETag
+        case profileAvatarSyncedAt
+        case profileAvatarSyncState
+        case shareableProfileAvatarKeyData
     }
 
     public init(from decoder: Decoder) throws {
@@ -325,10 +398,15 @@ public struct SocialCircleState: Codable, Equatable, Hashable, Sendable {
         let decodedInvites: [PendingFriendInvite] = decodeLossyArray(from: container, forKey: .pendingInvites)
         let rawShareData = try? container.decodeIfPresent(Data.self, forKey: .shareableProfileAvatarData)
         let rawShareHash = try? container.decodeIfPresent(String.self, forKey: .shareableProfileAvatarHash)
+        let rawETag = try? container.decodeIfPresent(String.self, forKey: .profileAvatarETag)
+        let rawSyncedAt = try? container.decodeIfPresent(Date.self, forKey: .profileAvatarSyncedAt)
+        let rawSyncState = (try? container.decodeIfPresent(ProfileAvatarSyncState.self, forKey: .profileAvatarSyncState)) ?? .localOnly
+        let rawKeyData = try? container.decodeIfPresent(Data.self, forKey: .shareableProfileAvatarKeyData)
 
         let dedupedFriends = Self.deduplicateAndCap(decodedFriends)
         let friendCodes = Set(dedupedFriends.map { $0.uCode.uppercased() })
         let validatedShareable = SocialFriend.sanitizeAvatar(data: rawShareData, hash: rawShareHash)
+        let validatedKey = rawKeyData.flatMap { $0.count == 32 ? $0 : nil }
 
         self.connectionMode = mode
         self.connectedHubHost = mode == .disconnected ? nil : Self.sanitizeHubHost(host)
@@ -336,6 +414,10 @@ public struct SocialCircleState: Codable, Equatable, Hashable, Sendable {
         self.pendingInvites = Self.deduplicateAndCapInvites(decodedInvites, excludingCodes: friendCodes)
         self.shareableProfileAvatarData = validatedShareable.data
         self.shareableProfileAvatarHash = validatedShareable.hash
+        self.profileAvatarETag = rawETag.flatMap { $0.isEmpty ? nil : $0 }
+        self.profileAvatarSyncedAt = rawSyncedAt
+        self.profileAvatarSyncState = rawSyncState
+        self.shareableProfileAvatarKeyData = validatedKey
     }
 
     static func sanitizeHubHost(_ raw: String?) -> String? {

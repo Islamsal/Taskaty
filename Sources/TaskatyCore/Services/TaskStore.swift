@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 import Observation
 #if canImport(AppKit)
@@ -69,6 +70,15 @@ public final class TaskStore {
     private let avatarStorage: AvatarStorageManager
 
     @ObservationIgnored
+    private let peerAvatarCache: PeerAvatarCache
+
+    @ObservationIgnored
+    private let cloudflareAvatarClient: CloudflareAvatarClient
+
+    @ObservationIgnored
+    private var localSigningKey: Curve25519.Signing.PrivateKey?
+
+    @ObservationIgnored
     private let calendarProvider: @Sendable () -> Calendar
 
     private var calendar: Calendar {
@@ -104,12 +114,16 @@ public final class TaskStore {
     public init(
         persistence: PersistenceManager = PersistenceManager(),
         avatarStorage: AvatarStorageManager? = nil,
+        peerAvatarCache: PeerAvatarCache? = nil,
+        cloudflareAvatarClient: CloudflareAvatarClient = CloudflareAvatarClient(),
         calendar: Calendar? = nil,
         nowProvider: @escaping @Sendable () -> Date = { Date() },
         startTimers: Bool = true
     ) {
         self.persistence = persistence
         self.avatarStorage = avatarStorage ?? AvatarStorageManager(baseDirectoryURL: persistence.storageDirectoryURL)
+        self.peerAvatarCache = peerAvatarCache ?? PeerAvatarCache(baseDirectoryURL: persistence.storageDirectoryURL)
+        self.cloudflareAvatarClient = cloudflareAvatarClient
         if let calendar {
             self.calendarProvider = { calendar }
         } else {
@@ -263,6 +277,32 @@ public final class TaskStore {
             left: Array(shown.prefix(leftCount)),
             right: Array(shown.dropFirst(leftCount))
         )
+    }
+
+    /// Unified Balanced Wings slots combining accepted friends (up to 4) AND pending invites (up to 2)
+    /// so pending requested friends appear directly inside the wings and are never silently hidden.
+    public var balancedWingSlots: (left: [SocialWingSlot], right: [SocialWingSlot]) {
+        let visibleFriends = socialState.friends.prefix(4).map(SocialWingSlot.friend)
+        let visiblePending = socialState.pendingInvites.prefix(2).map(SocialWingSlot.pendingInvite)
+
+        var left: [SocialWingSlot] = []
+        var right: [SocialWingSlot] = []
+
+        for friendSlot in visibleFriends {
+            if left.count <= right.count {
+                left.append(friendSlot)
+            } else {
+                right.append(friendSlot)
+            }
+        }
+        for pendingSlot in visiblePending {
+            if right.count <= left.count {
+                right.append(pendingSlot)
+            } else {
+                left.append(pendingSlot)
+            }
+        }
+        return (left: left, right: right)
     }
 
     /// Updates the social connection transport mode and optional hub host, persisting immediately.
@@ -508,12 +548,170 @@ public final class TaskStore {
 
     /// Clears the user's cached shareable peer profile thumbnail.
     public func clearShareableProfileAvatar() {
-        guard socialState.shareableProfileAvatarData != nil || socialState.shareableProfileAvatarHash != nil else {
+        guard socialState.shareableProfileAvatarData != nil
+                || socialState.shareableProfileAvatarHash != nil
+                || socialState.profileAvatarETag != nil
+                || socialState.shareableProfileAvatarKeyData != nil else {
             return
         }
         socialState.shareableProfileAvatarData = nil
         socialState.shareableProfileAvatarHash = nil
+        socialState.profileAvatarETag = nil
+        socialState.profileAvatarSyncedAt = nil
+        socialState.profileAvatarSyncState = .localOnly
+        socialState.shareableProfileAvatarKeyData = nil
         saveState()
+    }
+
+    // MARK: - Cloudflare D1 Profile Avatar Sync
+
+    /// Uploads the user's encrypted `256×256` JPEG peer thumbnail to their Cloudflare D1 hub (`PUT /profile/avatar`).
+    @discardableResult
+    public func syncOwnProfileAvatarToD1(
+        signingKey: Curve25519.Signing.PrivateKey? = nil
+    ) async -> Bool {
+        guard socialState.connectionMode == .cloudflare,
+              let host = socialState.connectedHubHost,
+              let hubURL = CloudflareAvatarClient.hubURL(fromHostOrURL: host),
+              let data = socialState.shareableProfileAvatarData,
+              let hash = socialState.shareableProfileAvatarHash else {
+            return false
+        }
+
+        let key = signingKey ?? resolveSigningKey()
+        let encoded = EncodedPeerAvatar(
+            data: data,
+            mimeType: "image/jpeg",
+            sha256Hex: hash,
+            pixelWidth: PeerAvatarCodec.targetPixelDimension,
+            pixelHeight: PeerAvatarCodec.targetPixelDimension
+        )
+        let userId = Self.normalizedUserId(from: settings.userICode)
+
+        socialState.profileAvatarSyncState = .syncing
+        saveState()
+
+        do {
+            let result = try await cloudflareAvatarClient.uploadProfileAvatar(
+                hubBaseURL: hubURL,
+                userId: userId,
+                encoded: encoded,
+                signingKey: key,
+                existingAvatarKey: socialState.shareableProfileAvatarKeyData
+            )
+            socialState.profileAvatarETag = result.receipt.etag
+            socialState.profileAvatarSyncedAt = Date(timeIntervalSince1970: TimeInterval(result.receipt.updatedAt))
+            socialState.shareableProfileAvatarKeyData = result.encrypted.avatarKeyData
+            socialState.profileAvatarSyncState = .synced
+            saveState()
+            return true
+        } catch {
+            socialState.profileAvatarSyncState = .failed
+            saveState()
+            return false
+        }
+    }
+
+    /// Removes the user's encrypted avatar row from their Cloudflare D1 hub (`DELETE /profile/avatar`).
+    public func deleteOwnProfileAvatarFromD1(
+        signingKey: Curve25519.Signing.PrivateKey? = nil
+    ) async {
+        guard socialState.connectionMode == .cloudflare,
+              let host = socialState.connectedHubHost,
+              let hubURL = CloudflareAvatarClient.hubURL(fromHostOrURL: host) else {
+            return
+        }
+        let key = signingKey ?? resolveSigningKey()
+        let userId = Self.normalizedUserId(from: settings.userICode)
+        try? await cloudflareAvatarClient.deleteProfileAvatar(
+            hubBaseURL: hubURL,
+            userId: userId,
+            signingKey: key
+        )
+        socialState.profileAvatarETag = nil
+        socialState.profileAvatarSyncedAt = nil
+        socialState.profileAvatarSyncState = .localOnly
+        socialState.shareableProfileAvatarKeyData = nil
+        saveState()
+    }
+
+    /// Refreshes a friend's encrypted peer avatar from D1 using `PeerAvatarCache` + `If-None-Match`.
+    @discardableResult
+    public func refreshPeerAvatarFromD1(
+        friendId: UUID,
+        avatarKeyData: Data,
+        expectedHash: String,
+        signingKey: Curve25519.Signing.PrivateKey? = nil,
+        avatarGrantToken: String? = nil
+    ) async -> Bool {
+        guard socialState.connectionMode == .cloudflare,
+              let host = socialState.connectedHubHost,
+              let hubURL = CloudflareAvatarClient.hubURL(fromHostOrURL: host),
+              let friendIndex = socialState.friends.firstIndex(where: { $0.id == friendId }) else {
+            return false
+        }
+
+        let friend = socialState.friends[friendIndex]
+        let targetUserId = Self.normalizedUserId(from: friend.uCode)
+        let callerUserId = Self.normalizedUserId(from: settings.userICode)
+        let cached = peerAvatarCache.cachedEntry(forPeerId: targetUserId)
+        let key = signingKey ?? resolveSigningKey()
+
+        do {
+            let result = try await cloudflareAvatarClient.fetchPeerAvatar(
+                hubBaseURL: hubURL,
+                callerUserId: callerUserId,
+                targetUserId: targetUserId,
+                avatarKeyData: avatarKeyData,
+                expectedHash: expectedHash,
+                cachedETag: cached?.etag,
+                signingKey: key,
+                avatarGrantToken: avatarGrantToken
+            )
+            switch result {
+            case .notModified:
+                if let cached {
+                    if let idx = socialState.friends.firstIndex(where: { $0.id == friendId }) {
+                        socialState.friends[idx].avatarData = cached.data
+                        socialState.friends[idx].avatarHash = cached.avatarHash
+                        saveState()
+                    }
+                    return true
+                }
+                return false
+
+            case .updated(let decoded, let rawData, let etag):
+                try? peerAvatarCache.store(
+                    data: rawData,
+                    etag: etag,
+                    avatarHash: decoded.sha256Hex,
+                    forPeerId: targetUserId
+                )
+                if let idx = socialState.friends.firstIndex(where: { $0.id == friendId }) {
+                    socialState.friends[idx].avatarData = rawData
+                    socialState.friends[idx].avatarHash = decoded.sha256Hex
+                    saveState()
+                }
+                return true
+
+            case .notFound:
+                peerAvatarCache.remove(forPeerId: targetUserId)
+                return false
+            }
+        } catch {
+            return false
+        }
+    }
+
+    private func resolveSigningKey() -> Curve25519.Signing.PrivateKey {
+        if let localSigningKey { return localSigningKey }
+        let created = Curve25519.Signing.PrivateKey()
+        localSigningKey = created
+        return created
+    }
+
+    private static func normalizedUserId(from uCode: String) -> String {
+        uCode.lowercased().filter { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "-") }
     }
 
     // MARK: - Morning Rollover Grace

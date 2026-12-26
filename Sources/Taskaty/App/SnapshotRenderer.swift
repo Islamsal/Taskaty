@@ -1057,8 +1057,7 @@ enum SnapshotRenderer {
                 TodayTasksView(
                     store: store,
                     forceAvatarOpenForSnapshot: false,
-                    forceAvatarPlusHoverForSnapshot: false,
-                    forceAvatarInviteCardForSnapshot: false
+                    forceAvatarPlusHoverForSnapshot: false
                 )
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(palette.canvas)
@@ -1093,8 +1092,7 @@ enum SnapshotRenderer {
                 TodayTasksView(
                     store: store,
                     forceAvatarOpenForSnapshot: true,
-                    forceAvatarPlusHoverForSnapshot: false,
-                    forceAvatarInviteCardForSnapshot: true
+                    forceAvatarPlusHoverForSnapshot: false
                 )
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(palette.canvas)
@@ -1129,8 +1127,7 @@ enum SnapshotRenderer {
                 TodayTasksView(
                     store: store,
                     forceAvatarOpenForSnapshot: true,
-                    forceAvatarPlusHoverForSnapshot: false,
-                    forceAvatarInviteCardForSnapshot: true
+                    forceAvatarPlusHoverForSnapshot: false
                 )
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(palette.canvas)
@@ -1165,8 +1162,7 @@ enum SnapshotRenderer {
                 TodayTasksView(
                     store: store,
                     forceAvatarOpenForSnapshot: true,
-                    forceAvatarPlusHoverForSnapshot: false,
-                    forceAvatarInviteCardForSnapshot: true
+                    forceAvatarPlusHoverForSnapshot: false
                 )
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(palette.canvas)
