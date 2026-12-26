@@ -175,6 +175,19 @@ public struct TaskatyL10n: Sendable {
 
     // MARK: - Hollow-to-Color Connect Popover
     public var connectTitle: String { t("Connect", "اتصال") }
+    public var connectCloudflareButton: String { t("Connect Cloudflare", "ربط Cloudflare") }
+    public var cloudflareFreeAutoNote: String {
+        t("Free · Automatic setup · Access auto-revoked", "مجاني · إعداد تلقائي · يُلغى التفويض فورًا")
+    }
+    public var cloudflareConnectedStatus: String { t("Cloudflare · Connected", "Cloudflare · متصل") }
+    public var cloudflareZeroStandingNote: String {
+        t("Private hub active · No standing account access", "مركزك الخاص نشط · بلا صلاحيات دائمة للحساب")
+    }
+    public var disconnectShort: String { t("Disconnect", "فصل") }
+    public var stepAuthorizing: String { t("Sign in", "تسجيل الدخول") }
+    public var stepSettingUp: String { t("Setting up", "جاري الإعداد") }
+    public var stepRevokingAccess: String { t("Locking access", "تأمين الصلاحية") }
+    public var stepConnectedFree: String { t("Connected · $0", "متصل · $0") }
     public var cloudflareLabel: String { t("Cloudflare", "Cloudflare") }
     public var cloudflareTag: String { t("Free · 1-Click", "مجاني · نقرة واحدة") }
     public var friendHubLabel: String { t("Friend’s Hub", "مركز صديق") }

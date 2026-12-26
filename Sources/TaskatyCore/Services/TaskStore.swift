@@ -51,6 +51,12 @@ public final class TaskStore {
     /// Most recent persistence save error description, if any (cleared on next successful save).
     public private(set) var lastSaveError: String? = nil
 
+    /// Live progress state for 1-click Cloudflare OAuth 2.0 (PKCE) provisioning.
+    public private(set) var cloudflareProvisionStep: CloudflareProvisionStep = .idle
+
+    /// Confirms whether the ephemeral Cloudflare OAuth token was immediately revoked after provisioning.
+    public private(set) var lastCloudflareTokenRevoked: Bool = false
+
     // MARK: - Callbacks
 
     /// Invoked immediately when a new `.thisDay` task triggers the pre-midnight alert window.
@@ -74,6 +80,9 @@ public final class TaskStore {
 
     @ObservationIgnored
     private let cloudflareAvatarClient: CloudflareAvatarClient
+
+    @ObservationIgnored
+    private let cloudflareOAuthProvisioner: CloudflareOAuthProvisioner
 
     @ObservationIgnored
     private var localSigningKey: Curve25519.Signing.PrivateKey?
@@ -116,6 +125,7 @@ public final class TaskStore {
         avatarStorage: AvatarStorageManager? = nil,
         peerAvatarCache: PeerAvatarCache? = nil,
         cloudflareAvatarClient: CloudflareAvatarClient = CloudflareAvatarClient(),
+        cloudflareOAuthProvisioner: CloudflareOAuthProvisioner = CloudflareOAuthProvisioner(),
         calendar: Calendar? = nil,
         nowProvider: @escaping @Sendable () -> Date = { Date() },
         startTimers: Bool = true
@@ -124,6 +134,7 @@ public final class TaskStore {
         self.avatarStorage = avatarStorage ?? AvatarStorageManager(baseDirectoryURL: persistence.storageDirectoryURL)
         self.peerAvatarCache = peerAvatarCache ?? PeerAvatarCache(baseDirectoryURL: persistence.storageDirectoryURL)
         self.cloudflareAvatarClient = cloudflareAvatarClient
+        self.cloudflareOAuthProvisioner = cloudflareOAuthProvisioner
         if let calendar {
             self.calendarProvider = { calendar }
         } else {
@@ -701,6 +712,73 @@ public final class TaskStore {
         } catch {
             return false
         }
+    }
+
+    // MARK: - 1-Click Cloudflare OAuth 2.0 (PKCE) & Guaranteed Revocation
+
+    /// Completes a 1-click Cloudflare OAuth callback, provisions `taskaty-hub` + `taskaty-hub-db`,
+    /// IMMEDIATELY revokes the OAuth access token (never persisted to disk!), marks `.cloudflare` connected,
+    /// and syncs the user's shareable peer avatar if one is ready.
+    @discardableResult
+    public func completeCloudflareOAuth(
+        callbackURL: URL,
+        challenge: CloudflareOAuthChallenge,
+        clientId: String,
+        workerSource: String,
+        schemaSQL: String
+    ) async -> Result<URL, CloudflareProvisionError> {
+        let signKey = resolveSigningKey()
+        let boxKey = Curve25519.KeyAgreement.PrivateKey()
+        let userId = Self.normalizedUserId(from: settings.userICode)
+        let signPubB64 = signKey.publicKey.rawRepresentation.base64EncodedString()
+        let boxPubB64 = boxKey.publicKey.rawRepresentation.base64EncodedString()
+
+        cloudflareProvisionStep = .authorizing
+        lastCloudflareTokenRevoked = false
+
+        do {
+            let result = try await cloudflareOAuthProvisioner.provisionAndRevoke(
+                callbackURL: callbackURL,
+                challenge: challenge,
+                clientId: clientId,
+                workerSource: workerSource,
+                schemaSQL: schemaSQL,
+                localUserId: userId,
+                localSignPubKeyB64: signPubB64,
+                localBoxPubKeyB64: boxPubB64
+            ) { [weak self] step in
+                Task { @MainActor [weak self] in
+                    self?.cloudflareProvisionStep = step
+                }
+            }
+            lastCloudflareTokenRevoked = result.tokenRevoked
+            socialState.connectionMode = .cloudflare
+            socialState.connectedHubHost = result.hubBaseURL.host ?? result.hubBaseURL.absoluteString
+            cloudflareProvisionStep = .connected
+            saveState()
+
+            if socialState.shareableProfileAvatarData != nil {
+                _ = await syncOwnProfileAvatarToD1(signingKey: signKey)
+            }
+            return .success(result.hubBaseURL)
+        } catch let error as CloudflareProvisionError {
+            lastCloudflareTokenRevoked = true
+            cloudflareProvisionStep = .failed
+            return .failure(error)
+        } catch {
+            lastCloudflareTokenRevoked = true
+            cloudflareProvisionStep = .failed
+            return .failure(.invalidResponse)
+        }
+    }
+
+    /// Disconnects Cloudflare without losing local tasks or friends.
+    public func disconnectCloudflare() {
+        socialState.connectionMode = .disconnected
+        socialState.connectedHubHost = nil
+        socialState.profileAvatarSyncState = .localOnly
+        cloudflareProvisionStep = .idle
+        saveState()
     }
 
     private func resolveSigningKey() -> Curve25519.Signing.PrivateKey {

@@ -978,10 +978,10 @@ enum SnapshotRenderer {
             }
         }
 
-        // 36. Hollow-to-Color Connect & uCode Popover (Antho Light)
+        // 36. Simplified Single-Button Connect Cloudflare Popover — Disconnected (Antho Light)
         do {
             let store = makeBalancedWingsDemoStore(theme: .light, accent: .antho, language: .english)
-            store.setSocialConnectionMode(.cloudflare, hubHost: nil)
+            store.disconnectCloudflare()
             let palette = TaskatyPalette.resolve(from: store.settings)
             let view = ZStack {
                 palette.canvas
@@ -993,11 +993,33 @@ enum SnapshotRenderer {
                     }
                     .shadow(color: Color.black.opacity(0.14), radius: 18, y: 8)
             }
-            .frame(width: 380, height: 410)
+            .frame(width: 408, height: 360)
             .taskatyPalette(palette)
             .taskatyLanguage(.english)
             .environment(\.colorScheme, palette.colorScheme)
-            try renderHostedPNG(view, size: NSSize(width: 380, height: 410), appearance: .aqua, to: outputDir.appendingPathComponent("wings-connect-popover-antho-light.png"))
+            try renderHostedPNG(view, size: NSSize(width: 408, height: 360), appearance: .aqua, to: outputDir.appendingPathComponent("wings-connect-popover-antho-light.png"))
+        }
+
+        // 36b. Simplified Connect Cloudflare Popover — Connected (Antho Dark)
+        do {
+            let store = makeBalancedWingsDemoStore(theme: .dark, accent: .antho, language: .english)
+            store.setSocialConnectionMode(.cloudflare, hubHost: nil)
+            let palette = TaskatyPalette.resolve(from: store.settings)
+            let view = ZStack {
+                palette.canvas
+                HollowConnectPopover(store: store, onClose: {})
+                    .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 16, style: .continuous)
+                            .strokeBorder(palette.hairlineStrong, lineWidth: 1)
+                    }
+                    .shadow(color: Color.black.opacity(0.45), radius: 18, y: 8)
+            }
+            .frame(width: 408, height: 350)
+            .taskatyPalette(palette)
+            .taskatyLanguage(.english)
+            .environment(\.colorScheme, palette.colorScheme)
+            try renderHostedPNG(view, size: NSSize(width: 408, height: 350), appearance: .darkAqua, to: outputDir.appendingPathComponent("wings-connect-popover-connected-dark.png"))
         }
 
         // 37. Balanced Wings — Arabic RTL (Physical-Left Sidebar + Symmetric Wings)

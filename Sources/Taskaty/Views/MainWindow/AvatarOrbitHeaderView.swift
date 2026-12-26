@@ -1133,10 +1133,10 @@ struct HollowConnectPopover: View {
     let store: TaskStore
     let onClose: () -> Void
 
-    @ViewState private var hoveredMode: SocialConnectionMode?
+    @ViewState private var isConnectHovered = false
+    @ViewState private var isLaunchingAuth = false
     @ViewState private var codeInput = ""
     @ViewState private var nicknameInput = ""
-    @ViewState private var hubHostInput = ""
     @ViewState private var feedbackText: String?
     @ViewState private var feedbackIsError = false
     @ViewState private var copiedMine = false
@@ -1146,6 +1146,17 @@ struct HollowConnectPopover: View {
 
     private var activeMode: SocialConnectionMode {
         store.socialState.connectionMode
+    }
+
+    private var provisionStep: CloudflareProvisionStep {
+        store.cloudflareProvisionStep
+    }
+
+    private var isProvisioningActive: Bool {
+        provisionStep == .authorizing
+            || provisionStep == .provisioning
+            || provisionStep == .revokingToken
+            || isLaunchingAuth
     }
 
     var body: some View {
@@ -1167,98 +1178,15 @@ struct HollowConnectPopover: View {
                 .buttonStyle(.plain)
             }
 
-            HStack(spacing: 8) {
-                connectionTile(
-                    mode: .cloudflare,
-                    hollowIcon: "cloud",
-                    filledIcon: "cloud.fill",
-                    title: l10n.cloudflareLabel,
-                    tag: l10n.cloudflareTag
-                )
-                connectionTile(
-                    mode: .friendHub,
-                    hollowIcon: "network",
-                    filledIcon: "point.3.filled.connected.trianglepath.dotted",
-                    title: l10n.friendHubLabel,
-                    tag: l10n.friendHubTag
-                )
-                connectionTile(
-                    mode: .privateKey,
-                    hollowIcon: "key",
-                    filledIcon: "key.fill",
-                    title: l10n.privateKeyLabel,
-                    tag: l10n.privateKeyTag
-                )
-            }
-
-            if activeMode != .disconnected {
-                HStack(spacing: 6) {
-                    railStep(l10n.stepSignIn, active: false, completed: true)
-                    Text("→").font(.system(size: 9)).foregroundStyle(palette.textMuted)
-                    railStep(l10n.stepCreatingHub, active: activeMode != .cloudflare, completed: activeMode == .cloudflare)
-                    Text("→").font(.system(size: 9)).foregroundStyle(palette.textMuted)
-                    railStep(l10n.stepReadyFree, active: activeMode == .cloudflare, completed: false)
-                }
-                .padding(.horizontal, 10)
-                .padding(.vertical, 6)
-                .frame(maxWidth: .infinity)
-                .background {
-                    RoundedRectangle(cornerRadius: 8, style: .continuous)
-                        .fill(palette.card)
-                }
-                .overlay {
-                    RoundedRectangle(cornerRadius: 8, style: .continuous)
-                        .strokeBorder(palette.hairline, lineWidth: 0.75)
-                }
-                .transition(.opacity.combined(with: .move(edge: .top)))
-            }
-
             if activeMode == .cloudflare {
-                HStack(spacing: 6) {
-                    TextField(l10n.hubHostPlaceholder, text: $hubHostInput)
-                        .textFieldStyle(.plain)
-                        .font(.system(size: 11, weight: .medium, design: .monospaced))
-                        .foregroundStyle(palette.textPrimary)
-                        .environment(\.layoutDirection, .leftToRight)
-                        .padding(.horizontal, 9)
-                        .frame(height: 28)
-                        .background {
-                            RoundedRectangle(cornerRadius: 7.5, style: .continuous)
-                                .fill(palette.card)
-                        }
-                        .overlay {
-                            RoundedRectangle(cornerRadius: 7.5, style: .continuous)
-                                .strokeBorder(palette.hairlineStrong, lineWidth: 0.75)
-                        }
-                        .onChange(of: hubHostInput) { _, newValue in
-                            let cleaned = TaskTextSanitizer.stripControlAndBiDi(
-                                newValue,
-                                maxLength: SocialCircleState.maxConnectedHubHostLength
-                            )
-                            if cleaned != newValue {
-                                hubHostInput = cleaned
-                            }
-                        }
-                        .onSubmit { saveHubHostAndSync() }
+                connectedStatusCard
+            } else {
+                connectCloudflareCard
+            }
 
-                    Button(l10n.syncNowShort) {
-                        saveHubHostAndSync()
-                    }
-                    .buttonStyle(.plain)
-                    .font(.system(size: 10.5, weight: .semibold))
-                    .foregroundStyle(palette.textPrimary)
-                    .padding(.horizontal, 10)
-                    .frame(height: 28)
-                    .background {
-                        RoundedRectangle(cornerRadius: 7.5, style: .continuous)
-                            .fill(palette.interactive)
-                    }
-                    .overlay {
-                        RoundedRectangle(cornerRadius: 7.5, style: .continuous)
-                            .strokeBorder(palette.hairlineStrong, lineWidth: 0.75)
-                    }
-                }
-                .transition(.opacity.combined(with: .move(edge: .top)))
+            if isProvisioningActive || provisionStep == .connected {
+                provisioningRail
+                    .transition(.opacity.combined(with: .move(edge: .top)))
             }
 
             Rectangle()
@@ -1408,106 +1336,199 @@ struct HollowConnectPopover: View {
             }
         }
         .padding(14)
-        .frame(width: 304)
+        .frame(width: 332)
         .background(palette.panel)
         .animation(TaskatyMetrics.springSnappy, value: activeMode)
-        .onAppear {
-            hubHostInput = store.socialState.connectedHubHost ?? ""
+        .animation(TaskatyMetrics.springSnappy, value: provisionStep)
+    }
+
+    // MARK: - Single 1-Click Connect Cloudflare Button (Zero Friend Hub / Private Key / URL clutter)
+
+    private var connectCloudflareCard: some View {
+        VStack(spacing: 7) {
+            Button(action: startCloudflareConnect) {
+                HStack(spacing: 10) {
+                    ZStack {
+                        if isConnectHovered || isProvisioningActive {
+                            Circle()
+                                .fill(palette.lightBloom.opacity(palette.isDark ? 0.24 : 0.14))
+                                .frame(width: 30, height: 30)
+                                .blur(radius: 3.5)
+                        }
+
+                        Image(systemName: (isConnectHovered || isProvisioningActive) ? "cloud.fill" : "cloud")
+                            .font(.system(size: 16, weight: (isConnectHovered || isProvisioningActive) ? .semibold : .light))
+                            .foregroundStyle((isConnectHovered || isProvisioningActive) ? palette.lightCore : palette.textSecondary)
+                    }
+                    .frame(width: 24, height: 24)
+
+                    Text(l10n.connectCloudflareButton)
+                        .font(TaskatyTypography.taskTitleMedium)
+                        .foregroundStyle(palette.textPrimary)
+
+                    Spacer()
+
+                    Image(systemName: "arrow.up.right")
+                        .font(.system(size: 10.5, weight: .semibold))
+                        .foregroundStyle(isConnectHovered ? palette.lightCore : palette.textTertiary)
+                }
+                .padding(.horizontal, 12)
+                .frame(height: 44)
+                .frame(maxWidth: .infinity)
+                .background {
+                    RoundedRectangle(cornerRadius: 11, style: .continuous)
+                        .fill(
+                            isConnectHovered
+                                ? palette.activeNavTint
+                                : (palette.isDark ? Color.white.opacity(0.03) : Color.black.opacity(0.02))
+                        )
+                }
+                .overlay {
+                    RoundedRectangle(cornerRadius: 11, style: .continuous)
+                        .strokeBorder(
+                            isConnectHovered ? palette.lightCore.opacity(0.62) : palette.hairlineStrong,
+                            lineWidth: isConnectHovered ? 1.1 : 0.85
+                        )
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .disabled(isProvisioningActive)
+            .onHover { hovering in
+                withAnimation(TaskatyMetrics.easeHover) {
+                    isConnectHovered = hovering
+                }
+            }
+
+            Text(l10n.cloudflareFreeAutoNote)
+                .font(.system(size: 10, weight: .regular))
+                .foregroundStyle(palette.textTertiary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 2)
         }
     }
 
-    private func connectionTile(
-        mode: SocialConnectionMode,
-        hollowIcon: String,
-        filledIcon: String,
-        title: String,
-        tag: String
-    ) -> some View {
-        let isActive = activeMode == mode
-        let isHovered = hoveredMode == mode
-        let filled = isActive || isHovered
-
-        return Button {
-            withAnimation(TaskatyMetrics.springSnappy) {
-                let host: String? = mode == .cloudflare
-                    ? (hubHostInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                        ? store.socialState.connectedHubHost
-                        : hubHostInput.trimmingCharacters(in: .whitespacesAndNewlines))
-                    : nil
-                store.setSocialConnectionMode(mode, hubHost: host)
-            }
-        } label: {
-            VStack(spacing: 6) {
+    private var connectedStatusCard: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            HStack(spacing: 8) {
                 ZStack {
-                    if filled {
-                        Circle()
-                            .fill(palette.lightBloom.opacity(palette.isDark ? 0.20 : 0.12))
-                            .frame(width: 30, height: 30)
-                            .blur(radius: 3.5)
-                    }
+                    Circle()
+                        .fill(palette.lightBloom.opacity(palette.isDark ? 0.22 : 0.14))
+                        .frame(width: 24, height: 24)
+                        .blur(radius: 3)
 
-                    Image(systemName: filled ? filledIcon : hollowIcon)
-                        .font(.system(size: 16, weight: filled ? .semibold : .light))
-                        .foregroundStyle(filled ? palette.lightCore : palette.textSecondary)
+                    Image(systemName: "cloud.fill")
+                        .font(.system(size: 13.5, weight: .semibold))
+                        .foregroundStyle(palette.lightCore)
                 }
-                .frame(height: 26)
+                .frame(width: 20, height: 20)
 
-                Text(title)
-                    .font(.system(size: 10, weight: isActive ? .semibold : .medium))
-                    .foregroundStyle(filled ? palette.textPrimary : palette.textSecondary)
+                Text(l10n.cloudflareConnectedStatus)
+                    .font(TaskatyTypography.caption.weight(.semibold))
+                    .foregroundStyle(palette.textPrimary)
                     .lineLimit(1)
-                    .minimumScaleFactor(0.8)
 
-                Text(tag)
-                    .font(.system(size: 8.5, weight: .regular))
-                    .foregroundStyle(palette.textTertiary)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
+                Spacer(minLength: 6)
+
+                Button(l10n.disconnectShort) {
+                    withAnimation(TaskatyMetrics.springSnappy) {
+                        store.disconnectCloudflare()
+                        feedbackText = nil
+                    }
+                }
+                .buttonStyle(.plain)
+                .font(.system(size: 10, weight: .medium))
+                .foregroundStyle(palette.textSecondary)
+                .padding(.horizontal, 9)
+                .frame(height: 23)
+                .background {
+                    RoundedRectangle(cornerRadius: 6.5, style: .continuous)
+                        .fill(palette.interactive.opacity(0.65))
+                }
+                .overlay {
+                    RoundedRectangle(cornerRadius: 6.5, style: .continuous)
+                        .strokeBorder(palette.hairlineStrong, lineWidth: 0.75)
+                }
             }
-            .padding(.vertical, 9)
-            .padding(.horizontal, 4)
-            .frame(maxWidth: .infinity)
-            .background {
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .fill(
-                        filled
-                            ? palette.activeNavTint
-                            : (palette.isDark ? Color.white.opacity(0.022) : Color.black.opacity(0.018))
-                    )
-            }
-            .overlay {
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .strokeBorder(
-                        isActive
-                            ? palette.lightCore.opacity(0.60)
-                            : (isHovered ? palette.hairlineStrong : palette.hairline),
-                        lineWidth: isActive ? 1.1 : 0.75
-                    )
-            }
-            .contentShape(Rectangle())
+
+            Text(l10n.cloudflareZeroStandingNote)
+                .font(.system(size: 10, weight: .regular))
+                .foregroundStyle(palette.textTertiary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.9)
         }
-        .buttonStyle(.plain)
-        .onHover { hovering in
-            withAnimation(TaskatyMetrics.easeHover) {
-                hoveredMode = hovering ? mode : (hoveredMode == mode ? nil : hoveredMode)
-            }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background {
+            RoundedRectangle(cornerRadius: 11, style: .continuous)
+                .fill(palette.activeNavTint)
+        }
+        .overlay {
+            RoundedRectangle(cornerRadius: 11, style: .continuous)
+                .strokeBorder(palette.lightCore.opacity(0.45), lineWidth: 0.9)
+        }
+    }
+
+    private var provisioningRail: some View {
+        HStack(spacing: 4) {
+            railStep(
+                l10n.stepAuthorizing,
+                active: provisionStep == .authorizing || isLaunchingAuth,
+                completed: provisionStep == .provisioning || provisionStep == .revokingToken || provisionStep == .connected
+            )
+            Text("→").font(.system(size: 8)).foregroundStyle(palette.textMuted)
+            railStep(
+                l10n.stepSettingUp,
+                active: provisionStep == .provisioning,
+                completed: provisionStep == .revokingToken || provisionStep == .connected
+            )
+            Text("→").font(.system(size: 8)).foregroundStyle(palette.textMuted)
+            railStep(
+                l10n.stepRevokingAccess,
+                active: provisionStep == .revokingToken,
+                completed: provisionStep == .connected
+            )
+            Text("→").font(.system(size: 8)).foregroundStyle(palette.textMuted)
+            railStep(
+                l10n.stepConnectedFree,
+                active: provisionStep == .connected,
+                completed: false
+            )
+        }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 6)
+        .frame(maxWidth: .infinity)
+        .background {
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .fill(palette.card)
+        }
+        .overlay {
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .strokeBorder(palette.hairline, lineWidth: 0.75)
         }
     }
 
     private func railStep(_ title: String, active: Bool, completed: Bool) -> some View {
         Text(title)
-            .font(.system(size: 9.5, weight: active || completed ? .semibold : .regular))
+            .font(.system(size: 8.5, weight: active || completed ? .semibold : .regular))
             .foregroundStyle(active ? palette.lightCore : (completed ? palette.textPrimary : palette.textTertiary))
             .lineLimit(1)
+            .minimumScaleFactor(0.75)
     }
 
-    private func saveHubHostAndSync() {
-        let trimmed = hubHostInput.trimmingCharacters(in: .whitespacesAndNewlines)
-        store.setSocialConnectionMode(.cloudflare, hubHost: trimmed.isEmpty ? nil : trimmed)
-        hubHostInput = store.socialState.connectedHubHost ?? ""
-        if store.socialState.connectedHubHost != nil,
-           store.socialState.shareableProfileAvatarData != nil {
-            Task { _ = await store.syncOwnProfileAvatarToD1() }
+    private func startCloudflareConnect() {
+        isLaunchingAuth = true
+        feedbackText = nil
+        CloudflareAuthSession.shared.startConnect(store: store) { outcome in
+            isLaunchingAuth = false
+            switch outcome {
+            case .success:
+                feedbackIsError = false
+            case .failure(let error):
+                feedbackIsError = true
+                feedbackText = error.message
+            }
         }
     }
 

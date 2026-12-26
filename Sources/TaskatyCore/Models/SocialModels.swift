@@ -1,11 +1,20 @@
 import Foundation
 
 /// Connection transport mode for the minimal Balanced Wings social circle.
+/// Everyone connects their own free Cloudflare account (no third-party hosts).
 public enum SocialConnectionMode: String, Codable, CaseIterable, Equatable, Hashable, Sendable {
     case disconnected
     case cloudflare
-    case friendHub
-    case privateKey
+}
+
+/// Live progress state for 1-click Cloudflare OAuth 2.0 (PKCE) setup + immediate revocation.
+public enum CloudflareProvisionStep: String, Codable, Equatable, Sendable {
+    case idle
+    case authorizing
+    case provisioning
+    case revokingToken
+    case connected
+    case failed
 }
 
 /// Curated 6-emoji reaction set for strictly private 1:1 friend reactions.

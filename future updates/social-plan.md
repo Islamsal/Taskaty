@@ -11,7 +11,7 @@
 
 | Track | Scope | Core Capabilities | Target Phase |
 | :--- | :--- | :--- | :--- |
-| **Part 1 — Main Social System** | **Core Scope** | BYO-Cloudflare zero-touch onboarding (OAuth PKCE + Token Template fallback), Host + Friend-Sponsored Guest + P2P Federation topology, rotatable `uCode` (`TSK-XXXX-XX`), Share Report (Snapshot / Daily Auto / Weekly & Monthly), pre-made nudges, **strict private 1:1 E2EE curated emoji reactions**, & **zero-cost E2EE peer profile avatars (D1 `profile_avatars` + Red-Dot Hover Invitations)** (EN + AR, Variation 1 `Balanced Wings` UI), `CryptoKit` Ed25519 + X25519/AES-GCM E2EE, D1 schema & Worker API | **Phase 1 (Core Rollout)** |
+| **Part 1 — Main Social System** | **Core Scope** | **Own-Account-Only** BYO-Cloudflare zero-touch onboarding (single `Connect Cloudflare` OAuth PKCE button, **Zero-Standing-Privilege** immediate `POST /oauth2/revoke` & no `offline_access`, Token Template fallback), direct Host-to-Host P2P Federation (**Sponsored Guest / Friend's Hub removed**), rotatable `uCode` (`TSK-XXXX-XX`), Share Report (Snapshot / Daily Auto / Weekly & Monthly), pre-made nudges, **strict private 1:1 E2EE curated emoji reactions**, & **zero-cost E2EE peer profile avatars (D1 `profile_avatars` + Red-Dot Hover Invitations)** (EN + AR, Variation 1 `Balanced Wings` UI), `CryptoKit` Ed25519 + X25519/AES-GCM E2EE, D1 schema & Worker API | **Phase 1 (Core Rollout)** |
 | **Part 2 — Live Meetings & A/V** | **ASIDE / Separate Future Phase** | UTC + IANA timezone scheduling & counter-proposals (USA ↔ UAE DST-safe), zero-cost P2P WebRTC hosted on the user's Cloudflare Worker (free SQLite DO signaling + STUN + optional TLS/443 TURN + 3-tier DPI fallback ladder), browser-launched calls (`NSWorkspace.shared.open`) with scrubbed `#fragment` E2EE room keys | **Phase 2+ (Deferred / Separate Approval)** |
 
 ---
@@ -21,10 +21,11 @@
 ## 1. Executive Summary & 2026 Platform Comparison Matrix
 
 ### Architectural Thesis
-Taskaty's social layer runs at **$0/month with no credit card required** by giving every willing user their own personal micro-hub on **Cloudflare Workers + D1 (SQLite)** — provisioned automatically from inside Taskaty in seconds — while allowing friends without a Cloudflare account to join as **E2EE-blind sponsored guests** on a Cloudflare-connected friend's hub and **graduate seamlessly** to their own hub later.
+Taskaty's social layer runs at **$0/month with no credit card required** by giving **every user their own personal micro-hub** on their **own free Cloudflare account (Workers + D1 SQLite)** — provisioned automatically from inside Taskaty via a single `Connect Cloudflare` button in seconds.
 
+- **Decision — Everyone Uses Their Own Free Cloudflare Account (Sponsored Guest / "Friend's Hub" Removed):** Sponsored guest hosting is **explicitly removed from the main rollout**. Even with end-to-end encrypted payloads, a host operating another user's hub can still observe social-graph and timing metadata (who messages whom, when, and envelope sizes) and unilaterally controls guest availability, quotas, and deletion. Requiring every user to connect their own `$0` no-card Cloudflare account eliminates host-metadata exposure entirely, removes multi-tenant guest-slot complexity, and keeps the UI radically simpler.
 - **Zero central SaaS bill or shutdown risk:** Daily reports, nudges, reactions, and friend state never touch a central database. Each personal hub sits inside its owner's own 100,000 req/day Free tier.
-- **Zero-trust privacy even when friend-hosted:** Every payload is end-to-end encrypted (`CryptoKit` X25519 + HKDF-SHA256 + AES-256-GCM) and signed (Ed25519) on the user's Mac before transmission. Even if User A hosts User B as a guest, User A's D1 database stores only opaque ciphertext for User B's interactions with User C. *(Threat-model clarity: a Host is cryptographically blind to payload contents, **not** to social-graph or timing metadata such as peer IDs, envelope sizes, and timestamps; users wanting metadata isolation graduate to their own free Cloudflare hub.)*
+- **Zero-trust privacy & zero standing Cloudflare access:** Every payload is end-to-end encrypted (`CryptoKit` X25519 + HKDF-SHA256 + AES-256-GCM) and signed (Ed25519) on the user's Mac before transmission. Cloudflare's temporary setup OAuth token is revoked unconditionally via `POST /oauth2/revoke` immediately after provisioning (see **§2.5 Zero-Standing-Privilege Invariant**).
 - **Hard-stop billing safety:** Cloudflare Workers Free, D1 Free, SQLite Durable Objects Free, and Cron Triggers Free require **no credit card**, never auto-pause on inactivity, and fail closed at daily quota reset (`00:00 UTC`) with `$0` overage risk.
 
 ### 2026 Platform Comparison Matrix — Why BYO-Cloudflare Wins Uncontested
@@ -57,7 +58,8 @@ Cloudflare supports third-party **Self-Managed OAuth Clients** with native publi
   - JWKS: `https://dash.cloudflare.com/.well-known/jwks.json`
   - Scope Catalog: `GET https://api.cloudflare.com/client/v4/oauth/scopes`
 - **Hardened Native macOS PKCE & Loopback Flow:**
-  - Flow: Authorization Code + **PKCE (`code_challenge_method=S256`)** with `token_endpoint_auth_method: "none"` (public native client — zero embedded secret) and `optional_scopes` for progressive permissions.
+  - Flow: Authorization Code + **PKCE (`code_challenge_method=S256`)** with `token_endpoint_auth_method: "none"` (public native client — zero embedded secret) and **`offline_access` strictly omitted** (Taskaty **never** requests a refresh token).
+  - **Why Temporary Write Scopes Are Required (~3 Seconds Only):** Cloudflare's per-Worker permission scoping only applies to *already-existing* scripts, and D1 permissions are strictly account-level. Consequently, initial creation of `taskaty-hub` and `taskaty-hub-db` requires temporary `workers_scripts:write` + `d1:write` (plus `account_settings:read`) solely during the ~3-second provisioning window — after which access is revoked unconditionally (see **§2.5**).
   - **Anti-Port-Squatting Loopback Listener:** Bind strictly to **`127.0.0.1:0`** (ephemeral OS-assigned port) — or, if Cloudflare's redirect validation requires `localhost`, bind **both `127.0.0.1` and `::1` atomically on the same port** — with **`SO_REUSEADDR = 0`** and **`SO_REUSEPORT = 0`** so no local process can hijack the callback socket.
   - **CSRF, Single-Use & Timeout Enforcement:** Generate a **256-bit CSPRNG `state`** token and verify it in constant time on callback; enforce exact `redirect_uri` equality, **single-use** authorization code exchange, and a hard **120-second** listener timeout. The local callback HTTP response must return `Cache-Control: no-store` and `Referrer-Policy: no-referrer`.
 - **Public Promotion & Verified Domain Badge (`esodevelops.com`):**
@@ -135,8 +137,12 @@ All calls target `https://api.cloudflare.com` with `Authorization: Bearer <token
    - `PUT /client/v4/accounts/{account_id}/workers/scripts/{script_name}/schedules` with `{"schedules": [{"cron": "0 4 * * *"}]}` (or pass `schedules` inside Step 4 multipart `metadata`).
    - Call `GET https://taskaty-hub.<subdomain>.workers.dev/health` (0 D1 reads) to confirm live status and `schemaVersion`.
 
-### 2.5 Active Token Revocation, Zeroization & Operational Gotchas
-- **Active OAuth Revocation + Memory Zeroization:** Immediately after Step 6 succeeds — **and inside `defer`/failure paths** — Taskaty actively revokes **both** the Cloudflare OAuth `access_token` and `refresh_token` via **`POST https://dash.cloudflare.com/oauth2/revoke`**, then zeroes all token byte buffers in memory via `Data.resetBytes` / `memset_s`. Cloudflare tokens are **never** written to Keychain or disk. All ongoing social traffic authenticates strictly against the deployed Worker using Taskaty's own Ed25519 keypair.
+### 2.5 Zero-Standing-Privilege Invariant (Active Token Revocation), Zeroization & Operational Gotchas
+- **Zero-Standing-Privilege Invariant (Mandatory):**
+  1. **No Refresh Tokens:** Taskaty strictly omits `offline_access` from every OAuth authorization request — only a short-lived single-use access token is ever issued during initial setup.
+  2. **Zero Persistence:** No Cloudflare OAuth token or API token is **ever** written to Keychain, `UserDefaults`, `state.json`, or disk.
+  3. **Unconditional RFC 7009 Revocation:** The instant Step 6 completes — **and inside `defer`/error/cancel paths** — Taskaty unconditionally calls **`POST https://dash.cloudflare.com/oauth2/revoke`** to invalidate the temporary access token, then zeroes all token byte buffers in memory via `Data.resetBytes` / `memset_s`.
+  4. **Data-Plane Isolation Forever After:** Forever afterward, Taskaty communicates **exclusively** with the user's own `https://taskaty-hub.<subdomain>.workers.dev` endpoint authenticated via Taskaty's local Ed25519 keypair — **zero standing permissions** on the user's Cloudflare account!
 - **Browser Integrity Check (BIC) Gotcha:** Cloudflare enables BIC by default on `*.workers.dev` routes. Taskaty's `URLSession` **must** send a clean explicit `User-Agent` header (e.g., `Taskaty/1.0 (Macintosh; macOS)`) on every hub request to prevent false-positive `HTTP 403` blocks.
 - **Avoid Card-Gated Add-ons:** Never auto-provision R2 or Workers Paid add-ons during onboarding; both require a credit card on file.
 
@@ -148,17 +154,16 @@ All calls target `https://api.cloudflare.com` with `Authorization: Bearer <token
 flowchart LR
     Dir["Thin $0 uCode Directory\n(1 Taskaty Worker + D1)\nSigned Lookup / Resolve ONLY"]
 
-    subgraph HubA["User A Personal Hub (Free Cloudflare)"]
+    subgraph HubA["User A Personal Hub (Own Free Cloudflare)"]
         WA["taskaty-hub.subA.workers.dev\n+ D1 (E2EE Envelopes)"]
     end
 
-    subgraph HubB["User B Personal Hub (Free Cloudflare)"]
+    subgraph HubB["User B Personal Hub (Own Free Cloudflare)"]
         WB["taskaty-hub.subB.workers.dev\n+ D1 (E2EE Envelopes)"]
     end
 
-    MacA["User A (Host)\nTaskaty.app"] <-->|"Ed25519 Signed HTTPS"| WA
-    MacGuest["User C (Guest — No CF Account)\nTaskaty.app"] <-->|"Guest Slot (Ed25519)\nE2EE Ciphertext Only"| WA
-    MacB["User B (Host)\nTaskaty.app"] <-->|"Ed25519 Signed HTTPS"| WB
+    MacA["User A\nTaskaty.app"] <-->|"Ed25519 Signed HTTPS"| WA
+    MacB["User B\nTaskaty.app"] <-->|"Ed25519 Signed HTTPS"| WB
 
     MacA -->|"Direct Signed POST /inbox\n(Primary Peer Delivery)"| WB
     WA <-->|"Optional Outbox Relay\n(Detached Sender-Signed Envelope)"| WB
@@ -166,26 +171,13 @@ flowchart LR
     MacB -.->|"Signed uCode lookup / resolve\n(or signed taskaty://add QR)"| Dir
 ```
 
-### 3.1 Three Network Roles & Direct vs. Relayed Delivery
-1. **Host (User A — Free Cloudflare Account):**
-   - Auto-provisions `https://taskaty-hub.<subA>.workers.dev` + D1.
-   - Worker pins `OWNER_UID` and `OWNER_PUBKEY` (Ed25519). Host controls guest quota and friend rules.
-2. **Guest / Sponsored Friend (User B — NO Cloudflare Account):**
-   - **Requesting Hosting:** User B taps **"Ask a Friend to Host Me"** in Taskaty, sending a signed guest-request token containing User B's `(user_id, ed25519_pub, x25519_pub, key_binding_sig, display_name)`.
-   - **Scoped & Quota-Enforced Guest Slot:** Host A approves in one click, creating a row in `guest_slots` bound strictly to User B's `ed25519_pub` (no passwords; default cap **25 friends**, **5 MB storage**, **500 req/day**, **32 KB max ciphertext**). User B can only access their own mailbox and permitted friendships.
-   - **Hub-Blind Privacy (with Honest Metadata Boundary):** Every report, nudge, and reaction is E2EE between sender and recipient (Section 5.3), so Host A's D1 stores only opaque ciphertext for User B's exchanges with User C. However, Host A can still observe connection metadata (peer IDs, timestamps, payload sizes); users requiring metadata isolation graduate to their own free Cloudflare hub.
-   - **Seamless Graduation with 30-Day Dual-Inbox Grace Window:**
-     1. User B connects their own free Cloudflare account and Taskaty provisions `taskaty-hub.<subB>.workers.dev`.
-     2. User B's Mac signs a **plaintext self-signed `migration_cert`** (not hidden inside E2EE, so offline friends' hubs can verify and apply it immediately!):
-        ```text
-        migration_cert_sig = Ed25519.sign(
-          "taskaty-migrate-v1" || LP(user_id) || LP(old_hub_url) || LP(new_hub_url)
-          || UInt64BE(migration_seq) || UInt64BE(ts)
-        )
-        ```
-     3. User B updates their directory record (`seq++`) and delivers `migration_cert` to Host A and all peers' hubs.
-     4. **30-Day Grace Window:** Host A transitions `guest_slots.status = 'migrated'` and caches `migration_cert` for 30 days. During grace, User B's Mac polls both hubs so zero in-flight envelopes are lost, while Host A responds to stale deliveries from lagging peers with **`HTTP 410 Gone` + `migration_cert`** so senders verify the cert, update `peer_hub_url`, and retry immediately.
-     5. **Vanished-Host Recovery:** If Host A disappears or revokes Guest B mid-flight without serving `410`, any sender encountering `403`/`404`/`410`/DNS failure for `> 24h` calls the directory's **`GET /v1/resolve/:user_id`** to auto-discover User B's latest self-signed `hub_url` and `seq`.
+### 3.1 Solo-Hub Peer-to-Peer Topology (Sponsored Guest Mode Removed)
+1. **Every User Is Their Own Host (Free Cloudflare Account, `$0`, No Card):**
+   - Auto-provisions `https://taskaty-hub.<subA>.workers.dev` + D1 via the single `Connect Cloudflare` button.
+   - Worker pins `OWNER_UID` and `OWNER_PUBKEY` (Ed25519). Zero multi-tenant guest data ever lives on another user's Cloudflare account.
+2. **Why Sponsored Guest / "Friend's Hub" Mode Was Dropped:**
+   - Even with E2EE payloads, a host running another user's inbox **still observes social-graph and timing metadata** (who messages whom, when, and envelope sizes) and holds unilateral control over deletion/availability. Dropping guest mode in the main rollout removes host-metadata risk, eliminates multi-tenant guest quota complexity, and keeps the `+` popover down to one crisp setup action.
+   - *(Note: The optional `guest_slots` SQL table and `POST /migrations` certificate protocol remain documented purely as dormant schema/endpoint notes in case a user ever migrates across their own Cloudflare accounts.)*
 3. **Host-to-Host Peer-to-Peer Federation (Decoupled Transport vs. Sender Auth + SSRF Defense):**
    - **Architectural Fix (Zero Hub Private Key Contradiction):** A personal Cloudflare Worker **never** holds its owner's or guest's Ed25519 private key (private keys stay exclusively in macOS Keychain). Therefore:
      - **Primary Delivery Path:** The sender's Mac POSTs the signed E2EE envelope **directly** to `peer_hub_url/inbox` (authenticated by the sender's Ed25519 HTTP signature over `/inbox` + inner envelope signature).
@@ -699,7 +691,7 @@ CREATE INDEX IF NOT EXISTS idx_dir_tomb_expires ON directory_tombstones(expires_
   - `PeerAvatarCodec.swift` — Tier 1 → Tier 2 `256×256` sRGB JPEG thumbnail encoder (`ProfileAvatarConfig` crop fidelity, 100% metadata stripped, `[0.80, 0.72, 0.62, 0.50]` ladder `≤ 64 KB`), AES-256-GCM AAD encryptor/decryptor (`taskaty-avatar-v1`), and defensive incoming decoder (`≤ 64 KB`, magic-byte + UTType whitelist, `≤ 512×512` pre-decode bomb guard, bounded `256×256` output).
   - `PeerAvatarCache.swift` — Disk cache under `PeerAvatars/<user_id>_<avatar_hash>.jpg` with `0600` POSIX permissions + `If-None-Match` (`304`) coordination.
 - **`Sources/Taskaty/Views/Social/`**
-  - `SocialOnboardingSheet.swift` — 1-click "Connect Free Cloudflare" / "Ask a Friend to Host Me" / "Paste API Token" flows (EN + AR).
+  - **Simplified Single-Button `+` Popover (`SocialPopoverView.swift` / `SocialOnboardingSheet.swift`):** Exposes **ONLY** three crisp controls — **`Connect Cloudflare`** (one button opening browser OAuth PKCE like Claude / Antigravity, zero standing privilege), **`Add friend (iCode)`**, and **`Your iCode`** (copy/rotate). **Explicitly omitted from the UI:** `Friend's Hub`, `Private Key`, and manual `your-hub.workers.dev` URL fields.
   - `BalancedWingsSocialHeaderView.swift` & `FriendPopoverView.swift` — Adopts **Variation 1 (`Balanced Wings`)** around the dead-center avatar (Variations 2 & 3 archived in `Prototypes/social-minimal-v2.html`), **Red-Dot Hover Profile Invitations** (zero notification tab/box; localized via `TaskatyStrings.swift` EN + AR), `uCode` display/copy/rotate (unified with `AvatarOrbitHeaderView` & `ProfileDetailsView`), signed QR invite sheet, 12–16 digit Safety Number sheet, Share Report actions, Nudge picker, **strictly 1:1 per-friend curated 6-emoji reaction bar (`🔥 👏 💪 ❤️ 🎉 ☕`, zero aggregate counts)**, and per-friend privacy toggles.
 
 #### Execution Stages (Post-Approval)
@@ -847,6 +839,7 @@ Every architectural, cryptographic, quota, and edge-case finding identified duri
 | **16** | **RARE** | Strict corporate/UAE DPI blocking `turns:443` & Claim Deployments 60-min deletion cliff | 3-tier Part 2 fallback ladder (`stun:3478` → `turns:443/tcp` → audio-only downgrade + 15s ICE-failure diagnostic with external fallback link); Claim Deployments locked in Sandbox Preview mode (blocking real friends/directory) until permanently claimed. *(§2.3, §2.3 Aside)* |
 | **17** | **INVARIANT** | Cross-friend reaction leakage, aggregate count exposure & side-channel inference | **Strict Private 1:1 Reaction Isolation:** Pairwise E2EE `reaction_1to1` envelopes in `private_reactions(sender_id, recipient_id, target_day)`, Worker queries strictly scoped to `(sender_id = ?1 AND recipient_id = ?2) OR (sender_id = ?2 AND recipient_id = ?1)`, forbidden `GROUP BY`/`COUNT(*)`/fan-out, zero `total_reaction_count`/`last_reacted_at` in shared snapshots, and 1:1 per-friend curated 6-emoji rendering in Variation 1 (`Balanced Wings`). *(§4.5, §5.3, §6.1, §6.3)* |
 | **18** | **PRIVACY / DoS** | Avatar scraping via `uCode`, decompression bombs, EXIF/GPS leaks & `*.workers.dev` cache miss | **Zero-Cost E2EE Peer Avatars (`D1 profile_avatars`):** Tier 2 `256×256` metadata-stripped sRGB JPEG (`≤ 64 KB`), per-upload AES-256-GCM `avatar_key` + `avatar_sig` (rotated on edit for forward secrecy), 0-RTT inline E2EE invite preview (`≤ 24 KB`) or 7d `X-Taskaty-Avatar-Grant` (`401`/`403` non-existence-leaking), `PeerAvatarCodec` magic-byte/UTType + `≤ 512×512` pre-decode bomb guard, and isolate LRU + client `ETag`/`304` + custom-domain `caches.default`. *(§4.6, §6.1, §6.3, §6.5)* |
+| **19** | **PRIVACY / UX** | Friend-hosted metadata exposure & standing Cloudflare OAuth privilege | **Solo-Hub Only + Zero-Standing-Privilege Invariant:** Sponsored Guest / `Friend's Hub` removed from main rollout (eliminating host timing/social-graph metadata risk). OAuth strictly omits `offline_access`, stores zero tokens on disk/Keychain, and unconditionally calls `POST /oauth2/revoke` (RFC 7009) after the ~3s setup; `+` popover reduced to `Connect Cloudflare`, `Add friend (iCode)`, and `Your iCode`. *(§1, §2.1, §2.5, §3.1, §6.5)* |
 
 ---
 

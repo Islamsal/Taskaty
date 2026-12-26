@@ -189,6 +189,14 @@ struct SocialCircleTests {
         let decodedLegacy = try JSONDecoder().decode(PersistedState.self, from: legacyJSON)
         #expect(decodedLegacy.socialState == SocialCircleState())
 
+        // Legacy removed modes ("friendHub", "privateKey") decode safely to .disconnected
+        for removedMode in ["friendHub", "privateKey"] {
+            let legacyModeJSON = Data(#"{"connectionMode":"\#(removedMode)","connectedHubHost":"old.workers.dev","friends":[]}"#.utf8)
+            let decodedRemoved = try JSONDecoder().decode(SocialCircleState.self, from: legacyModeJSON)
+            #expect(decodedRemoved.connectionMode == .disconnected)
+            #expect(decodedRemoved.connectedHubHost == nil)
+        }
+
         // Lossy JSON skips malformed friend & unknown enums while clamping counts
         let lossyJSON = Data("""
         {
