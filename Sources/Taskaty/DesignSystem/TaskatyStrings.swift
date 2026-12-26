@@ -173,6 +173,45 @@ public struct TaskatyL10n: Sendable {
     public var copy: String { t("Copy", "نسخ") }
     public var copied: String { t("Copied", "تم النسخ") }
 
+    // MARK: - Hollow-to-Color Connect Popover
+    public var connectTitle: String { t("Connect", "اتصال") }
+    public var cloudflareLabel: String { t("Cloudflare", "Cloudflare") }
+    public var cloudflareTag: String { t("Free · 1-Click", "مجاني · نقرة واحدة") }
+    public var friendHubLabel: String { t("Friend’s Hub", "مركز صديق") }
+    public var friendHubTag: String { t("No account", "بدون حساب") }
+    public var privateKeyLabel: String { t("Private Key", "مفتاح خاص") }
+    public var privateKeyTag: String { t("End-to-end", "تشفير طرفي") }
+    public var stepSignIn: String { t("Sign in", "تسجيل") }
+    public var stepCreatingHub: String { t("Creating hub", "إنشاء المركز") }
+    public var stepReadyFree: String { t("Ready · $0", "جاهز · 0$") }
+    public var addShort: String { t("Add", "إضافة") }
+    public var yourUCodeShort: String { t("Your uCode", "رمز uCode") }
+    public var rotateCode: String { t("Rotate", "تدوير") }
+    public var duplicateFriendError: String { t("Already in your circle.", "موجود بالفعل في دائرتك.") }
+    public var circleFullError: String { t("Circle limit reached.", "تم بلوغ الحد الأقصى للدائرة.") }
+    public func friendAddedNotice(_ name: String) -> String {
+        t("Added \(name)", "تمت إضافة \(name)")
+    }
+
+    // MARK: - Balanced Wings Friend Popover (Private 1:1 Reactions)
+    public var activeToday: String { t("Active today", "نشط اليوم") }
+    public var todayWord: String { t("Today", "اليوم") }
+    public var shareSnapshot: String { t("Share Snapshot", "مشاركة لقطة اليوم") }
+    public var snapshotSent: String { t("Snapshot sent", "تم إرسال اللقطة") }
+    public var nudgeWhatsOnToday: String { t("What’s on today?", "ما جدولك اليوم؟") }
+    public var nudgeRootingForYou: String { t("Rooting for you", "بالتوفيق اليوم") }
+    public var nudgeQuickCheckIn: String { t("Quick check-in", "اطمئنان سريع") }
+    public var nudgeSent: String { t("Sent", "أُرسل") }
+    public var privateReactionHint: String { t("Private 1:1 reaction", "تفاعل خاص بينكما فقط") }
+    public func friendReactedLabel(_ name: String, _ emoji: String) -> String {
+        t("\(name) reacted \(emoji)", "تفاعل \(name) بـ \(emoji)")
+    }
+    public var removeFriend: String { t("Remove", "إزالة") }
+    public var dailyAutoShort: String { t("Daily", "يومي") }
+    public var weeklyShort: String { t("Weekly", "أسبوعي") }
+    public var monthlyShort: String { t("Monthly", "شهري") }
+    public var offShort: String { t("Off", "إيقاف") }
+
     // MARK: - Profile Details
     public var yourName: String { t("Your name", "اسمك") }
     public var personalDetailsSubtitle: String {

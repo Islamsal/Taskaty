@@ -2,19 +2,12 @@ import AppKit
 import SwiftUI
 import TaskatyCore
 
-// MARK: - Top-Center Frameless Avatar + Emergent Right-Side "+" (Luminous Crescent)
+// MARK: - Top-Center Frameless Avatar + Balanced Wings (Variation 1)
 
-/// Minimal top-center user avatar with zero surrounding frame or border.
-/// On hover, a matching `52×52pt` `+` button glides out to the **right** side
-/// while the avatar stays **locked dead-center** (zero horizontal drift, zero connector arrows).
-///
-/// Choreography:
-/// 1. `+` glides out from behind the avatar (`offset(x: 0 → 66)`).
-/// 2. On arrival (~0.21s), a near-background circular fill and a **30% edge arc**
-///    centered between the lower edge (6 o'clock) and the profile photo side (9 o'clock)
-///    fade in smoothly.
-/// 3. Hovering directly on `+` unfolds the arc bidirectionally **30% → 100%** and
-///    blooms a soft shadow pool beneath the circle fitting the active theme & light style.
+/// Minimal top-center user avatar locked dead-center with zero surrounding frame at rest.
+/// On hover, up to 4 smaller (`36×36pt`) frameless friend circles fan out symmetrically left & right
+/// (`store.balancedWingFriends`) alongside the outer-right `+` circle featuring the signature
+/// `30% → 100%` partial rim stroke.
 public struct AvatarOrbitHeaderView: View {
     @Environment(\.taskatyPalette) private var palette
     @Environment(\.taskatyLanguage) private var language
@@ -25,16 +18,18 @@ public struct AvatarOrbitHeaderView: View {
     public let forcePlusHoverForSnapshot: Bool
 
     private let avatarSize: CGFloat = 52
-    private let plusGap: CGFloat = 14
+    private let wingSize: CGFloat = 36
+    private let wingStep: CGFloat = 46
+    private let innerGapFromAvatar: CGFloat = 58
 
     @ViewState private var isOpen = false
-    @ViewState private var hasArrived = false
-    @ViewState private var isPlusHovered = false
     @ViewState private var isAvatarHovered = false
     @ViewState private var isBridgeHovered = false
-    @ViewState private var showsICodePopover = false
+    @ViewState private var isPlusHovered = false
+    @ViewState private var hoveredFriendId: UUID?
+    @ViewState private var selectedFriendPopoverId: UUID?
+    @ViewState private var showsConnectPopover = false
     @ViewState private var closeWorkItem: DispatchWorkItem?
-    @ViewState private var arriveWorkItem: DispatchWorkItem?
 
     public init(
         store: TaskStore,
@@ -50,19 +45,40 @@ public struct AvatarOrbitHeaderView: View {
 
     private var l10n: TaskatyL10n { TaskatyL10n(language) }
 
-    private var effectiveOpen: Bool {
-        forceOpenForSnapshot || forcePlusHoverForSnapshot || isOpen || showsICodePopover
+    private var wings: (left: [SocialFriend], right: [SocialFriend]) {
+        store.balancedWingFriends
     }
 
-    private var effectiveArrived: Bool {
-        forceOpenForSnapshot || forcePlusHoverForSnapshot || hasArrived || showsICodePopover
+    private var effectiveOpen: Bool {
+        forceOpenForSnapshot
+            || forcePlusHoverForSnapshot
+            || isOpen
+            || showsConnectPopover
+            || selectedFriendPopoverId != nil
     }
 
     private var effectivePlusHover: Bool {
         forcePlusHoverForSnapshot || isPlusHovered
     }
 
-    // Near-canvas circular background & edge tones calibrated strictly to palette (zero green)
+    private var plusOpenOffsetX: CGFloat {
+        let rightCount = wings.right.count
+        if rightCount >= 2 {
+            return innerGapFromAvatar + wingStep * 2
+        } else if rightCount == 1 {
+            return innerGapFromAvatar + wingStep
+        } else {
+            return innerGapFromAvatar
+        }
+    }
+
+    private var bridgeWidth: CGFloat {
+        let maxLeft = wings.left.count >= 2 ? innerGapFromAvatar + wingStep : (wings.left.count == 1 ? innerGapFromAvatar : 26)
+        let maxRight = plusOpenOffsetX
+        return maxLeft + maxRight + wingSize + 44
+    }
+
+    // Theme-matched colors for the outer '+' button (zero green)
     private var plusBackground: Color {
         if palette.isDark {
             switch palette.accentLight {
@@ -89,32 +105,20 @@ public struct AvatarOrbitHeaderView: View {
         if palette.isDark {
             switch palette.accentLight {
             case .white:
-                return effectivePlusHover
-                    ? Color.white.opacity(0.78)
-                    : Color.white.opacity(0.28)
+                return effectivePlusHover ? Color.white.opacity(0.82) : Color.white.opacity(0.30)
             case .iceBlue:
-                return effectivePlusHover
-                    ? Color(hex: 0x92D4FF).opacity(0.88)
-                    : Color(hex: 0x86CEFF).opacity(0.30)
+                return effectivePlusHover ? Color(hex: 0x92D4FF).opacity(0.88) : Color(hex: 0x86CEFF).opacity(0.32)
             case .antho:
-                return effectivePlusHover
-                    ? Color(hex: 0xD97757).opacity(0.88)
-                    : Color(hex: 0xD97757).opacity(0.36)
+                return effectivePlusHover ? Color(hex: 0xD97757).opacity(0.88) : Color(hex: 0xD97757).opacity(0.36)
             }
         } else {
             switch palette.accentLight {
             case .white:
-                return effectivePlusHover
-                    ? Color(hex: 0x1C1A18).opacity(0.72)
-                    : Color(hex: 0x1C1A18).opacity(0.30)
+                return effectivePlusHover ? Color(hex: 0x1C1A18).opacity(0.72) : Color(hex: 0x1C1A18).opacity(0.30)
             case .iceBlue:
-                return effectivePlusHover
-                    ? Color(hex: 0x2A6DA6).opacity(0.78)
-                    : Color(hex: 0x2A6DA6).opacity(0.30)
+                return effectivePlusHover ? Color(hex: 0x2A6DA6).opacity(0.78) : Color(hex: 0x2A6DA6).opacity(0.30)
             case .antho:
-                return effectivePlusHover
-                    ? Color(hex: 0xC15F3C).opacity(0.82)
-                    : Color(hex: 0xC15F3C).opacity(0.34)
+                return effectivePlusHover ? Color(hex: 0xC15F3C).opacity(0.82) : Color(hex: 0xC15F3C).opacity(0.34)
             }
         }
     }
@@ -123,7 +127,7 @@ public struct AvatarOrbitHeaderView: View {
         if palette.isDark {
             switch palette.accentLight {
             case .white:
-                return effectivePlusHover ? .white : Color(hex: 0xF5F5F7).opacity(0.76)
+                return effectivePlusHover ? .white : Color(hex: 0xF5F5F7).opacity(0.78)
             case .iceBlue:
                 return effectivePlusHover ? Color(hex: 0xEAF7FF) : Color(hex: 0xDAF0FF).opacity(0.82)
             case .antho:
@@ -132,7 +136,7 @@ public struct AvatarOrbitHeaderView: View {
         } else {
             switch palette.accentLight {
             case .white:
-                return effectivePlusHover ? Color(hex: 0x1C1A18) : Color(hex: 0x1C1A18).opacity(0.70)
+                return effectivePlusHover ? Color(hex: 0x1C1A18) : Color(hex: 0x1C1A18).opacity(0.72)
             case .iceBlue:
                 return effectivePlusHover ? Color(hex: 0x1D5586) : Color(hex: 0x225886).opacity(0.78)
             case .antho:
@@ -145,43 +149,30 @@ public struct AvatarOrbitHeaderView: View {
         guard effectivePlusHover else { return .clear }
         if palette.isDark {
             switch palette.accentLight {
-            case .white:
-                return Color(red: 0.95, green: 0.96, blue: 1.0).opacity(0.22)
-            case .iceBlue:
-                return Color(hex: 0x6BBFFF).opacity(0.34)
-            case .antho:
-                return Color(hex: 0xD97757).opacity(0.34)
+            case .white: return Color(red: 0.95, green: 0.96, blue: 1.0).opacity(0.24)
+            case .iceBlue: return Color(hex: 0x6BBFFF).opacity(0.34)
+            case .antho: return Color(hex: 0xD97757).opacity(0.34)
             }
         } else {
             switch palette.accentLight {
-            case .white:
-                return Color(hex: 0x1C1A18).opacity(0.18)
-            case .iceBlue:
-                return Color(hex: 0x2A6DA6).opacity(0.26)
-            case .antho:
-                return Color(hex: 0xC15F3C).opacity(0.24)
+            case .white: return Color(hex: 0x1C1A18).opacity(0.18)
+            case .iceBlue: return Color(hex: 0x2A6DA6).opacity(0.26)
+            case .antho: return Color(hex: 0xC15F3C).opacity(0.24)
             }
-        }
-    }
-
-    private var contactShadowColor: Color {
-        guard effectivePlusHover else { return .clear }
-        if palette.isDark {
-            return Color.black.opacity(0.58)
-        } else {
-            return Color(hex: 0x1C1A18).opacity(0.10)
         }
     }
 
     public var body: some View {
-        // Keep internal geometry strictly LTR so '+' always emerges on the physical RIGHT
-        // of the dead-center avatar with the 30% arc centered at 7:30 o'clock.
+        // Keep physical orbit geometry strictly LTR so Balanced Wings stay perfectly symmetric
+        // around the dead-center avatar in both English and Arabic RTL.
         ZStack(alignment: .center) {
-            // Invisible seamless hover bridge covering avatar + gap + emerged '+' button
+            // Seamless invisible hover bridge covering avatar + left/right wings + '+'
             if effectiveOpen {
+                let leftSpan = wings.left.count >= 2 ? innerGapFromAvatar + wingStep : (wings.left.count == 1 ? innerGapFromAvatar : 26)
+                let centerShift = (plusOpenOffsetX - leftSpan) * 0.5
                 Color.clear
-                    .frame(width: avatarSize + plusGap + avatarSize + 30, height: avatarSize + 20)
-                    .offset(x: (plusGap + avatarSize) * 0.5)
+                    .frame(width: bridgeWidth, height: avatarSize + 24)
+                    .offset(x: centerShift)
                     .contentShape(Rectangle())
                     .onHover { hovering in
                         isBridgeHovered = hovering
@@ -189,18 +180,32 @@ public struct AvatarOrbitHeaderView: View {
                     }
             }
 
-            // Emerged '+' circle — exact 1:1 height (52×52pt), starts behind dead-center avatar
+            // Left Wing Friends (inner: -58, outer: -104)
+            ForEach(Array(wings.left.enumerated()), id: \.element.id) { index, friend in
+                let targetX = -(innerGapFromAvatar + CGFloat(index) * wingStep)
+                friendWingCircle(friend: friend, targetX: targetX)
+                    .zIndex(Double(6 - index))
+            }
+
+            // Right Wing Friends (inner: +58, outer: +104)
+            ForEach(Array(wings.right.enumerated()), id: \.element.id) { index, friend in
+                let targetX = innerGapFromAvatar + CGFloat(index) * wingStep
+                friendWingCircle(friend: friend, targetX: targetX)
+                    .zIndex(Double(6 - index))
+            }
+
+            // Outer-Right '+' Connect Circle (36×36pt with 30% -> 100% partial rim stroke)
             plusButton
-                .offset(x: effectiveOpen ? (avatarSize + plusGap) : 0)
-                .scaleEffect(effectiveOpen ? 1.0 : 0.76)
+                .offset(x: effectiveOpen ? plusOpenOffsetX : 0)
+                .scaleEffect(effectiveOpen ? 1.0 : 0.72)
                 .opacity(effectiveOpen ? 1.0 : 0.0)
                 .allowsHitTesting(effectiveOpen)
-                .zIndex(1)
-                .popover(isPresented: $showsICodePopover, arrowEdge: .bottom) {
-                    AddByICodePopover(
+                .zIndex(4)
+                .popover(isPresented: $showsConnectPopover, arrowEdge: .bottom) {
+                    HollowConnectPopover(
                         store: store,
                         onClose: {
-                            showsICodePopover = false
+                            showsConnectPopover = false
                             evaluateHoverState()
                         }
                     )
@@ -208,9 +213,10 @@ public struct AvatarOrbitHeaderView: View {
                     .taskatyLanguage(language)
                 }
 
-            // Frameless circular user photo — LOCKED dead-center, zero ring/border/shadow
+            // Locked Dead-Center Frameless User Avatar (52×52pt — NEVER shifts horizontally)
             Button {
-                showsICodePopover = false
+                showsConnectPopover = false
+                selectedFriendPopoverId = nil
                 onOpenProfile()
             } label: {
                 ProfileAvatarView(
@@ -230,92 +236,173 @@ public struct AvatarOrbitHeaderView: View {
             }
             .help(l10n.profile)
             .accessibilityLabel(l10n.profile)
-            .zIndex(3)
+            .zIndex(10)
         }
         .frame(width: avatarSize, height: avatarSize)
         .environment(\.layoutDirection, .leftToRight)
-        .animation(.spring(response: 0.34, dampingFraction: 0.82), value: effectiveOpen)
-        .animation(.easeOut(duration: 0.22), value: effectiveArrived)
-        .animation(.spring(response: 0.42, dampingFraction: 0.86), value: effectivePlusHover)
-        .onChange(of: showsICodePopover) { _, shown in
-            if !shown {
-                isPlusHovered = false
-            }
+        .animation(.spring(response: 0.36, dampingFraction: 0.80), value: effectiveOpen)
+        .animation(.spring(response: 0.40, dampingFraction: 0.84), value: effectivePlusHover)
+        .onChange(of: showsConnectPopover) { _, shown in
+            if !shown { isPlusHovered = false }
+            evaluateHoverState()
+        }
+        .onChange(of: selectedFriendPopoverId) { _, _ in
             evaluateHoverState()
         }
         .onDisappear {
             closeWorkItem?.cancel()
             closeWorkItem = nil
-            arriveWorkItem?.cancel()
-            arriveWorkItem = nil
             isAvatarHovered = false
-            isPlusHovered = false
             isBridgeHovered = false
-            showsICodePopover = false
-            hasArrived = false
+            isPlusHovered = false
+            hoveredFriendId = nil
+            showsConnectPopover = false
+            selectedFriendPopoverId = nil
             isOpen = false
         }
     }
 
+    // MARK: - Friend Wing Circle (`36×36pt` Frameless Monogram + Private Reaction Dot)
+
+    private func friendWingCircle(friend: SocialFriend, targetX: CGFloat) -> some View {
+        let isHovered = hoveredFriendId == friend.id
+        let isPopoverOpen = selectedFriendPopoverId == friend.id
+        let isPopoverPresented = Binding<Bool>(
+            get: { selectedFriendPopoverId == friend.id },
+            set: { presented in
+                if presented {
+                    showsConnectPopover = false
+                    selectedFriendPopoverId = friend.id
+                } else if selectedFriendPopoverId == friend.id {
+                    selectedFriendPopoverId = nil
+                }
+            }
+        )
+
+        return ZStack {
+            Button {
+                showsConnectPopover = false
+                selectedFriendPopoverId = isPopoverOpen ? nil : friend.id
+            } label: {
+                ZStack(alignment: .topTrailing) {
+                    FriendMonogramAvatar(friend: friend, size: wingSize, isHighlighted: isHovered || isPopoverOpen)
+
+                    // Subtle private 1:1 incoming reaction dot (visible strictly to you)
+                    if friend.friendReactionToMe != nil {
+                        Circle()
+                            .fill(palette.lightCore)
+                            .frame(width: 7, height: 7)
+                            .overlay {
+                                Circle().strokeBorder(palette.canvas, lineWidth: 1.5)
+                            }
+                            .offset(x: 1, y: -1)
+                    }
+                }
+                .scaleEffect(isHovered || isPopoverOpen ? 1.09 : 1.0)
+                .frame(width: wingSize, height: wingSize)
+                .contentShape(Circle())
+            }
+            .buttonStyle(.plain)
+            .onHover { hovering in
+                withAnimation(TaskatyMetrics.easeHover) {
+                    hoveredFriendId = hovering ? friend.id : (hoveredFriendId == friend.id ? nil : hoveredFriendId)
+                }
+                evaluateHoverState()
+            }
+            .accessibilityLabel("\(friend.displayName), \(friend.completedToday) of \(friend.totalToday)")
+            .popover(isPresented: isPopoverPresented, arrowEdge: .bottom) {
+                if let liveFriend = store.socialState.friends.first(where: { $0.id == friend.id }) {
+                    BalancedWingsFriendPopover(
+                        friend: liveFriend,
+                        store: store,
+                        onClose: {
+                            selectedFriendPopoverId = nil
+                            evaluateHoverState()
+                        }
+                    )
+                    .taskatyPalette(palette)
+                    .taskatyLanguage(language)
+                }
+            }
+
+            // Whisper micro-pill beneath hovered friend circle ("Maya · 4/5")
+            if isHovered && !isPopoverOpen {
+                Text("\(friend.displayName) · \(friend.completedToday)/\(friend.totalToday)")
+                    .font(.system(size: 10, weight: .medium))
+                    .foregroundStyle(palette.textPrimary)
+                    .lineLimit(1)
+                    .fixedSize()
+                    .padding(.horizontal, 7)
+                    .padding(.vertical, 3)
+                    .background {
+                        Capsule(style: .continuous)
+                            .fill(palette.panel.opacity(0.96))
+                            .overlay {
+                                Capsule(style: .continuous)
+                                    .strokeBorder(palette.hairlineStrong, lineWidth: 0.75)
+                            }
+                    }
+                    .shadow(color: Color.black.opacity(palette.isDark ? 0.45 : 0.12), radius: 6, y: 3)
+                    .offset(y: wingSize * 0.5 + 14)
+                    .allowsHitTesting(false)
+                    .transition(.opacity.combined(with: .scale(scale: 0.92)))
+            }
+        }
+        .offset(x: effectiveOpen ? targetX : 0)
+        .scaleEffect(effectiveOpen ? 1.0 : 0.70)
+        .opacity(effectiveOpen ? 1.0 : 0.0)
+        .allowsHitTesting(effectiveOpen)
+    }
+
+    // MARK: - Outer-Right '+' Circle (`30% → 100%` Partial Rim)
+
     private var plusButton: some View {
         Button {
-            showsICodePopover.toggle()
+            selectedFriendPopoverId = nil
+            showsConnectPopover.toggle()
         } label: {
             ZStack {
-                // Phase 2: near-canvas circular disc (fades in AFTER '+' arrives)
                 Circle()
                     .fill(plusBackground)
-                    .scaleEffect(effectiveArrived ? 1.0 : 0.94)
-                    .opacity(effectiveArrived ? 1.0 : 0.0)
-                    // Sculpted soft shadow pool beneath circle on '+' hover
                     .shadow(
                         color: primaryShadowColor,
-                        radius: effectivePlusHover ? 16 : 0,
+                        radius: effectivePlusHover ? 12 : 0,
                         x: 0,
-                        y: effectivePlusHover ? 9 : 0
+                        y: effectivePlusHover ? 6 : 0
                     )
                     .shadow(
-                        color: contactShadowColor,
-                        radius: effectivePlusHover ? 7 : 0,
+                        color: effectivePlusHover ? Color.black.opacity(palette.isDark ? 0.45 : 0.10) : .clear,
+                        radius: effectivePlusHover ? 5 : 0,
                         x: 0,
-                        y: effectivePlusHover ? 5 : 0
+                        y: effectivePlusHover ? 3 : 0
                     )
 
-                // Phase 2: feathered core arc (Luminous Crescent) centered at 7:30 o'clock (135°)
+                // Soft feathered Luminous Crescent arc (30% -> 100%)
                 Circle()
                     .trim(from: 0, to: effectivePlusHover ? 1.0 : 0.18)
                     .stroke(
                         plusEdgeColor.opacity(effectivePlusHover ? 0.18 : 0.30),
-                        style: StrokeStyle(lineWidth: 3.0, lineCap: .round)
+                        style: StrokeStyle(lineWidth: 2.6, lineCap: .round)
                     )
                     .padding(0.75)
                     .rotationEffect(.degrees(effectivePlusHover ? -45 : 102.6))
-                    .opacity(effectiveArrived ? 1.0 : 0.0)
 
-                // Phase 2: crisp primary 30% -> 100% rim unfolding symmetrically around 7:30 o'clock
-                // 0° = 3 o'clock, 90° = 6 o'clock (bottom), 180° = 9 o'clock (profile photo side).
-                // Rotating by 81° centers the 108° (30%) arc cleanly at 135° (7:30 o'clock).
+                // Crisp primary 30% -> 100% rim unfolding symmetrically
                 Circle()
                     .trim(from: 0, to: effectivePlusHover ? 1.0 : 0.30)
                     .stroke(
                         plusEdgeColor,
-                        style: StrokeStyle(
-                            lineWidth: effectivePlusHover ? 1.35 : 1.25,
-                            lineCap: .round
-                        )
+                        style: StrokeStyle(lineWidth: effectivePlusHover ? 1.3 : 1.15, lineCap: .round)
                     )
                     .padding(0.75)
                     .rotationEffect(.degrees(effectivePlusHover ? -45 : 81))
-                    .opacity(effectiveArrived ? 1.0 : 0.0)
 
-                // Crisp centered '+' glyph
                 Image(systemName: "plus")
-                    .font(.system(size: 16, weight: .regular))
+                    .font(.system(size: 13.5, weight: .regular))
                     .foregroundStyle(plusGlyphColor)
-                    .rotationEffect(.degrees(effectiveOpen ? 0 : -45))
-                    .scaleEffect(effectivePlusHover ? 1.06 : (effectiveOpen ? 1.0 : 0.84))
+                    .scaleEffect(effectivePlusHover ? 1.08 : 1.0)
             }
-            .frame(width: avatarSize, height: avatarSize)
+            .frame(width: wingSize, height: wingSize)
             .contentShape(Circle())
         }
         .buttonStyle(.plain)
@@ -323,81 +410,192 @@ public struct AvatarOrbitHeaderView: View {
             isPlusHovered = hovering
             evaluateHoverState()
         }
-        .help(l10n.addByICode)
-        .accessibilityLabel(l10n.addByICode)
+        .help(l10n.connectTitle)
+        .accessibilityLabel(l10n.connectTitle)
     }
 
-    // MARK: - Coordinated Two-Phase Hover State Machine
+    // MARK: - 180ms Grace Hover State Machine
 
     private func evaluateHoverState() {
-        let wantsOpen = isAvatarHovered || isPlusHovered || isBridgeHovered || showsICodePopover
+        let wantsOpen = isAvatarHovered
+            || isBridgeHovered
+            || isPlusHovered
+            || hoveredFriendId != nil
+            || showsConnectPopover
+            || selectedFriendPopoverId != nil
+
         if wantsOpen {
             closeWorkItem?.cancel()
             closeWorkItem = nil
-
-            if !isOpen || (!hasArrived && arriveWorkItem == nil) {
+            if !isOpen {
                 isOpen = true
-                if !hasArrived {
-                    arriveWorkItem?.cancel()
-                    let work = DispatchWorkItem {
-                        self.arriveWorkItem = nil
-                        if self.isOpen || self.showsICodePopover {
-                            withAnimation(.easeOut(duration: 0.24)) {
-                                self.hasArrived = true
-                            }
-                        }
-                    }
-                    arriveWorkItem = work
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.21, execute: work)
-                }
             }
         } else {
-            arriveWorkItem?.cancel()
-            arriveWorkItem = nil
             closeWorkItem?.cancel()
             let work = DispatchWorkItem {
                 self.closeWorkItem = nil
-                let stillWantsOpen = self.isAvatarHovered || self.isPlusHovered || self.isBridgeHovered || self.showsICodePopover
-                guard !stillWantsOpen else { return }
-                self.hasArrived = false
-                self.isPlusHovered = false
+                let stillWants = self.isAvatarHovered
+                    || self.isBridgeHovered
+                    || self.isPlusHovered
+                    || self.hoveredFriendId != nil
+                    || self.showsConnectPopover
+                    || self.selectedFriendPopoverId != nil
+                guard !stillWants else { return }
                 self.isOpen = false
+                self.isPlusHovered = false
+                self.hoveredFriendId = nil
             }
             closeWorkItem = work
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.14, execute: work)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.18, execute: work)
         }
     }
 }
 
-// MARK: - Add by iCode Popover
+// MARK: - Friend Monogram Avatar (Theme-Matched, Zero Green)
 
-private struct AddByICodePopover: View {
+struct FriendMonogramAvatar: View {
+    @Environment(\.taskatyPalette) private var palette
+
+    let friend: SocialFriend
+    let size: CGFloat
+    var isHighlighted: Bool = false
+
+    private var initials: String {
+        let parts = friend.displayName
+            .split(whereSeparator: { $0.isWhitespace })
+            .prefix(2)
+        if parts.isEmpty {
+            return String(friend.uCode.suffix(2))
+        }
+        if parts.count == 1 {
+            return String(parts[0].prefix(1)).uppercased()
+        }
+        return parts.map { String($0.prefix(1)).uppercased() }.joined()
+    }
+
+    private var fillColors: [Color] {
+        // Subtle deterministic monochrome/warm-slate/ice/terracotta tone from UUID hash (zero green!)
+        let slot = abs(friend.uCode.hashValue) % 3
+        if palette.isDark {
+            switch palette.accentLight {
+            case .antho:
+                return slot == 0
+                    ? [Color(hex: 0x3A2D28), Color(hex: 0x261E1B)]
+                    : (slot == 1
+                       ? [Color(hex: 0x2E2A26), Color(hex: 0x1F1C1A)]
+                       : [Color(hex: 0x332924), Color(hex: 0x221C19)])
+            case .iceBlue:
+                return slot == 0
+                    ? [Color(hex: 0x1F2D3D), Color(hex: 0x141D28)]
+                    : (slot == 1
+                       ? [Color(hex: 0x222933), Color(hex: 0x161B22)]
+                       : [Color(hex: 0x1C2734), Color(hex: 0x121922)])
+            case .white:
+                return slot == 0
+                    ? [Color(hex: 0x2B2B30), Color(hex: 0x1B1B1F)]
+                    : (slot == 1
+                       ? [Color(hex: 0x242429), Color(hex: 0x17171B)]
+                       : [Color(hex: 0x2F2F34), Color(hex: 0x1E1E22)])
+            }
+        } else {
+            switch palette.accentLight {
+            case .antho:
+                return slot == 0
+                    ? [Color(hex: 0xEBD8CE), Color(hex: 0xDFC7BC)]
+                    : [Color(hex: 0xEAE4DB), Color(hex: 0xDFD7CA)]
+            case .iceBlue:
+                return slot == 0
+                    ? [Color(hex: 0xDCE7F2), Color(hex: 0xCADAE9)]
+                    : [Color(hex: 0xE5EAEF), Color(hex: 0xD7DFE7)]
+            case .white:
+                return slot == 0
+                    ? [Color(hex: 0xE6E2DA), Color(hex: 0xD9D3C9)]
+                    : [Color(hex: 0xEBE7E0), Color(hex: 0xDDD7CE)]
+            }
+        }
+    }
+
+    var body: some View {
+        ZStack {
+            Circle()
+                .fill(LinearGradient(colors: fillColors, startPoint: .top, endPoint: .bottom))
+
+            Text(initials)
+                .font(.system(size: size * 0.36, weight: .semibold, design: .rounded))
+                .foregroundStyle(palette.textPrimary)
+
+            if isHighlighted {
+                Circle()
+                    .strokeBorder(palette.lightCore.opacity(0.65), lineWidth: 1.2)
+            }
+        }
+        .frame(width: size, height: size)
+        .shadow(
+            color: isHighlighted
+                ? (palette.isDark ? palette.lightBloom.opacity(0.26) : Color.black.opacity(0.14))
+                : Color.black.opacity(palette.isDark ? 0.28 : 0.08),
+            radius: isHighlighted ? 8 : 3,
+            y: isHighlighted ? 4 : 1
+        )
+    }
+}
+
+// MARK: - Balanced Wings Friend Popover (Strict Private 1:1 Reaction Isolation)
+
+/// Displays a single friend's daily status, 1-tap snapshot share, cadence picker, 3 quiet nudges,
+/// and strictly private 1:1 emoji reactions. NEVER displays aggregate counts or any other friend's reaction.
+struct BalancedWingsFriendPopover: View {
     @Environment(\.taskatyPalette) private var palette
     @Environment(\.taskatyLanguage) private var language
 
+    let friend: SocialFriend
     let store: TaskStore
     let onClose: () -> Void
 
-    @ViewState private var codeInput = ""
-    @ViewState private var feedbackText: String?
-    @ViewState private var feedbackIsError = false
-    @ViewState private var copiedMine = false
-    @ViewState private var copyGeneration = 0
+    @ViewState private var snapshotJustSent = false
+    @ViewState private var sentNudge: SocialNudgeKind?
+    @ViewState private var feedbackGeneration = 0
 
     private var l10n: TaskatyL10n { TaskatyL10n(language) }
 
+    private var progressFraction: Double {
+        guard friend.totalToday > 0 else { return 0 }
+        return min(max(Double(friend.completedToday) / Double(friend.totalToday), 0), 1)
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                Text(l10n.addByICode)
-                    .font(TaskatyTypography.taskTitleMedium)
-                    .foregroundStyle(palette.textPrimary)
+            // 1. Header: Monogram + Name + uCode + Today Progress
+            HStack(spacing: 11) {
+                FriendMonogramAvatar(friend: friend, size: 38, isHighlighted: false)
 
-                Spacer()
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(friend.displayName)
+                        .font(TaskatyTypography.taskTitleMedium)
+                        .foregroundStyle(palette.textPrimary)
+                        .lineLimit(1)
+
+                    HStack(spacing: 6) {
+                        Text(friend.uCode)
+                            .font(.system(size: 10, weight: .medium, design: .monospaced))
+                            .foregroundStyle(palette.textTertiary)
+                            .environment(\.layoutDirection, .leftToRight)
+
+                        Circle()
+                            .fill(palette.textMuted)
+                            .frame(width: 2.5, height: 2.5)
+
+                        Text("\(l10n.activeToday)")
+                            .font(TaskatyTypography.micro)
+                            .foregroundStyle(palette.textSecondary)
+                    }
+                }
+
+                Spacer(minLength: 4)
 
                 Button(action: onClose) {
                     Image(systemName: "xmark")
-                        .font(.system(size: 10.5, weight: .semibold))
+                        .font(.system(size: 10, weight: .semibold))
                         .foregroundStyle(palette.textTertiary)
                         .frame(width: 22, height: 22)
                         .background(Circle().fill(palette.interactive.opacity(0.6)))
@@ -405,67 +603,420 @@ private struct AddByICodePopover: View {
                 .buttonStyle(.plain)
             }
 
-            Text(l10n.addByICodeSubtitle)
-                .font(TaskatyTypography.caption)
-                .foregroundStyle(palette.textSecondary)
-                .fixedSize(horizontal: false, vertical: true)
-
-            HStack(spacing: 8) {
-                TextField(l10n.iCodePlaceholder, text: $codeInput)
-                    .textFieldStyle(.plain)
-                    .font(.system(size: 12.5, weight: .medium, design: .monospaced))
-                    .foregroundStyle(palette.textPrimary)
-                    .environment(\.layoutDirection, .leftToRight)
-                    .padding(.horizontal, 10)
-                    .frame(height: 34)
-                    .background {
-                        RoundedRectangle(cornerRadius: 9, style: .continuous)
-                            .fill(palette.card)
-                    }
-                    .overlay {
-                        RoundedRectangle(cornerRadius: 9, style: .continuous)
-                            .strokeBorder(palette.hairlineStrong, lineWidth: 0.75)
-                    }
-                    .onChange(of: codeInput) { _, newValue in
-                        let cleaned = TaskTextSanitizer.stripControlAndBiDi(
-                            newValue,
-                            maxLength: TaskTextSanitizer.maxICodeInputLength
-                        ).uppercased()
-                        if cleaned != newValue {
-                            codeInput = cleaned
-                        }
-                    }
-                    .onSubmit { submitInvite() }
-
-                Button(l10n.send) {
-                    submitInvite()
+            // Active today progress bar
+            VStack(alignment: .leading, spacing: 5) {
+                HStack {
+                    Text(l10n.todayWord)
+                        .font(TaskatyTypography.micro)
+                        .foregroundStyle(palette.textTertiary)
+                    Spacer()
+                    Text("\(friend.completedToday) / \(friend.totalToday)")
+                        .font(TaskatyTypography.numericSmall.weight(.semibold))
+                        .foregroundStyle(palette.textPrimary)
                 }
-                .buttonStyle(.plain)
-                .font(TaskatyTypography.caption.weight(.semibold))
+
+                GeometryReader { proxy in
+                    ZStack(alignment: .leading) {
+                        Capsule(style: .continuous)
+                            .fill(palette.ringTrack)
+                            .frame(height: 4)
+                        Capsule(style: .continuous)
+                            .fill(palette.ringActive)
+                            .frame(width: max(progressFraction > 0 ? 4 : 0, proxy.size.width * CGFloat(progressFraction)), height: 4)
+                    }
+                }
+                .frame(height: 4)
+            }
+
+            // 2. 1-Tap Share Snapshot
+            Button {
+                store.sendTaskSnapshot(toFriendId: friend.id)
+                snapshotJustSent = true
+                feedbackGeneration &+= 1
+                let gen = feedbackGeneration
+                DispatchQueue.main.asyncAfter(deadline: .now() + 1.8) {
+                    if feedbackGeneration == gen {
+                        snapshotJustSent = false
+                    }
+                }
+            } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: snapshotJustSent ? "checkmark" : "paperplane")
+                        .font(.system(size: 11, weight: .semibold))
+                    Text(snapshotJustSent ? l10n.snapshotSent : l10n.shareSnapshot)
+                        .font(TaskatyTypography.caption.weight(.semibold))
+                }
                 .foregroundStyle(palette.checkGlyphChecked)
-                .padding(.horizontal, 13)
-                .frame(height: 34)
+                .frame(maxWidth: .infinity)
+                .frame(height: 31)
                 .background {
-                    RoundedRectangle(cornerRadius: 9, style: .continuous)
+                    RoundedRectangle(cornerRadius: 8.5, style: .continuous)
                         .fill(palette.checkFillChecked)
                 }
             }
+            .buttonStyle(.plain)
 
-            if let feedbackText {
-                Text(feedbackText)
-                    .font(TaskatyTypography.micro)
-                    .foregroundStyle(feedbackIsError ? palette.danger : palette.textSecondary)
-                    .lineLimit(3)
-                    .fixedSize(horizontal: false, vertical: true)
+            // 3. Report Cadence Picker (Off / Daily / Weekly / Monthly)
+            HStack(spacing: 3) {
+                ForEach(SocialReportCadence.allCases, id: \.self) { cadence in
+                    let isSelected = friend.reportCadence == cadence
+                    Button {
+                        withAnimation(TaskatyMetrics.springSnappy) {
+                            store.updateFriendReportCadence(
+                                cadence,
+                                includeTaskTitles: friend.includeTaskTitles,
+                                forFriendId: friend.id
+                            )
+                        }
+                    } label: {
+                        Text(cadenceLabel(cadence))
+                            .font(.system(size: 10, weight: isSelected ? .semibold : .medium))
+                            .foregroundStyle(isSelected ? palette.textPrimary : palette.textSecondary)
+                            .frame(maxWidth: .infinity)
+                            .frame(height: 24)
+                            .background {
+                                if isSelected {
+                                    RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                        .fill(palette.cardElevated)
+                                        .overlay {
+                                            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                                .strokeBorder(palette.hairlineStrong, lineWidth: 0.75)
+                                        }
+                                }
+                            }
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+            .padding(3)
+            .background {
+                RoundedRectangle(cornerRadius: 8.5, style: .continuous)
+                    .fill(palette.card)
+            }
+            .overlay {
+                RoundedRectangle(cornerRadius: 8.5, style: .continuous)
+                    .strokeBorder(palette.hairline, lineWidth: 0.75)
+            }
+
+            // 4. 3 Pre-made Nudge Chips
+            VStack(spacing: 5) {
+                ForEach(SocialNudgeKind.allCases) { kind in
+                    let isSent = sentNudge == kind
+                    Button {
+                        store.sendNudge(kind, toFriendId: friend.id)
+                        sentNudge = kind
+                        feedbackGeneration &+= 1
+                        let gen = feedbackGeneration
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 1.6) {
+                            if feedbackGeneration == gen {
+                                sentNudge = nil
+                            }
+                        }
+                    } label: {
+                        HStack {
+                            Text(nudgeLabel(kind))
+                                .font(TaskatyTypography.caption)
+                                .foregroundStyle(palette.textPrimary)
+                            Spacer()
+                            Text(isSent ? l10n.nudgeSent : "↗")
+                                .font(.system(size: 10.5, weight: .medium))
+                                .foregroundStyle(isSent ? palette.lightCore : palette.textTertiary)
+                        }
+                        .padding(.horizontal, 10)
+                        .frame(height: 28)
+                        .background {
+                            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                .fill(isSent ? palette.activeNavTint : palette.interactive.opacity(0.45))
+                        }
+                        .overlay {
+                            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                .strokeBorder(isSent ? palette.lightCore.opacity(0.40) : palette.hairline, lineWidth: 0.75)
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
             }
 
             Rectangle()
                 .fill(palette.hairline)
                 .frame(height: 1)
 
+            // 5. Strict Private 1:1 Emoji Reactions (ZERO aggregate counts, ZERO cross-friend leakage)
+            VStack(alignment: .leading, spacing: 7) {
+                HStack(spacing: 5) {
+                    ForEach(SocialEmojiReaction.allCases) { reaction in
+                        let isMine = friend.myReactionToFriend == reaction
+                        Button {
+                            withAnimation(TaskatyMetrics.springSnappy) {
+                                store.setMyReaction(reaction, forFriendId: friend.id)
+                            }
+                        } label: {
+                            Text(reaction.emoji)
+                                .font(.system(size: 14))
+                                .frame(maxWidth: .infinity)
+                                .frame(height: 30)
+                                .background {
+                                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                        .fill(isMine ? palette.activeNavTint : palette.card)
+                                }
+                                .overlay {
+                                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                        .strokeBorder(
+                                            isMine ? palette.lightCore.opacity(0.65) : palette.hairline,
+                                            lineWidth: isMine ? 1.0 : 0.75
+                                        )
+                                }
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(reaction.emoji)
+                    }
+                }
+
+                // Incoming reaction ONLY from THIS friend (never aggregated, never read from others)
+                if let incoming = friend.friendReactionToMe {
+                    Text(l10n.friendReactedLabel(friend.displayName, incoming.emoji))
+                        .font(TaskatyTypography.micro.weight(.medium))
+                        .foregroundStyle(palette.textPrimary)
+                        .padding(.horizontal, 9)
+                        .padding(.vertical, 3.5)
+                        .background {
+                            Capsule(style: .continuous)
+                                .fill(palette.interactive.opacity(0.75))
+                                .overlay {
+                                    Capsule(style: .continuous)
+                                        .strokeBorder(palette.hairlineStrong, lineWidth: 0.75)
+                                }
+                        }
+                }
+
+                HStack {
+                    Text(l10n.privateReactionHint)
+                        .font(.system(size: 9.5, weight: .medium))
+                        .foregroundStyle(palette.textTertiary)
+
+                    Spacer()
+
+                    Button(l10n.removeFriend) {
+                        let idToRemove = friend.id
+                        onClose()
+                        DispatchQueue.main.async {
+                            store.removeSocialFriend(id: idToRemove)
+                        }
+                    }
+                    .buttonStyle(.plain)
+                    .font(.system(size: 10, weight: .medium))
+                    .foregroundStyle(palette.danger.opacity(0.88))
+                }
+            }
+        }
+        .padding(14)
+        .frame(width: 288)
+        .background(palette.panel)
+    }
+
+    private func cadenceLabel(_ cadence: SocialReportCadence) -> String {
+        switch cadence {
+        case .none: return l10n.offShort
+        case .daily: return l10n.dailyAutoShort
+        case .weekly: return l10n.weeklyShort
+        case .monthly: return l10n.monthlyShort
+        }
+    }
+
+    private func nudgeLabel(_ kind: SocialNudgeKind) -> String {
+        switch kind {
+        case .whatsOnToday: return l10n.nudgeWhatsOnToday
+        case .rootingForYou: return l10n.nudgeRootingForYou
+        case .quickCheckIn: return l10n.nudgeQuickCheckIn
+        }
+    }
+}
+
+// MARK: - Hollow-to-Color Connect & uCode Popover
+
+/// Compact `+` popover pairing 3 Hollow-to-Color connection tiles with strict `uCode`
+/// friend adding, copy, and code rotation.
+struct HollowConnectPopover: View {
+    @Environment(\.taskatyPalette) private var palette
+    @Environment(\.taskatyLanguage) private var language
+
+    let store: TaskStore
+    let onClose: () -> Void
+
+    @ViewState private var hoveredMode: SocialConnectionMode?
+    @ViewState private var codeInput = ""
+    @ViewState private var nicknameInput = ""
+    @ViewState private var feedbackText: String?
+    @ViewState private var feedbackIsError = false
+    @ViewState private var copiedMine = false
+    @ViewState private var copyGeneration = 0
+
+    private var l10n: TaskatyL10n { TaskatyL10n(language) }
+
+    private var activeMode: SocialConnectionMode {
+        store.socialState.connectionMode
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            // Header
             HStack {
+                Text(l10n.connectTitle)
+                    .font(TaskatyTypography.taskTitleMedium)
+                    .foregroundStyle(palette.textPrimary)
+
+                Spacer()
+
+                Button(action: onClose) {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(palette.textTertiary)
+                        .frame(width: 22, height: 22)
+                        .background(Circle().fill(palette.interactive.opacity(0.6)))
+                }
+                .buttonStyle(.plain)
+            }
+
+            // 3 Hollow-to-Color Connection Tiles
+            HStack(spacing: 8) {
+                connectionTile(
+                    mode: .cloudflare,
+                    hollowIcon: "cloud",
+                    filledIcon: "cloud.fill",
+                    title: l10n.cloudflareLabel,
+                    tag: l10n.cloudflareTag
+                )
+                connectionTile(
+                    mode: .friendHub,
+                    hollowIcon: "network",
+                    filledIcon: "point.3.filled.connected.trianglepath.dotted",
+                    title: l10n.friendHubLabel,
+                    tag: l10n.friendHubTag
+                )
+                connectionTile(
+                    mode: .privateKey,
+                    hollowIcon: "key",
+                    filledIcon: "key.fill",
+                    title: l10n.privateKeyLabel,
+                    tag: l10n.privateKeyTag
+                )
+            }
+
+            // Compact 3-word progress rail shown when a connection mode is selected
+            if activeMode != .disconnected {
+                HStack(spacing: 6) {
+                    railStep(l10n.stepSignIn, active: false, completed: true)
+                    Text("→").font(.system(size: 9)).foregroundStyle(palette.textMuted)
+                    railStep(l10n.stepCreatingHub, active: activeMode != .cloudflare, completed: activeMode == .cloudflare)
+                    Text("→").font(.system(size: 9)).foregroundStyle(palette.textMuted)
+                    railStep(l10n.stepReadyFree, active: activeMode == .cloudflare, completed: false)
+                }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 6)
+                .frame(maxWidth: .infinity)
+                .background {
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .fill(palette.card)
+                }
+                .overlay {
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .strokeBorder(palette.hairline, lineWidth: 0.75)
+                }
+                .transition(.opacity.combined(with: .move(edge: .top)))
+            }
+
+            Rectangle()
+                .fill(palette.hairline)
+                .frame(height: 1)
+
+            // Strict uCode Input + Optional Nickname + Add
+            VStack(spacing: 7) {
+                HStack(spacing: 7) {
+                    TextField(l10n.iCodePlaceholder, text: $codeInput)
+                        .textFieldStyle(.plain)
+                        .font(.system(size: 12, weight: .medium, design: .monospaced))
+                        .foregroundStyle(palette.textPrimary)
+                        .environment(\.layoutDirection, .leftToRight)
+                        .padding(.horizontal, 10)
+                        .frame(height: 32)
+                        .background {
+                            RoundedRectangle(cornerRadius: 8.5, style: .continuous)
+                                .fill(palette.card)
+                        }
+                        .overlay {
+                            RoundedRectangle(cornerRadius: 8.5, style: .continuous)
+                                .strokeBorder(palette.hairlineStrong, lineWidth: 0.75)
+                        }
+                        .onChange(of: codeInput) { _, newValue in
+                            let cleaned = TaskTextSanitizer.stripControlAndBiDi(
+                                newValue,
+                                maxLength: TaskTextSanitizer.maxICodeInputLength
+                            ).uppercased()
+                            if cleaned != newValue {
+                                codeInput = cleaned
+                            }
+                        }
+                        .onSubmit { submitAddFriend() }
+
+                    Button(l10n.addShort) {
+                        submitAddFriend()
+                    }
+                    .buttonStyle(.plain)
+                    .font(TaskatyTypography.caption.weight(.semibold))
+                    .foregroundStyle(palette.checkGlyphChecked)
+                    .padding(.horizontal, 13)
+                    .frame(height: 32)
+                    .background {
+                        RoundedRectangle(cornerRadius: 8.5, style: .continuous)
+                            .fill(palette.checkFillChecked)
+                    }
+                }
+
+                TextField(l10n.isArabic ? "اسم اختياري" : "Optional nickname", text: $nicknameInput)
+                    .textFieldStyle(.plain)
+                    .font(TaskatyTypography.caption)
+                    .foregroundStyle(palette.textPrimary)
+                    .padding(.horizontal, 10)
+                    .frame(height: 28)
+                    .background {
+                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            .fill(palette.card.opacity(0.65))
+                    }
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            .strokeBorder(palette.hairline, lineWidth: 0.75)
+                    }
+                    .onChange(of: nicknameInput) { _, newValue in
+                        let cleaned = TaskTextSanitizer.stripControlAndBiDi(
+                            newValue,
+                            maxLength: SocialFriend.maxDisplayNameLength
+                        )
+                        if cleaned != newValue {
+                            nicknameInput = cleaned
+                        }
+                    }
+                    .onSubmit { submitAddFriend() }
+
+                if let feedbackText {
+                    Text(feedbackText)
+                        .font(TaskatyTypography.micro)
+                        .foregroundStyle(feedbackIsError ? palette.danger : palette.textSecondary)
+                        .lineLimit(2)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+            }
+
+            Rectangle()
+                .fill(palette.hairline)
+                .frame(height: 1)
+
+            // Footer: Your uCode + Copy + Rotate
+            HStack(spacing: 8) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(l10n.yourUniqueICode)
+                    Text(l10n.yourUCodeShort)
                         .font(.system(size: 9.5, weight: .semibold))
                         .foregroundStyle(palette.textTertiary)
                         .textCase(.uppercase)
@@ -477,6 +1028,26 @@ private struct AddByICodePopover: View {
                 }
 
                 Spacer()
+
+                Button {
+                    _ = store.rotateUserICode()
+                } label: {
+                    Image(systemName: "arrow.triangle.2.circlepath")
+                        .font(.system(size: 10.5, weight: .semibold))
+                        .foregroundStyle(palette.textSecondary)
+                        .frame(width: 26, height: 26)
+                        .background {
+                            RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                .fill(palette.interactive.opacity(0.7))
+                        }
+                        .overlay {
+                            RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                .strokeBorder(palette.hairline, lineWidth: 0.75)
+                        }
+                }
+                .buttonStyle(.plain)
+                .help(l10n.rotateCode)
+                .accessibilityLabel(l10n.rotateCode)
 
                 Button(copiedMine ? l10n.copied : l10n.copy) {
                     NSPasteboard.general.clearContents()
@@ -505,31 +1076,115 @@ private struct AddByICodePopover: View {
                 }
             }
         }
-        .padding(16)
-        .frame(width: 292)
+        .padding(14)
+        .frame(width: 304)
         .background(palette.panel)
+        .animation(TaskatyMetrics.springSnappy, value: activeMode)
     }
 
-    private func submitInvite() {
+    private func connectionTile(
+        mode: SocialConnectionMode,
+        hollowIcon: String,
+        filledIcon: String,
+        title: String,
+        tag: String
+    ) -> some View {
+        let isActive = activeMode == mode
+        let isHovered = hoveredMode == mode
+        let filled = isActive || isHovered
+
+        return Button {
+            withAnimation(TaskatyMetrics.springSnappy) {
+                store.setSocialConnectionMode(mode, hubHost: nil)
+            }
+        } label: {
+            VStack(spacing: 6) {
+                ZStack {
+                    if filled {
+                        Circle()
+                            .fill(palette.lightBloom.opacity(palette.isDark ? 0.20 : 0.12))
+                            .frame(width: 30, height: 30)
+                            .blur(radius: 3.5)
+                    }
+
+                    Image(systemName: filled ? filledIcon : hollowIcon)
+                        .font(.system(size: 16, weight: filled ? .semibold : .light))
+                        .foregroundStyle(filled ? palette.lightCore : palette.textSecondary)
+                }
+                .frame(height: 26)
+
+                Text(title)
+                    .font(.system(size: 10, weight: isActive ? .semibold : .medium))
+                    .foregroundStyle(filled ? palette.textPrimary : palette.textSecondary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+
+                Text(tag)
+                    .font(.system(size: 8.5, weight: .regular))
+                    .foregroundStyle(palette.textTertiary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+            }
+            .padding(.vertical, 9)
+            .padding(.horizontal, 4)
+            .frame(maxWidth: .infinity)
+            .background {
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill(
+                        filled
+                            ? palette.activeNavTint
+                            : (palette.isDark ? Color.white.opacity(0.022) : Color.black.opacity(0.018))
+                    )
+            }
+            .overlay {
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .strokeBorder(
+                        isActive
+                            ? palette.lightCore.opacity(0.60)
+                            : (isHovered ? palette.hairlineStrong : palette.hairline),
+                        lineWidth: isActive ? 1.1 : 0.75
+                    )
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { hovering in
+            withAnimation(TaskatyMetrics.easeHover) {
+                hoveredMode = hovering ? mode : (hoveredMode == mode ? nil : hoveredMode)
+            }
+        }
+    }
+
+    private func railStep(_ title: String, active: Bool, completed: Bool) -> some View {
+        Text(title)
+            .font(.system(size: 9.5, weight: active || completed ? .semibold : .regular))
+            .foregroundStyle(active ? palette.lightCore : (completed ? palette.textPrimary : palette.textTertiary))
+            .lineLimit(1)
+    }
+
+    private func submitAddFriend() {
         let sanitized = TaskTextSanitizer.sanitizeICodeInput(codeInput)
         codeInput = sanitized
+        let nick = TaskTextSanitizer.sanitizeTitle(nicknameInput, maxLength: SocialFriend.maxDisplayNameLength)
 
-        if sanitized.isEmpty {
-            feedbackIsError = true
-            feedbackText = l10n.iCodeEmptyError
-        } else if !TaskTextSanitizer.isValidICode(sanitized) {
-            feedbackIsError = true
-            feedbackText = l10n.isArabic
-                ? "صيغة الرمز غير صالحة (مثال: TSK-8P4R-19)."
-                : "Enter a valid iCode (e.g. TSK-8P4R-19)."
-        } else if sanitized == store.settings.userICode.uppercased() {
-            feedbackIsError = true
-            feedbackText = l10n.isArabic
-                ? "لا يمكنك إضافة رمز iCode الخاص بك."
-                : "You can’t invite your own iCode."
-        } else {
+        switch store.addSocialFriend(uCode: sanitized, displayName: nick) {
+        case .success(let friend):
             feedbackIsError = false
-            feedbackText = l10n.iCodeQueuedPreview(sanitized)
+            feedbackText = l10n.friendAddedNotice(friend.displayName)
+            codeInput = ""
+            nicknameInput = ""
+        case .failure(let error):
+            feedbackIsError = true
+            switch error {
+            case .invalidCode:
+                feedbackText = l10n.invalidICodeError
+            case .selfInvite:
+                feedbackText = l10n.selfInviteError
+            case .duplicate:
+                feedbackText = l10n.duplicateFriendError
+            case .circleFull:
+                feedbackText = l10n.circleFullError
+            }
         }
     }
 }

@@ -11,7 +11,7 @@
 
 | Track | Scope | Core Capabilities | Target Phase |
 | :--- | :--- | :--- | :--- |
-| **Part 1 — Main Social System** | **Core Scope** | BYO-Cloudflare zero-touch onboarding (OAuth PKCE + Token Template fallback), Host + Friend-Sponsored Guest + P2P Federation topology, rotatable `uCode` (`TSK-XXXX-XX`), Share Report (Snapshot / Daily Auto / Weekly & Monthly), pre-made nudges & signed curated emoji reactions (EN + AR), `CryptoKit` Ed25519 + X25519/AES-GCM E2EE, D1 schema & Worker API | **Phase 1 (Core Rollout)** |
+| **Part 1 — Main Social System** | **Core Scope** | BYO-Cloudflare zero-touch onboarding (OAuth PKCE + Token Template fallback), Host + Friend-Sponsored Guest + P2P Federation topology, rotatable `uCode` (`TSK-XXXX-XX`), Share Report (Snapshot / Daily Auto / Weekly & Monthly), pre-made nudges & **strict private 1:1 E2EE curated emoji reactions** (EN + AR, Variation 1 `Balanced Wings` UI), `CryptoKit` Ed25519 + X25519/AES-GCM E2EE, D1 schema & Worker API | **Phase 1 (Core Rollout)** |
 | **Part 2 — Live Meetings & A/V** | **ASIDE / Separate Future Phase** | UTC + IANA timezone scheduling & counter-proposals (USA ↔ UAE DST-safe), zero-cost P2P WebRTC hosted on the user's Cloudflare Worker (free SQLite DO signaling + STUN + optional TLS/443 TURN + 3-tier DPI fallback ladder), browser-launched calls (`NSWorkspace.shared.open`) with scrubbed `#fragment` E2EE room keys | **Phase 2+ (Deferred / Separate Approval)** |
 
 ---
@@ -210,7 +210,7 @@ flowchart LR
 - **Decouple Identity from Invite Code (130-Bit Collision Resistance):**
   - Immutable primary key: **`user_id = base32(SHA256(ed25519_pubkey))[0..26]`** (**26 base32 chars = 130 bits**, raising the birthday collision bound to `2^65` while matching ULID compactness; upgraded from 80 bits).
   - Mutable unique column: `u_code` (format `TSK-XXXX-XX`, 6 characters from unambiguous 32-char alphabet `ABCDEFGHJKLMNPQRSTUVWXYZ23456789`).
-  - All `friendships`, `envelopes`, and `reactions` reference `user_id`, **never** `u_code`.
+  - All `friendships`, `envelopes`, and `private_reactions` reference `user_id`, **never** `u_code`.
 - **Safe Instant Rotation:** Calling `POST /me/rotate-ucode` replaces `u_code` on the user's hub and directory record (`seq++`), placing the retired `u_code` into a **30-day tombstone** — killing leaked/scraped codes immediately **without breaking any existing friendship**.
 - **Entropy & Scaling Rule:** `32^6 ≈ 1.07 billion` combinations is safe against enumeration **only when paired with signed lookups and edge rate limiting** (Section 5.4). If public directory size ever exceeds `100,000` users, bump newly generated codes to 8 characters (`TSK-XXXX-XXXX`, `32^8 ≈ 1.1 trillion` combinations).
 - **Display Name Sanitization:** Enforce `≤ 64 UTF-8 characters` and strip control characters plus Unicode BiDi override characters (`U+202A–U+202E`, `U+2066–U+2069`) on both Worker and Swift client.
@@ -249,7 +249,7 @@ All three modes travel through the encrypted `envelopes` table using unencrypted
 | Privacy Toggle (Default) | *Share numbers only (hide task titles)* | *مشاركة الإحصائيات فقط (إخفاء عناوين المهام)* |
 | Privacy Toggle (Opt-In) | *Include task titles for this friend* | *تضمين عناوين المهام لهذا الصديق* |
 
-### 4.4 Pre-Made Structured Nudges & Signed Curated Emoji Reactions (Zero Chat Bloat)
+### 4.4 Pre-Made Structured Nudges & Curated Emoji Reactions (Zero Chat Bloat)
 Taskaty deliberately provides **no free-form chat box** — eliminating moderation liability, notification fatigue, and storage bloat.
 
 **Allowlisted Nudge Codes** (sent as tiny E2EE payload `{"pairSeq": 17, "nudgeCode": "...", "refDate"?: "YYYY-MM-DD"}`, rendered locally in the recipient's chosen language):
@@ -262,17 +262,33 @@ Taskaty deliberately provides **no free-form chat box** — eliminating moderati
 | `take_breather` | *Take a quick breather* | *خذ استراحة قصيرة* |
 | `cheer_on` | *You've got this!* | *أنت قدّها!* |
 
-**Signed Curated Emoji Reactions (Anti-Host-Forgery):**
-- Payload: `{"targetEnvelopeId": "<env_id>", "recipientId": "<uid>", "emojiCode": "fire", "updatedAt": 1766659200, "reactionSig": "<base64>"}`
-- Strict enum allowlist: `fire` (🔥), `clap` (👏), `muscle` (💪), `heart` (❤️), `party` (🎉), `coffee` (☕).
-- **Cryptographic Integrity:** Every reaction is signed by the sender's Ed25519 key (and verified by the recipient Mac against pinned `peer_ed25519_pub`):
-  ```text
-  reaction_sig = Ed25519.sign(
-    "taskaty-react-v1" || LP(target_envelope_id) || LP(sender_id)
-    || LP(recipient_id) || LP(emoji_code) || UInt64BE(updated_at)
-  )
-  ```
-  *(Alternatively, reactions may be transported as E2EE envelopes if metadata hiding is desired.)* Stored via `INSERT ... ON CONFLICT(target_envelope_id, sender_id) DO UPDATE` so toggling overwrites a single row while preventing a malicious Host from forging or mutating reactions.
+**Curated Emoji Allowlist (Strictly 6 Emojis):**
+- Allowlisted enum: `fire` (🔥), `clap` (👏), `muscle` (💪), `heart` (❤️), `party` (🎉), `coffee` (☕).
+- Decrypted pairwise E2EE payload (`kind = "reaction_1to1"`): `{"pairSeq": 18, "targetDay": "2026-12-25", "targetRef"?: "<env_id>", "emojiCode": "fire", "updatedAt": 1766659200}` (toggling/changing overwrites the single `(sender_id, recipient_id, target_day)` row).
+
+---
+
+### 4.5 Strict Private 1:1 Reaction Isolation Invariant
+
+> **Non-Negotiable Privacy Invariant:** Reactions in Taskaty are strictly private **1:1 bilateral interactions**, never public likes, social counters, or group feeds.
+
+1. **Visibility & Zero-Cross-Friend Rule:**
+   - If **Eso** has 2+ friends (e.g., **Maya** and **Omar**), Eso sees each friend's reaction individually inside that friend's own 1:1 channel/popover (`Maya → Eso: 🔥`, `Omar → Eso: 💪`).
+   - **Maya** sees **ONLY** the reaction Maya herself sent to Eso (`Maya → Eso: 🔥`) and Eso's direct 1:1 reaction to Maya (`Eso → Maya: 👏`). Maya **NEVER** sees Omar's reaction (`💪`), **NEVER** sees aggregate counts (e.g., `🔥 2`), and **NEVER** receives fan-out reaction feeds.
+   - The identical isolation applies symmetrically to Omar and every other friend.
+2. **Cryptographic Enforcement (`reaction_1to1` E2EE Envelope):**
+   - Every reaction is transported and stored as a pairwise E2EE **`reaction_1to1`** envelope encrypted exclusively with the ephemeral X25519 + HKDF-SHA256 + AES-256-GCM session key between `(sender_id, recipient_id)` and signed with the sender's Ed25519 `inner_sig` (Verify-then-Decrypt; Section 5.3).
+   - Friend B never holds the ciphertext, metadata, or decryption key to read or verify Friend A's reaction, and even a friend-hosted Cloudflare Hub sees only opaque ciphertext and cannot forge, inspect, or aggregate emojis.
+3. **Anti-Inference & Side-Channel Guard:**
+   - Shared daily snapshots, weekly/monthly performance reports, and friend profile summaries **MUST NEVER** include `total_reaction_count`, `reaction_counts`, `has_reactions`, or `last_reacted_at` fields.
+   - Eliminating these side-channel fields guarantees Friend A cannot even *infer* whether Friend B (or anyone else) reacted to Eso's day.
+4. **D1 Query & API Enforcement:**
+   - Worker endpoints reading reactions **MUST** filter strictly to the bilateral pair `(caller_uid, peer_id)` using:
+     `WHERE (sender_id = ?1 AND recipient_id = ?2) OR (sender_id = ?2 AND recipient_id = ?1)`
+   - Aggregate or multi-peer queries (`GROUP BY emoji`, `COUNT(*)`, or unscoped `WHERE recipient_id = ?`) are **explicitly forbidden** for any non-owner caller, and reaction writes never fan out to third peers.
+5. **UI Alignment — Variation 1 (`Balanced Wings`):**
+   - The shipped macOS Taskaty app adopts **Variation 1 (`Balanced Wings`)** around the dead-center circular avatar (with Variations 2 & 3 preserved as design archives in `Prototypes/social-minimal-v2.html`).
+   - All 6 curated emojis (`🔥 👏 💪 ❤️ 🎉 ☕`) are rendered strictly **1:1 inside each friend's dedicated popover/channel** — zero shared reaction ribbons and zero numeric reaction badges on the main canvas or friend cards.
 
 ---
 
@@ -332,7 +348,7 @@ Every authenticated API call carries 4 headers:
          outputByteCount: 32
      )
      ```
-   - Construct **length-prefixed binary AAD** binding `dedup_key` and monotonic `pair_seq` (blocking Host `dedup_key` poisoning and silent message dropping):
+   - Construct **length-prefixed binary AAD** binding `dedup_key` and monotonic `pair_seq` (blocking Host `dedup_key` poisoning and silent message dropping). This applies uniformly to reports, nudges, **and pairwise `reaction_1to1` envelopes** (with `dedup_key = "react:<target_day>"` so Friend B never receives ciphertext or keys for Friend A's reaction):
      ```text
      AAD = "taskaty-e2ee-v1" || LP(sender_id) || LP(recipient_id)
         || LP(kind) || LP(dedup_key) || LP(envelope_id) || UInt64BE(pair_seq)
@@ -445,12 +461,12 @@ CREATE TABLE IF NOT EXISTS friendships (
 CREATE INDEX IF NOT EXISTS idx_friendships_peer ON friendships(peer_user_id);
 CREATE INDEX IF NOT EXISTS idx_friendships_local_seq ON friendships(local_user_id, server_seq);
 
--- 5. Unified E2EE Envelopes (Snapshots, Daily/Weekly/Monthly Reports, Nudges)
+-- 5. Unified E2EE Envelopes (Snapshots, Daily/Weekly/Monthly Reports, Nudges, 1:1 Reactions)
 CREATE TABLE IF NOT EXISTS envelopes (
   id           TEXT PRIMARY KEY,
   sender_id    TEXT NOT NULL,
   recipient_id TEXT NOT NULL,
-  kind         TEXT NOT NULL CHECK (kind IN ('snapshot', 'daily_report', 'weekly_report', 'monthly_report', 'yearly_report', 'nudge')),
+  kind         TEXT NOT NULL CHECK (kind IN ('snapshot', 'daily_report', 'weekly_report', 'monthly_report', 'yearly_report', 'nudge', 'reaction_1to1')),
   dedup_key    TEXT NOT NULL,              -- Bound inside binary AAD
   pair_seq     INTEGER NOT NULL,           -- Per-pair monotonic seq (detects silent drops)
   eph_x25519   TEXT NOT NULL,              -- Base64 ephemeral X25519 pubkey
@@ -465,18 +481,25 @@ CREATE TABLE IF NOT EXISTS envelopes (
 CREATE INDEX IF NOT EXISTS idx_env_recipient_seq ON envelopes(recipient_id, server_seq);
 CREATE INDEX IF NOT EXISTS idx_env_expires ON envelopes(expires_at);
 
--- 6. Signed Curated Emoji Reactions (1 Upserted Row per Envelope + Sender)
-CREATE TABLE IF NOT EXISTS reactions (
-  target_envelope_id TEXT NOT NULL REFERENCES envelopes(id) ON DELETE CASCADE,
-  sender_id          TEXT NOT NULL,
-  recipient_id       TEXT NOT NULL,
-  emoji_code         TEXT NOT NULL CHECK (emoji_code IN ('fire', 'clap', 'muscle', 'heart', 'party', 'coffee')),
-  reaction_sig       TEXT NOT NULL,        -- Ed25519("taskaty-react-v1" || ... || updated_at)
-  server_seq         INTEGER NOT NULL,
-  updated_at         INTEGER NOT NULL,
-  PRIMARY KEY (target_envelope_id, sender_id)
+-- 6. Strict Private 1:1 E2EE Reactions (1 Upserted Pairwise Row per Sender + Recipient + Day)
+-- Stores ONLY pairwise E2EE ciphertext (kind = 'reaction_1to1') — never plaintext emoji_code
+-- and never exposed to any third friend or aggregated into counts.
+CREATE TABLE IF NOT EXISTS private_reactions (
+  sender_id    TEXT NOT NULL,
+  recipient_id TEXT NOT NULL,
+  target_day   TEXT NOT NULL,              -- Local YYYY-MM-DD (or target_ref scope)
+  target_ref   TEXT,                       -- Optional envelope_id reference inside the 1:1 pair
+  pair_seq     INTEGER NOT NULL,           -- Bound inside binary AAD
+  eph_x25519   TEXT NOT NULL,              -- Base64 ephemeral X25519 pubkey
+  ciphertext   TEXT NOT NULL,              -- Base64 AES-256-GCM box for {"emojiCode": ...}
+  inner_sig    TEXT NOT NULL,              -- Verify-then-Decrypt Ed25519 signature
+  server_seq   INTEGER NOT NULL,
+  updated_at   INTEGER NOT NULL,
+  PRIMARY KEY (sender_id, recipient_id, target_day)
 );
-CREATE INDEX IF NOT EXISTS idx_reactions_recipient_seq ON reactions(recipient_id, server_seq);
+CREATE INDEX IF NOT EXISTS idx_priv_react_pair_recv ON private_reactions(recipient_id, sender_id, server_seq);
+CREATE INDEX IF NOT EXISTS idx_priv_react_pair_send ON private_reactions(sender_id, recipient_id, server_seq);
+CREATE INDEX IF NOT EXISTS idx_priv_react_recv_seq  ON private_reactions(recipient_id, server_seq);
 
 -- 7. Blocking, Post-Auth Replay Nonces & Authenticated Quota Buckets
 CREATE TABLE IF NOT EXISTS blocked_users (
@@ -503,6 +526,19 @@ CREATE TABLE IF NOT EXISTS rate_limits (
   locked_until INTEGER NOT NULL DEFAULT 0
 );
 ```
+
+**Authorized Pairwise 1:1 Reaction Query (Strict Isolation Enforcement):**
+```sql
+-- ?1 = authenticated caller's user_id (verified via Ed25519 X-Taskaty-UID)
+-- ?2 = single requested peer_id (must exist in caller's active friendships)
+SELECT sender_id, recipient_id, target_day, target_ref,
+       pair_seq, eph_x25519, ciphertext, inner_sig, server_seq, updated_at
+FROM private_reactions
+WHERE (sender_id = ?1 AND recipient_id = ?2)
+   OR (sender_id = ?2 AND recipient_id = ?1)
+ORDER BY server_seq ASC;
+```
+> **Explicitly Forbidden Queries (Never Allowed in Worker Code):** Any `GROUP BY emoji`, `COUNT(*)`, cross-friend fan-out join, or unscoped `WHERE recipient_id = ?` query executed on behalf of a non-owner caller is strictly prohibited. Even on `GET /sync`, each caller receives only `private_reactions` rows where `sender_id = caller_uid OR recipient_id = caller_uid`, rendered strictly inside the matching 1:1 peer popover.
 
 ### 6.2 Optional Ultra-Thin Global `uCode` Directory D1 Schema
 ```sql
@@ -533,12 +569,12 @@ CREATE INDEX IF NOT EXISTS idx_dir_tomb_expires ON directory_tombstones(expires_
 | :--- | :--- | :--- | :--- |
 | **Hub Health** | `GET /health` | None | **0 D1 reads.** Returns strictly `{"status":"ok","schemaVersion":1,"workerVersion":"1.0.0"}` (no `OWNER_UID`, `uCode`, or guest counts). |
 | **Profile & Rotation** | `POST /me/rotate-ucode` | Ed25519 (Owner/Guest) | Atomically updates `users.u_code` via `env.DB.batch([...])`; leaves `friendships` untouched. |
-| **Monotonic Cursor Sync** | `GET /sync?cursor=<server_seq>&limit=100` | Ed25519 (Owner/Guest) | Returns `{items, next_cursor, has_more}` across `friend_requests`, `friendships`, `envelopes`, and `reactions` using hub-assigned monotonic `server_seq` (zero same-second or clock-skew drops). |
+| **Monotonic Cursor Sync** | `GET /sync?cursor=<server_seq>&limit=100` | Ed25519 (Owner/Guest) | Returns `{items, next_cursor, has_more}` across `friend_requests`, `friendships`, `envelopes`, and caller-scoped `private_reactions` (`sender_id = caller OR recipient_id = caller`) using hub-assigned monotonic `server_seq` (zero same-second drops; zero cross-friend leakage). |
 | **Local Store / Outbox** | `POST /envelopes` | Ed25519 (Owner/Guest) | Stores locally if recipient shares this hub (enforcing `32 KB` cap, `used_bytes <= quota_bytes` → `507`, `dedup_key` idempotency, and `1 / 30 min` nudge cooldown). For remote peers, Macs POST directly to `peer_hub_url/inbox` (or attach detached `envelope_auth_sig` for SSRF-validated hub relay). |
-| **Federation Inbox** | `POST /inbox` | Ed25519 (Sender / Inner Sig) | Pre-D1 body/skew/edge-cache guard; verifies sender's Ed25519 signature against `friendships.peer_ed25519_pub` (or `key_binding_sig` for new requests); returns **`410 Gone` + `migration_cert`** if recipient is a migrated guest in 30d grace. |
+| **Federation Inbox** | `POST /inbox` | Ed25519 (Sender / Inner Sig) | Pre-D1 body/skew/edge-cache guard; verifies sender's Ed25519 signature against `friendships.peer_ed25519_pub` (or `key_binding_sig` for new requests); upserts `reaction_1to1` into `private_reactions` with zero fan-out; returns **`410 Gone` + `migration_cert`** if recipient is a migrated guest in 30d grace. |
 | **Hub Migration Cert** | `POST /migrations` | Self-signed `migration_cert` | Plaintext verified `migration_cert` (`migration_seq > last_migration_seq` + SSRF-validated `new_hub_url`); updates `friendships.peer_hub_url` even while the friend's Mac is offline. |
 | **Friend Requests** | `POST /requests`, `POST /requests/:id/respond` | Ed25519 | Verifies `from_user_id` derivation + `key_binding_sig`; enforces `idx_fr_pending_pair`, `max 10/day`, `max 20 pending`; accepts atomically via `env.DB.batch([...])`. |
-| **Signed Reaction** | `PUT /envelopes/:id/reaction` | Ed25519 | Verifies `reaction_sig` + allowlisted `emoji_code`; upserts 1 row per `(target_envelope_id, sender_id)`. |
+| **Private 1:1 Reactions** | `PUT /peers/:peer_id/reactions/:target_day`, `GET /peers/:peer_id/reactions` | Ed25519 | Upserts 1 pairwise E2EE `reaction_1to1` envelope per `(sender_id, recipient_id, target_day)` (zero fan-out, zero aggregates); `GET` enforces `WHERE (sender_id = ?1 AND recipient_id = ?2) OR (sender_id = ?2 AND recipient_id = ?1)` strictly. |
 | **Guest Hosting** | `POST /guests/request`, `POST /guests/:uid/approve`, `DELETE /guests/:uid` | Ed25519 (Owner for approve/revoke) | Edge-cache throttled on request; manages sponsored guest slots, quotas, and 30d migration grace. |
 | **Atomic Block** | `POST /block/:peer_uid` | Ed25519 | Single `env.DB.batch([...])`: inserts `blocked_users`, deletes `friendships`, cancels pending `friend_requests`, purges unread `envelopes`. |
 | **Directory Lookup** | `GET /v1/lookup/:uCode` | **Ed25519 Signed** | Max **5 lookups / 15 min** per `user_id` + IP (edge-cached) + **uniform-timing `404`**. Returns self-signed record. |
@@ -570,29 +606,29 @@ CREATE INDEX IF NOT EXISTS idx_dir_tomb_expires ON directory_tombstones(expires_
 ### 6.5 Phased Implementation Blueprint (Ready for Approval)
 
 #### Worker Packages (Bundled as Single-File ES Modules inside `Taskaty.app/Contents/Resources/`)
-- `worker/hub/worker.js` — Personal Hub Worker (pre-D1 edge-cache rate limiting, canonical `taskaty-http-v1` Ed25519 verification, SSRF-validated `hub_url` guard, `server_seq` cursor `/sync`, `/inbox`, `/migrations`, signed `/reaction`, `env.DB.batch([...])` atomic transitions, guest-slot byte/req quotas, daily Cron pruning).
+- `worker/hub/worker.js` — Personal Hub Worker (pre-D1 edge-cache rate limiting, canonical `taskaty-http-v1` Ed25519 verification, SSRF-validated `hub_url` guard, `server_seq` cursor `/sync`, `/inbox`, `/migrations`, pairwise E2EE `/peers/:peer_id/reactions`, `env.DB.batch([...])` atomic transitions, guest-slot byte/req quotas, daily Cron pruning).
 - `worker/directory/worker.js` — Optional thin `uCode` directory Worker deployed once by Eso on `esodevelops.com` (monotonic `seq`, 30-day tombstones, signed `/v1/lookup` + `/v1/resolve`, uniform-timing `404`).
 
 #### macOS Swift Modules (Aligning with Existing `TaskatyCore` + `Taskaty` Layout)
 - **`Sources/TaskatyCore/Social/Crypto/`**
   - `SocialKeychainStore.swift` — Generates & persists Ed25519 + X25519 `rawRepresentation` in Data Protection Keychain (`kSecClassGenericPassword`, `kSecUseDataProtectionKeychain: true`, `kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly`) + Argon2id/PBKDF2-600K Recovery Kit export/import + `resetBytes` zeroization.
-  - `SocialCryptoEngine.swift` — `taskaty-http-v1` canonical request signer, full-transcript HKDF + length-prefixed AAD + Verify-then-Decrypt AES-256-GCM envelope engine, signed reactions, `migration_cert`, key-binding proofs, and 12–16 digit Safety Numbers.
+  - `SocialCryptoEngine.swift` — `taskaty-http-v1` canonical request signer, full-transcript HKDF + length-prefixed AAD + Verify-then-Decrypt AES-256-GCM envelope engine (reports, nudges, and `reaction_1to1`), `migration_cert`, key-binding proofs, and 12–16 digit Safety Numbers.
 - **`Sources/TaskatyCore/Social/Onboarding/`**
   - `CloudflareOAuthClient.swift` — PKCE (`S256`) flow with anti-port-squatting loopback listener (`127.0.0.1:0` / dual-stack `SO_REUSEADDR=0`, 256-bit `state`, 120s timeout), active `POST /oauth2/revoke` on exit/defer, + API Token Template URL fallback.
   - `CloudflareProvisioner.swift` — Idempotent 6-step `URLSession` pipeline with pre-flight D1/script checks, `schema_meta.owner_uid` guard, `409` subdomain retry, `ProvisioningState` rollback, and Claim Deployments Sandbox lock.
 - **`Sources/TaskatyCore/Social/Sync/`**
-  - `SocialModels.swift` — Codable DTOs for 130-bit `user_id`, `uCode`, friendships, report payloads (`[startUtc, endUtc]`), nudges, signed reactions, guest slots, and `migration_cert`.
+  - `SocialModels.swift` — Codable DTOs for 130-bit `user_id`, `uCode`, friendships, report payloads (`[startUtc, endUtc]`, zero reaction-count side channels), nudges, pairwise `reaction_1to1` envelopes, guest slots, and `migration_cert`.
   - `SocialHubClient.swift` — Direct-to-peer `/inbox` delivery + cursor `/sync?cursor=` poller with explicit `User-Agent` (BIC-safe), SSRF URL validator, clock-skew bilingual banner trigger, `410` auto-migration, and signed `taskaty://add` URI parser.
   - `ReportScheduler.swift` — `Calendar.nextDate` DST-safe midnight scheduler, `Calendar(identifier: .iso8601)` week lock, `lastReportedLocalDate` IDL guard (`409` idempotent success), and 1-report multi-day wake catch-up cap.
 - **`Sources/Taskaty/Views/Social/`**
   - `SocialOnboardingSheet.swift` — 1-click "Connect Free Cloudflare" / "Ask a Friend to Host Me" / "Paste API Token" flows (EN + AR).
-  - `FriendsDrawerView.swift` & `FriendDetailView.swift` — `uCode` display/copy/rotate (unified with `AvatarOrbitHeaderView` & `ProfileDetailsView`), signed QR invite sheet, 12–16 digit Safety Number sheet, Share Report actions, Nudge picker, Curated Reactions bar, and per-friend privacy toggles.
+  - `BalancedWingsSocialHeaderView.swift` & `FriendPopoverView.swift` — Adopts **Variation 1 (`Balanced Wings`)** around the dead-center avatar (Variations 2 & 3 archived in `Prototypes/social-minimal-v2.html`), `uCode` display/copy/rotate (unified with `AvatarOrbitHeaderView` & `ProfileDetailsView`), signed QR invite sheet, 12–16 digit Safety Number sheet, Share Report actions, Nudge picker, **strictly 1:1 per-friend curated 6-emoji reaction bar (`🔥 👏 💪 ❤️ 🎉 ☕`, zero aggregate counts)**, and per-friend privacy toggles.
 
 #### Execution Stages (Post-Approval)
 1. **Stage 1A — Crypto, Data Protection Keychain & Identity Unification:** `SocialKeychainStore`, `SocialCryptoEngine`, 130-bit `user_id` + `userICode → uCode` unification + comprehensive unit tests.
 2. **Stage 1B — Hardened Hub Worker & Idempotent Auto-Provisioner:** Bundle `worker/hub/worker.js`, implement `CloudflareOAuthClient` (PKCE + revoke + Token Template fallback) and `CloudflareProvisioner`, verify end-to-end against a free Cloudflare test account.
 3. **Stage 1C — Federation, Guest Hosting, 30d Graduation & Directory:** Deploy thin `uCode` directory + implement signed `taskaty://add` fallback, direct `/inbox` delivery, guest quotas, `migration_cert`, and `/v1/resolve`.
-4. **Stage 1D — Travel-Safe Reports, Nudges, Signed Reactions & Bilingual UI:** Build `ReportScheduler`, EN + AR structured nudges, signed curated emoji reactions, clock-skew banner, and macOS SwiftUI views.
+4. **Stage 1D — Travel-Safe Reports, Nudges, Private 1:1 Reactions & Bilingual `Balanced Wings` UI:** Build `ReportScheduler`, EN + AR structured nudges, pairwise E2EE `reaction_1to1` reactions (enforcing strict 1:1 isolation), clock-skew banner, and Variation 1 (`Balanced Wings`) macOS SwiftUI views.
 
 ---
 ---
@@ -717,7 +753,7 @@ Every architectural, cryptographic, quota, and edge-case finding identified duri
 | :---: | :---: | :--- | :--- |
 | **1** | **CRITICAL** | Hub-to-hub signing contradiction (hub lacks user's private key) & SSRF via `peer_hub_url` | Decoupled transport vs. sender auth (direct Mac → `peer_hub_url/inbox` primary, detached sender-signed `envelope_auth_sig` relay fallback; `/inbox` verifies inner sender Ed25519 sig) + strict `https://` `workers.dev` / allowlist SSRF guard (`redirect: "manual"`, 5s timeout, 64 KB cap). *(§3.1, §6.3)* |
 | **2** | **CRITICAL** | Unauthenticated DDoS exhausting D1 100K writes/day quota | Pre-D1 memory guard (`32 KB` cap, skew check) + in-isolate & `caches.default` salted-IP rate limiting; **zero D1 writes on unauthenticated/failed traffic**; D1 `auth_nonces(user_id, nonce)` written only post-Ed25519 verification; max 20 pending unknown requests with edge IP cap (`3/10m`). *(§5.4, §6.1)* |
-| **3** | **CRITICAL** | AAD missing `dedup_key`/`pair_seq`, delimiter ambiguity & unsigned reactions | Length-prefixed binary AAD (`"taskaty-e2ee-v1" || LP(...) || UInt64BE(pair_seq)`), domain-separated `inner_sig` with strict **Verify-then-Decrypt**, and Ed25519-signed `reactions` (`reaction_sig`). *(§4.4, §5.3, §6.1)* |
+| **3** | **CRITICAL** | AAD missing `dedup_key`/`pair_seq`, delimiter ambiguity & unsigned plaintext reactions | Length-prefixed binary AAD (`"taskaty-e2ee-v1" || LP(...) || UInt64BE(pair_seq)`), domain-separated `inner_sig` with strict **Verify-then-Decrypt**, and pairwise E2EE `reaction_1to1` rows in `private_reactions` (zero plaintext emojis or Host forgery). *(§4.4, §4.5, §5.3, §6.1)* |
 | **4** | **CRITICAL** | Directory rollback, `uCode` squatting/hijacking, unsigned lookups & weak 6-digit TOFU | Monotonic `seq` on `directory_entries`, `user_id` derivation & `409` ownership checks, **30-day `directory_tombstones`**, edge-cache + PoW/Turnstile on register, **Ed25519-signed `/v1/lookup`** with uniform-timing `404`, **12–16 digit Safety Numbers** binding Ed25519+X25519, and signed/expiring `taskaty://add` links. *(§3.2, §5.3, §6.2)* |
 | **5** | **CRITICAL** | Guest graduation E2EE contradiction & offline-friend / vanished-host race | Plaintext self-signed **`migration_cert`** (verifiable by offline hubs), **30-day Dual-Inbox Grace Window** returning **`410 Gone` + `migration_cert`**, plus directory **`GET /v1/resolve/:user_id`** fallback after `>24h` delivery failure. *(§3.1, §6.1, §6.3)* |
 | **6** | **HIGH** | OAuth loopback port-squatting, missing `state`/timeout, unrevoked tokens & legacy Keychain | `127.0.0.1:0` (or atomic dual-stack) with `SO_REUSEADDR=0`/`SO_REUSEPORT=0`, 256-bit constant-time `state`, exact `redirect_uri`, single-use code, 120s timeout, `no-store`/`no-referrer`, active **`POST /oauth2/revoke`** (incl. `defer`), `resetBytes`/`memset_s` zeroization, and **`kSecUseDataProtectionKeychain: true`**. *(§2.1, §2.5, §5.1)* |
@@ -731,6 +767,7 @@ Every architectural, cryptographic, quota, and edge-case finding identified duri
 | **14** | **MEDIUM** | `user_id` 80-bit birthday margin & `GET /health` info leakage | Upgraded `user_id` to **26 base32 chars (130 bits)** (`2^65` birthday bound); `GET /health` strictly **0 D1 reads** with zero owner/user metadata. *(§4.1, §6.1, §6.3)* |
 | **15** | **RARE** | Timezone travel, International Date Line, DST 23h/25h days & long-sleep report flood | `Calendar.nextDate(..., matchingPolicy: .nextTimePreservingSmallerComponents)`, `lastReportedLocalDate` + `409` idempotent success, **1-report multi-day wake catch-up cap**, `[startUtc, endUtc]` payload bounds, and **`Calendar(identifier: .iso8601)`** week keys. *(§4.3, §6.5)* |
 | **16** | **RARE** | Strict corporate/UAE DPI blocking `turns:443` & Claim Deployments 60-min deletion cliff | 3-tier Part 2 fallback ladder (`stun:3478` → `turns:443/tcp` → audio-only downgrade + 15s ICE-failure diagnostic with external fallback link); Claim Deployments locked in Sandbox Preview mode (blocking real friends/directory) until permanently claimed. *(§2.3, §2.3 Aside)* |
+| **17** | **INVARIANT** | Cross-friend reaction leakage, aggregate count exposure & side-channel inference | **Strict Private 1:1 Reaction Isolation:** Pairwise E2EE `reaction_1to1` envelopes in `private_reactions(sender_id, recipient_id, target_day)`, Worker queries strictly scoped to `(sender_id = ?1 AND recipient_id = ?2) OR (sender_id = ?2 AND recipient_id = ?1)`, forbidden `GROUP BY`/`COUNT(*)`/fan-out, zero `total_reaction_count`/`last_reacted_at` in shared snapshots, and 1:1 per-friend curated 6-emoji rendering in Variation 1 (`Balanced Wings`). *(§4.5, §5.3, §6.1, §6.3)* |
 
 ---
 

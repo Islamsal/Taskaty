@@ -34,7 +34,7 @@ private struct AnyJSONValue: Decodable {
     }
 }
 
-private func decodeLossyArray<T: Decodable, K: CodingKey>(
+func decodeLossyArray<T: Decodable, K: CodingKey>(
     from container: KeyedDecodingContainer<K>,
     forKey key: K
 ) -> [T] {
@@ -88,6 +88,7 @@ public struct PersistedState: Codable, Equatable, Sendable {
     public var titleHistory: [TaskTitleHistoryEntry]
     public var dailyRecords: [String: DailyCompletionRecord]
     public var recurringRecords: [String: RecurringTitleRecord]
+    public var socialState: SocialCircleState
     public var lastSavedAt: Date
 
     public init(
@@ -98,6 +99,7 @@ public struct PersistedState: Codable, Equatable, Sendable {
         titleHistory: [TaskTitleHistoryEntry] = [],
         dailyRecords: [String: DailyCompletionRecord] = [:],
         recurringRecords: [String: RecurringTitleRecord] = [:],
+        socialState: SocialCircleState = SocialCircleState(),
         lastSavedAt: Date = Date()
     ) {
         self.schemaVersion = schemaVersion
@@ -107,6 +109,7 @@ public struct PersistedState: Codable, Equatable, Sendable {
         self.titleHistory = titleHistory
         self.dailyRecords = dailyRecords
         self.recurringRecords = recurringRecords
+        self.socialState = socialState
         self.lastSavedAt = lastSavedAt
     }
 
@@ -118,6 +121,7 @@ public struct PersistedState: Codable, Equatable, Sendable {
         case titleHistory
         case dailyRecords
         case recurringRecords
+        case socialState
         case lastSavedAt
     }
 
@@ -131,6 +135,7 @@ public struct PersistedState: Codable, Equatable, Sendable {
         self.titleHistory = decodeLossyArray(from: container, forKey: .titleHistory)
         self.dailyRecords = decodeLossyDictionary(from: container, forKey: .dailyRecords)
         self.recurringRecords = decodeLossyDictionary(from: container, forKey: .recurringRecords)
+        self.socialState = (try? container.decodeIfPresent(SocialCircleState.self, forKey: .socialState)) ?? SocialCircleState()
         self.lastSavedAt = (try? container.decodeIfPresent(Date.self, forKey: .lastSavedAt)) ?? Date()
     }
 }

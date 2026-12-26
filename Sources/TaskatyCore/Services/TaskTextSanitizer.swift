@@ -52,4 +52,11 @@ public enum TaskTextSanitizer {
         let pattern = #"^TSK-[A-Z0-9]{4}-[A-Z0-9]{2}$"#
         return trimmed.range(of: pattern, options: .regularExpression) != nil
     }
+
+    /// Strict validation matching `AppSettings.generateICode()` unambiguous alphabet (`A-HJ-NP-Z2-9`).
+    public static func isStrictICode(_ raw: String) -> Bool {
+        let trimmed = sanitize(raw, maxLength: 32).uppercased()
+        let pattern = #"^TSK-[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{2}$"#
+        return trimmed.range(of: pattern, options: .regularExpression) != nil
+    }
 }

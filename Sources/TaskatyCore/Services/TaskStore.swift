@@ -29,6 +29,9 @@ public final class TaskStore {
     /// Permanently committed recurring title occurrence records (retained up to 400 days).
     public private(set) var recurringRecords: [String: RecurringTitleRecord]
 
+    /// Minimal Balanced Wings social circle and connection state (strict 1:1 reaction isolation).
+    public private(set) var socialState: SocialCircleState
+
     /// Pending alert when a `.thisDay` task is created within the pre-midnight window.
     public var activePreMidnightPrompt: PreMidnightPrompt?
 
@@ -137,6 +140,7 @@ public final class TaskStore {
         self.titleHistory = Self.capAndDeduplicateHistory(loaded.titleHistory)
         self.dailyRecords = loaded.dailyRecords
         self.recurringRecords = loaded.recurringRecords
+        self.socialState = loaded.socialState
         self.dayProgress = DayProgressCalculator.dayProgress(for: now, calendar: activeCal)
         self.lastSweepDate = now
 
@@ -246,6 +250,133 @@ public final class TaskStore {
     public var effectiveDisplayName: String {
         let trimmed = settings.userDisplayName.trimmingCharacters(in: .whitespacesAndNewlines)
         return trimmed.isEmpty ? AppSettings.defaultUserDisplayName : trimmed
+    }
+
+    // MARK: - Balanced Wings Social Circle (Private 1:1 Reactions)
+
+    /// Up to 4 friends split cleanly across the left and right wings of the centered user avatar:
+    /// 0 -> 0L/0R, 1 -> 1L/0R, 2 -> 1L/1R, 3 -> 2L/1R, 4+ -> 2L/2R.
+    public var balancedWingFriends: (left: [SocialFriend], right: [SocialFriend]) {
+        let shown = Array(socialState.friends.prefix(4))
+        let leftCount = (shown.count + 1) / 2
+        return (
+            left: Array(shown.prefix(leftCount)),
+            right: Array(shown.dropFirst(leftCount))
+        )
+    }
+
+    /// Updates the social connection transport mode and optional hub host, persisting immediately.
+    public func setSocialConnectionMode(_ mode: SocialConnectionMode, hubHost: String? = nil) {
+        socialState.connectionMode = mode
+        socialState.connectedHubHost = mode == .disconnected ? nil : SocialCircleState.sanitizeHubHost(hubHost)
+        saveState()
+    }
+
+    /// Strictly validates and adds a friend by `TSK-XXXX-XX` invite code (unambiguous alphabet).
+    /// Rejects invalid formats, self-invites, duplicates, and additions beyond the 12-friend cap.
+    @discardableResult
+    public func addSocialFriend(
+        uCode: String,
+        displayName: String? = nil
+    ) -> Result<SocialFriend, SocialAddError> {
+        let cleanedCode = TaskTextSanitizer.sanitize(uCode, maxLength: 32).uppercased()
+        guard TaskTextSanitizer.isStrictICode(cleanedCode) else {
+            return .failure(.invalidCode)
+        }
+        guard cleanedCode != settings.userICode.uppercased() else {
+            return .failure(.selfInvite)
+        }
+        guard !socialState.friends.contains(where: { $0.uCode.uppercased() == cleanedCode }) else {
+            return .failure(.duplicate)
+        }
+        guard socialState.friends.count < SocialCircleState.maxFriends else {
+            return .failure(.circleFull)
+        }
+
+        let cleanedName = displayName.map {
+            TaskTextSanitizer.sanitize($0, maxLength: SocialFriend.maxDisplayNameLength)
+        } ?? ""
+        let friend = SocialFriend(
+            uCode: cleanedCode,
+            displayName: cleanedName.isEmpty ? cleanedCode : cleanedName
+        )
+        socialState.friends.append(friend)
+        saveState()
+        return .success(friend)
+    }
+
+    /// Removes a friend from the social circle by ID.
+    public func removeSocialFriend(id: UUID) {
+        guard let index = socialState.friends.firstIndex(where: { $0.id == id }) else { return }
+        socialState.friends.remove(at: index)
+        saveState()
+    }
+
+    /// Sets or toggles off YOUR strictly private 1:1 reaction to a specific friend.
+    /// Never affects any other friend.
+    public func setMyReaction(_ reaction: SocialEmojiReaction?, forFriendId friendId: UUID) {
+        guard let index = socialState.friends.firstIndex(where: { $0.id == friendId }) else { return }
+        if let reaction {
+            socialState.friends[index].myReactionToFriend = (socialState.friends[index].myReactionToFriend == reaction) ? nil : reaction
+        } else {
+            socialState.friends[index].myReactionToFriend = nil
+        }
+        saveState()
+    }
+
+    /// Records an incoming strictly private 1:1 reaction from a specific friend.
+    /// Never leaks to or mutates any other friend.
+    public func recordIncomingReaction(_ reaction: SocialEmojiReaction?, fromFriendId friendId: UUID) {
+        guard let index = socialState.friends.firstIndex(where: { $0.id == friendId }) else { return }
+        socialState.friends[index].friendReactionToMe = reaction
+        saveState()
+    }
+
+    /// Records a task progress snapshot sent to a specific friend.
+    public func sendTaskSnapshot(toFriendId friendId: UUID) {
+        guard let index = socialState.friends.firstIndex(where: { $0.id == friendId }) else { return }
+        let now = nowProvider()
+        socialState.friends[index].lastSnapshotSentAt = now
+        saveState(now: now)
+    }
+
+    /// Sends a lightweight 1-tap nudge to a specific friend.
+    public func sendNudge(_ nudge: SocialNudgeKind, toFriendId friendId: UUID) {
+        guard let index = socialState.friends.firstIndex(where: { $0.id == friendId }) else { return }
+        let now = nowProvider()
+        socialState.friends[index].lastNudgeSent = nudge
+        socialState.friends[index].lastNudgeSentAt = now
+        saveState(now: now)
+    }
+
+    /// Updates automatic report cadence (and optionally task title sharing) for a specific friend.
+    public func updateFriendReportCadence(
+        _ cadence: SocialReportCadence,
+        includeTaskTitles: Bool? = nil,
+        forFriendId friendId: UUID
+    ) {
+        guard let index = socialState.friends.firstIndex(where: { $0.id == friendId }) else { return }
+        socialState.friends[index].reportCadence = cadence
+        if let includeTaskTitles {
+            socialState.friends[index].includeTaskTitles = includeTaskTitles
+        }
+        saveState()
+    }
+
+    /// Rotates the user's own `TSK-XXXX-XX` invite code to a guaranteed-new code
+    /// without disturbing existing friends in `socialState.friends`.
+    @discardableResult
+    public func rotateUserICode() -> String {
+        let previous = settings.userICode.uppercased()
+        var candidate = AppSettings.generateICode()
+        var attempts = 0
+        while candidate.uppercased() == previous && attempts < 16 {
+            candidate = AppSettings.generateICode()
+            attempts += 1
+        }
+        settings.userICode = candidate
+        saveState()
+        return candidate
     }
 
     // MARK: - Morning Rollover Grace
@@ -1111,6 +1242,7 @@ public final class TaskStore {
             titleHistory: titleHistory,
             dailyRecords: dailyRecords,
             recurringRecords: recurringRecords,
+            socialState: socialState,
             lastSavedAt: now ?? nowProvider()
         )
         do {

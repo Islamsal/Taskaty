@@ -919,6 +919,145 @@ enum SnapshotRenderer {
             .environment(\.colorScheme, palette.colorScheme)
             try renderHostedPNG(view, size: NSSize(width: 960, height: 660), appearance: .darkAqua, to: outputDir.appendingPathComponent("verify_antho_dark_arabic_rtl.png"))
         }
+
+        // 34. Balanced Wings — Hover Fanned Out Around Dead-Center Avatar (Antho Dark)
+        do {
+            let store = makeBalancedWingsDemoStore(theme: .dark, accent: .antho, language: .english)
+            let palette = TaskatyPalette.resolve(from: store.settings)
+            let view = HStack(spacing: 0) {
+                RightSidebarView(
+                    store: store,
+                    selectedRoute: .constant(.today),
+                    outerEdge: .leading,
+                    isNewTaskHighlighted: false,
+                    onBrandTap: {},
+                    onNewTaskTap: {}
+                )
+                .frame(width: 228)
+                .background(palette.sidebar)
+                .taskatyLanguage(.english)
+
+                Rectangle().fill(palette.hairline).frame(width: 1)
+
+                TodayTasksView(
+                    store: store,
+                    forceAvatarOpenForSnapshot: true,
+                    forceAvatarPlusHoverForSnapshot: false
+                )
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(palette.canvas)
+                .taskatyLanguage(.english)
+            }
+            .environment(\.layoutDirection, .leftToRight)
+            .frame(width: 960, height: 640)
+            .taskatyPalette(palette)
+            .environment(\.colorScheme, palette.colorScheme)
+            try renderHostedPNG(view, size: NSSize(width: 960, height: 640), appearance: .darkAqua, to: outputDir.appendingPathComponent("wings-hover-antho-dark.png"))
+        }
+
+        // 35. Balanced Wings Friend Popover — Maya (Private 1:1 Reaction Isolation, Dark)
+        do {
+            let store = makeBalancedWingsDemoStore(theme: .dark, accent: .antho, language: .english)
+            let palette = TaskatyPalette.resolve(from: store.settings)
+            if let maya = store.socialState.friends.first(where: { $0.displayName == "Maya" }) {
+                let view = ZStack {
+                    palette.canvas
+                    BalancedWingsFriendPopover(friend: maya, store: store, onClose: {})
+                        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                        .overlay {
+                            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                                .strokeBorder(palette.hairlineStrong, lineWidth: 1)
+                        }
+                        .shadow(color: Color.black.opacity(0.45), radius: 18, y: 8)
+                }
+                .frame(width: 360, height: 470)
+                .taskatyPalette(palette)
+                .taskatyLanguage(.english)
+                .environment(\.colorScheme, palette.colorScheme)
+                try renderHostedPNG(view, size: NSSize(width: 360, height: 470), appearance: .darkAqua, to: outputDir.appendingPathComponent("wings-friend-popover-dark.png"))
+            }
+        }
+
+        // 36. Hollow-to-Color Connect & uCode Popover (Antho Light)
+        do {
+            let store = makeBalancedWingsDemoStore(theme: .light, accent: .antho, language: .english)
+            store.setSocialConnectionMode(.cloudflare, hubHost: nil)
+            let palette = TaskatyPalette.resolve(from: store.settings)
+            let view = ZStack {
+                palette.canvas
+                HollowConnectPopover(store: store, onClose: {})
+                    .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 16, style: .continuous)
+                            .strokeBorder(palette.hairlineStrong, lineWidth: 1)
+                    }
+                    .shadow(color: Color.black.opacity(0.14), radius: 18, y: 8)
+            }
+            .frame(width: 380, height: 410)
+            .taskatyPalette(palette)
+            .taskatyLanguage(.english)
+            .environment(\.colorScheme, palette.colorScheme)
+            try renderHostedPNG(view, size: NSSize(width: 380, height: 410), appearance: .aqua, to: outputDir.appendingPathComponent("wings-connect-popover-antho-light.png"))
+        }
+
+        // 37. Balanced Wings — Arabic RTL (Physical-Left Sidebar + Symmetric Wings)
+        do {
+            let store = makeBalancedWingsDemoStore(theme: .dark, accent: .antho, language: .arabic)
+            let palette = TaskatyPalette.resolve(from: store.settings)
+            let view = HStack(spacing: 0) {
+                RightSidebarView(
+                    store: store,
+                    selectedRoute: .constant(.today),
+                    outerEdge: .leading,
+                    isNewTaskHighlighted: false,
+                    onBrandTap: {},
+                    onNewTaskTap: {}
+                )
+                .frame(width: 228)
+                .background(palette.sidebar)
+                .taskatyLanguage(.arabic)
+
+                Rectangle().fill(palette.hairline).frame(width: 1)
+
+                TodayTasksView(
+                    store: store,
+                    forceAvatarOpenForSnapshot: true,
+                    forceAvatarPlusHoverForSnapshot: true
+                )
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(palette.canvas)
+                .taskatyLanguage(.arabic)
+            }
+            .environment(\.layoutDirection, .leftToRight)
+            .frame(width: 960, height: 640)
+            .taskatyPalette(palette)
+            .environment(\.colorScheme, palette.colorScheme)
+            try renderHostedPNG(view, size: NSSize(width: 960, height: 640), appearance: .darkAqua, to: outputDir.appendingPathComponent("wings-hover-arabic-rtl.png"))
+        }
+    }
+
+    private static func makeBalancedWingsDemoStore(
+        theme: ThemeMode,
+        accent: AccentLight,
+        language: AppLanguage
+    ) -> TaskStore {
+        let store = makeDemoStore(theme: theme, accent: accent, includePreMidnight: false)
+        store.updateSettings {
+            $0.sidebarPosition = .left
+            $0.language = language
+            $0.editorialSerifEnabled = true
+            $0.userDisplayName = "Eso"
+        }
+        if case .success(let maya) = store.addSocialFriend(uCode: "TSK-MAYA-42", displayName: "Maya") {
+            store.setMyReaction(.clap, forFriendId: maya.id)
+            store.recordIncomingReaction(.fire, fromFriendId: maya.id)
+            store.updateFriendReportCadence(.weekly, includeTaskTitles: false, forFriendId: maya.id)
+        }
+        if case .success(let omar) = store.addSocialFriend(uCode: "TSK-QMRX-88", displayName: "Omar") {
+            store.recordIncomingReaction(.muscle, fromFriendId: omar.id)
+            store.updateFriendReportCadence(.daily, includeTaskTitles: false, forFriendId: omar.id)
+        }
+        return store
     }
 
     private static func makeAnthoRolloverStore(
