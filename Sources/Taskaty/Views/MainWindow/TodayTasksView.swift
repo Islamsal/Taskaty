@@ -19,6 +19,7 @@ public struct TodayTasksView: View {
     public let onOpenProfile: () -> Void
     public let forceAvatarOpenForSnapshot: Bool
     public let forceAvatarPlusHoverForSnapshot: Bool
+    public let forceAvatarInviteCardForSnapshot: Bool
 
     @ViewState private var newTaskTitle = ""
     @ViewState private var createAsProgression = false
@@ -51,7 +52,8 @@ public struct TodayTasksView: View {
         onComposerFocusChanged: @escaping (Bool) -> Void = { _ in },
         onOpenProfile: @escaping () -> Void = {},
         forceAvatarOpenForSnapshot: Bool = false,
-        forceAvatarPlusHoverForSnapshot: Bool = false
+        forceAvatarPlusHoverForSnapshot: Bool = false,
+        forceAvatarInviteCardForSnapshot: Bool = false
     ) {
         self.store = store
         self._pendingFocusComposer = pendingFocusComposer
@@ -59,6 +61,7 @@ public struct TodayTasksView: View {
         self.onOpenProfile = onOpenProfile
         self.forceAvatarOpenForSnapshot = forceAvatarOpenForSnapshot
         self.forceAvatarPlusHoverForSnapshot = forceAvatarPlusHoverForSnapshot
+        self.forceAvatarInviteCardForSnapshot = forceAvatarInviteCardForSnapshot
     }
 
     private var l10n: TaskatyL10n { TaskatyL10n(language) }
@@ -79,7 +82,8 @@ public struct TodayTasksView: View {
                 store: store,
                 onOpenProfile: onOpenProfile,
                 forceOpenForSnapshot: forceAvatarOpenForSnapshot,
-                forcePlusHoverForSnapshot: forceAvatarPlusHoverForSnapshot
+                forcePlusHoverForSnapshot: forceAvatarPlusHoverForSnapshot,
+                forceInviteCardForSnapshot: forceAvatarInviteCardForSnapshot
             )
             .padding(.top, 30)
             .padding(.bottom, 6)

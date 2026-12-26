@@ -379,6 +379,143 @@ public final class TaskStore {
         return candidate
     }
 
+    // MARK: - Pending Friend Invitations & D1 Peer Avatars
+
+    /// Records an incoming friend invitation displayed via the minimal red dot on profile hover.
+    /// Rejects invalid `uCode`, self-invite, already-connected friend, duplicate pending invite,
+    /// and additions past the 20-invite cap. Untrusted `avatarData` is defensively verified first.
+    @discardableResult
+    public func receivePendingInvite(
+        uCode: String,
+        displayName: String? = nil,
+        requestedCadence: SocialReportCadence = .weekly,
+        avatarData: Data? = nil
+    ) -> Result<PendingFriendInvite, SocialAddError> {
+        let cleanedCode = TaskTextSanitizer.sanitize(uCode, maxLength: 32).uppercased()
+        guard TaskTextSanitizer.isStrictICode(cleanedCode) else {
+            return .failure(.invalidCode)
+        }
+        guard cleanedCode != settings.userICode.uppercased() else {
+            return .failure(.selfInvite)
+        }
+        guard !socialState.friends.contains(where: { $0.uCode.uppercased() == cleanedCode }) else {
+            return .failure(.duplicate)
+        }
+        guard !socialState.pendingInvites.contains(where: { $0.uCode.uppercased() == cleanedCode }) else {
+            return .failure(.duplicate)
+        }
+        guard socialState.pendingInvites.count < SocialCircleState.maxPendingInvites else {
+            return .failure(.circleFull)
+        }
+
+        var verifiedData: Data?
+        var verifiedHash: String?
+        if let rawAvatar = avatarData,
+           let decoded = try? PeerAvatarCodec.decodeVerifiedAvatar(from: rawAvatar) {
+            verifiedData = rawAvatar
+            verifiedHash = decoded.sha256Hex
+        }
+
+        let cleanedName = displayName.map {
+            TaskTextSanitizer.sanitize($0, maxLength: SocialFriend.maxDisplayNameLength)
+        } ?? ""
+        let invite = PendingFriendInvite(
+            uCode: cleanedCode,
+            displayName: cleanedName.isEmpty ? cleanedCode : cleanedName,
+            requestedCadence: requestedCadence,
+            avatarData: verifiedData,
+            avatarHash: verifiedHash,
+            receivedAt: nowProvider()
+        )
+        socialState.pendingInvites.append(invite)
+        saveState()
+        return .success(invite)
+    }
+
+    /// Accepts a pending invitation, promoting the inviter (and verified avatar) directly into
+    /// `socialState.friends` and removing the invite. Honors the 12-friend cap.
+    @discardableResult
+    public func acceptPendingInvite(
+        id: UUID,
+        cadence: SocialReportCadence? = nil
+    ) -> Result<SocialFriend, SocialAddError> {
+        guard let index = socialState.pendingInvites.firstIndex(where: { $0.id == id }) else {
+            return .failure(.invalidCode)
+        }
+        let invite = socialState.pendingInvites[index]
+        guard !socialState.friends.contains(where: { $0.uCode.uppercased() == invite.uCode.uppercased() }) else {
+            socialState.pendingInvites.remove(at: index)
+            saveState()
+            return .failure(.duplicate)
+        }
+        guard socialState.friends.count < SocialCircleState.maxFriends else {
+            return .failure(.circleFull)
+        }
+
+        let friend = SocialFriend(
+            uCode: invite.uCode,
+            displayName: invite.displayName,
+            reportCadence: cadence ?? invite.requestedCadence,
+            avatarData: invite.avatarData,
+            avatarHash: invite.avatarHash
+        )
+        socialState.pendingInvites.remove(at: index)
+        socialState.friends.append(friend)
+        saveState()
+        return .success(friend)
+    }
+
+    /// Declines and removes a pending invitation.
+    public func declinePendingInvite(id: UUID) {
+        guard let index = socialState.pendingInvites.firstIndex(where: { $0.id == id }) else { return }
+        socialState.pendingInvites.remove(at: index)
+        saveState()
+    }
+
+    /// Updates a connected friend's cached peer avatar after defensive verification.
+    public func updateFriendAvatar(id: UUID, avatarData: Data?) {
+        guard let index = socialState.friends.firstIndex(where: { $0.id == id }) else { return }
+        if let rawData = avatarData {
+            guard let decoded = try? PeerAvatarCodec.decodeVerifiedAvatar(from: rawData) else { return }
+            socialState.friends[index].avatarData = rawData
+            socialState.friends[index].avatarHash = decoded.sha256Hex
+        } else {
+            socialState.friends[index].avatarData = nil
+            socialState.friends[index].avatarHash = nil
+        }
+        saveState()
+    }
+
+    /// Generates and stores the user's EXIF-stripped `256×256` JPEG peer thumbnail (`<= 64 KB`)
+    /// ready for D1 `profile_avatars` E2EE upload and 0-RTT invite previews.
+    @discardableResult
+    public func updateShareableProfileAvatar(
+        from sourceURL: URL,
+        crop: ProfileAvatarConfig
+    ) -> Result<EncodedPeerAvatar, PeerAvatarCodecError> {
+        do {
+            let encoded = try PeerAvatarCodec.encodePeerThumbnail(from: sourceURL, crop: crop)
+            socialState.shareableProfileAvatarData = encoded.data
+            socialState.shareableProfileAvatarHash = encoded.sha256Hex
+            saveState()
+            return .success(encoded)
+        } catch let error as PeerAvatarCodecError {
+            return .failure(error)
+        } catch {
+            return .failure(.unreadableSource)
+        }
+    }
+
+    /// Clears the user's cached shareable peer profile thumbnail.
+    public func clearShareableProfileAvatar() {
+        guard socialState.shareableProfileAvatarData != nil || socialState.shareableProfileAvatarHash != nil else {
+            return
+        }
+        socialState.shareableProfileAvatarData = nil
+        socialState.shareableProfileAvatarHash = nil
+        saveState()
+    }
+
     // MARK: - Morning Rollover Grace
 
     /// Local Gregorian calendar day key (`YYYY-MM-DD`) derived from `nowProvider()`.

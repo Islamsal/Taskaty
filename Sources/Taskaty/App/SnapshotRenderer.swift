@@ -1034,6 +1034,265 @@ enum SnapshotRenderer {
             .environment(\.colorScheme, palette.colorScheme)
             try renderHostedPNG(view, size: NSSize(width: 960, height: 640), appearance: .darkAqua, to: outputDir.appendingPathComponent("wings-hover-arabic-rtl.png"))
         }
+
+        // 38. Red-Dot Idle Profile — Pending Invite (Zero notification banners/boxes!)
+        do {
+            let store = makeBalancedWingsInviteDemoStore(theme: .dark, accent: .antho, language: .english)
+            let palette = TaskatyPalette.resolve(from: store.settings)
+            let view = HStack(spacing: 0) {
+                RightSidebarView(
+                    store: store,
+                    selectedRoute: .constant(.today),
+                    outerEdge: .leading,
+                    isNewTaskHighlighted: false,
+                    onBrandTap: {},
+                    onNewTaskTap: {}
+                )
+                .frame(width: 228)
+                .background(palette.sidebar)
+                .taskatyLanguage(.english)
+
+                Rectangle().fill(palette.hairline).frame(width: 1)
+
+                TodayTasksView(
+                    store: store,
+                    forceAvatarOpenForSnapshot: false,
+                    forceAvatarPlusHoverForSnapshot: false,
+                    forceAvatarInviteCardForSnapshot: false
+                )
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(palette.canvas)
+                .taskatyLanguage(.english)
+            }
+            .environment(\.layoutDirection, .leftToRight)
+            .frame(width: 960, height: 640)
+            .taskatyPalette(palette)
+            .environment(\.colorScheme, palette.colorScheme)
+            try renderHostedPNG(view, size: NSSize(width: 960, height: 640), appearance: .darkAqua, to: outputDir.appendingPathComponent("wings-invite-red-dot-idle.png"))
+        }
+
+        // 39. Red-Dot Hover Invitation + Balanced Wings with Real Circular Portraits (Antho Dark)
+        do {
+            let store = makeBalancedWingsInviteDemoStore(theme: .dark, accent: .antho, language: .english)
+            let palette = TaskatyPalette.resolve(from: store.settings)
+            let view = HStack(spacing: 0) {
+                RightSidebarView(
+                    store: store,
+                    selectedRoute: .constant(.today),
+                    outerEdge: .leading,
+                    isNewTaskHighlighted: false,
+                    onBrandTap: {},
+                    onNewTaskTap: {}
+                )
+                .frame(width: 228)
+                .background(palette.sidebar)
+                .taskatyLanguage(.english)
+
+                Rectangle().fill(palette.hairline).frame(width: 1)
+
+                TodayTasksView(
+                    store: store,
+                    forceAvatarOpenForSnapshot: true,
+                    forceAvatarPlusHoverForSnapshot: false,
+                    forceAvatarInviteCardForSnapshot: true
+                )
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(palette.canvas)
+                .taskatyLanguage(.english)
+            }
+            .environment(\.layoutDirection, .leftToRight)
+            .frame(width: 960, height: 640)
+            .taskatyPalette(palette)
+            .environment(\.colorScheme, palette.colorScheme)
+            try renderHostedPNG(view, size: NSSize(width: 960, height: 640), appearance: .darkAqua, to: outputDir.appendingPathComponent("wings-invite-hover-antho-dark.png"))
+        }
+
+        // 40. Red-Dot Hover Invitation + Balanced Wings with Real Circular Portraits (Antho Light)
+        do {
+            let store = makeBalancedWingsInviteDemoStore(theme: .light, accent: .antho, language: .english)
+            let palette = TaskatyPalette.resolve(from: store.settings)
+            let view = HStack(spacing: 0) {
+                RightSidebarView(
+                    store: store,
+                    selectedRoute: .constant(.today),
+                    outerEdge: .leading,
+                    isNewTaskHighlighted: false,
+                    onBrandTap: {},
+                    onNewTaskTap: {}
+                )
+                .frame(width: 228)
+                .background(palette.sidebar)
+                .taskatyLanguage(.english)
+
+                Rectangle().fill(palette.hairline).frame(width: 1)
+
+                TodayTasksView(
+                    store: store,
+                    forceAvatarOpenForSnapshot: true,
+                    forceAvatarPlusHoverForSnapshot: false,
+                    forceAvatarInviteCardForSnapshot: true
+                )
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(palette.canvas)
+                .taskatyLanguage(.english)
+            }
+            .environment(\.layoutDirection, .leftToRight)
+            .frame(width: 960, height: 640)
+            .taskatyPalette(palette)
+            .environment(\.colorScheme, palette.colorScheme)
+            try renderHostedPNG(view, size: NSSize(width: 960, height: 640), appearance: .aqua, to: outputDir.appendingPathComponent("wings-invite-hover-antho-light.png"))
+        }
+
+        // 41. Red-Dot Hover Invitation — Arabic RTL (Red Dot Top-Left, Physical-Left Sidebar)
+        do {
+            let store = makeBalancedWingsInviteDemoStore(theme: .dark, accent: .antho, language: .arabic)
+            let palette = TaskatyPalette.resolve(from: store.settings)
+            let view = HStack(spacing: 0) {
+                RightSidebarView(
+                    store: store,
+                    selectedRoute: .constant(.today),
+                    outerEdge: .leading,
+                    isNewTaskHighlighted: false,
+                    onBrandTap: {},
+                    onNewTaskTap: {}
+                )
+                .frame(width: 228)
+                .background(palette.sidebar)
+                .taskatyLanguage(.arabic)
+
+                Rectangle().fill(palette.hairline).frame(width: 1)
+
+                TodayTasksView(
+                    store: store,
+                    forceAvatarOpenForSnapshot: true,
+                    forceAvatarPlusHoverForSnapshot: false,
+                    forceAvatarInviteCardForSnapshot: true
+                )
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(palette.canvas)
+                .taskatyLanguage(.arabic)
+            }
+            .environment(\.layoutDirection, .leftToRight)
+            .frame(width: 960, height: 640)
+            .taskatyPalette(palette)
+            .environment(\.colorScheme, palette.colorScheme)
+            try renderHostedPNG(view, size: NSSize(width: 960, height: 640), appearance: .darkAqua, to: outputDir.appendingPathComponent("wings-invite-hover-arabic-rtl.png"))
+        }
+    }
+
+    /// Generates an editorial studio-lit 256×256 portrait encoded via the REAL `PeerAvatarCodec`
+    /// pipeline (verifying 256×256 sRGB JPEG, metadata stripping, and SHA-256 verification end-to-end).
+    private static func makeStylizedPortraitPeerAvatar(
+        topHex: UInt32,
+        bottomHex: UInt32,
+        glowHex: UInt32,
+        silhouetteHex: UInt32,
+        rimHex: UInt32
+    ) -> Data? {
+        let size = 320
+        let colorSpace = CGColorSpace(name: CGColorSpace.sRGB)!
+        guard let ctx = CGContext(
+            data: nil,
+            width: size,
+            height: size,
+            bitsPerComponent: 8,
+            bytesPerRow: size * 4,
+            space: colorSpace,
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ) else {
+            return nil
+        }
+
+        func cgColor(_ hex: UInt32, alpha: CGFloat = 1.0) -> CGColor {
+            CGColor(
+                srgbRed: CGFloat((hex >> 16) & 0xFF) / 255.0,
+                green: CGFloat((hex >> 8) & 0xFF) / 255.0,
+                blue: CGFloat(hex & 0xFF) / 255.0,
+                alpha: alpha
+            )
+        }
+
+        // Editorial backdrop gradient
+        if let bgGrad = CGGradient(
+            colorsSpace: colorSpace,
+            colors: [cgColor(topHex), cgColor(bottomHex)] as CFArray,
+            locations: [0.0, 1.0]
+        ) {
+            ctx.drawLinearGradient(bgGrad, start: CGPoint(x: 0, y: size), end: CGPoint(x: size, y: 0), options: [])
+        }
+
+        // Key studio rim glow
+        if let glowGrad = CGGradient(
+            colorsSpace: colorSpace,
+            colors: [cgColor(glowHex, alpha: 0.72), cgColor(glowHex, alpha: 0.0)] as CFArray,
+            locations: [0.0, 1.0]
+        ) {
+            ctx.drawRadialGradient(
+                glowGrad,
+                startCenter: CGPoint(x: size * 2 / 3, y: size * 7 / 10),
+                startRadius: 6,
+                endCenter: CGPoint(x: size * 2 / 3, y: size * 7 / 10),
+                endRadius: CGFloat(size) * 0.62,
+                options: []
+            )
+        }
+
+        // Stylized editorial portrait silhouette (shoulders + head with specular rim highlight)
+        let shouldersRect = CGRect(x: CGFloat(size) * 0.14, y: -CGFloat(size) * 0.12, width: CGFloat(size) * 0.72, height: CGFloat(size) * 0.56)
+        ctx.setFillColor(cgColor(silhouetteHex))
+        ctx.fillEllipse(in: shouldersRect)
+
+        let headRect = CGRect(x: CGFloat(size) * 0.31, y: CGFloat(size) * 0.42, width: CGFloat(size) * 0.38, height: CGFloat(size) * 0.40)
+        ctx.fillEllipse(in: headRect)
+
+        // Subtle rim catchlight stroke on head upper-right
+        ctx.saveGState()
+        ctx.addEllipse(in: headRect.insetBy(dx: 1.5, dy: 1.5))
+        ctx.setStrokeColor(cgColor(rimHex, alpha: 0.55))
+        ctx.setLineWidth(4.5)
+        ctx.strokePath()
+        ctx.restoreGState()
+
+        guard let cgImage = ctx.makeImage() else { return nil }
+        let rep = NSBitmapImageRep(cgImage: cgImage)
+        guard let rawPNG = rep.representation(using: .png, properties: [:]) else { return nil }
+        let encoded = try? PeerAvatarCodec.encodePeerThumbnail(fromData: rawPNG, crop: ProfileAvatarConfig())
+        return encoded?.data
+    }
+
+    private static func makeBalancedWingsInviteDemoStore(
+        theme: ThemeMode,
+        accent: AccentLight,
+        language: AppLanguage
+    ) -> TaskStore {
+        let store = makeBalancedWingsDemoStore(theme: theme, accent: accent, language: language)
+
+        // Encode distinct editorial portraits through the real PeerAvatarCodec pipeline
+        let mayaAvatar = makeStylizedPortraitPeerAvatar(
+            topHex: 0x3D261F, bottomHex: 0x1A1311, glowHex: 0xD97757, silhouetteHex: 0x201715, rimHex: 0xF3B199
+        )
+        let omarAvatar = makeStylizedPortraitPeerAvatar(
+            topHex: 0x1C2B3B, bottomHex: 0x0F151D, glowHex: 0x86CEFF, silhouetteHex: 0x121922, rimHex: 0xDDF1FF
+        )
+        let zaraAvatar = makeStylizedPortraitPeerAvatar(
+            topHex: 0x362C24, bottomHex: 0x171412, glowHex: 0xE6C098, silhouetteHex: 0x1D1916, rimHex: 0xFAF0E4
+        )
+
+        if let maya = store.socialState.friends.first(where: { $0.displayName == "Maya" }),
+           let mayaAvatar {
+            store.updateFriendAvatar(id: maya.id, avatarData: mayaAvatar)
+        }
+        if let omar = store.socialState.friends.first(where: { $0.displayName == "Omar" }),
+           let omarAvatar {
+            store.updateFriendAvatar(id: omar.id, avatarData: omarAvatar)
+        }
+        _ = store.receivePendingInvite(
+            uCode: "TSK-ZARA-7K",
+            displayName: language == .arabic ? "سارة" : "Zara",
+            requestedCadence: .weekly,
+            avatarData: zaraAvatar
+        )
+        return store
     }
 
     private static func makeBalancedWingsDemoStore(

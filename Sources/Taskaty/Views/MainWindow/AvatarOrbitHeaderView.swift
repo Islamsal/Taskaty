@@ -2,12 +2,47 @@ import AppKit
 import SwiftUI
 import TaskatyCore
 
-// MARK: - Top-Center Frameless Avatar + Balanced Wings (Variation 1)
+// MARK: - Verified In-Memory Peer Avatar Image Cache
+
+@MainActor
+private final class PeerAvatarImageCache {
+    static let shared = PeerAvatarImageCache()
+
+    private var entries: [String: NSImage] = [:]
+    private var order: [String] = []
+    private let maxEntries = 32
+
+    func image(for data: Data?, expectedHash: String?) -> NSImage? {
+        guard let data, !data.isEmpty else { return nil }
+        let key = expectedHash ?? PeerAvatarCodec.sha256Hex(data)
+        if let cached = entries[key] {
+            return cached
+        }
+        guard let decoded = try? PeerAvatarCodec.decodeVerifiedAvatar(from: data, expectedHash: expectedHash) else {
+            return nil
+        }
+        let nsImage = NSImage(
+            cgImage: decoded.cgImage,
+            size: NSSize(width: decoded.pixelWidth, height: decoded.pixelHeight)
+        )
+        if order.count >= maxEntries, let oldest = order.first {
+            order.removeFirst()
+            entries.removeValue(forKey: oldest)
+        }
+        entries[key] = nsImage
+        order.append(key)
+        return nsImage
+    }
+}
+
+// MARK: - Top-Center Frameless Avatar + Balanced Wings + Red-Dot Hover Invitation
 
 /// Minimal top-center user avatar locked dead-center with zero surrounding frame at rest.
-/// On hover, up to 4 smaller (`36×36pt`) frameless friend circles fan out symmetrically left & right
-/// (`store.balancedWingFriends`) alongside the outer-right `+` circle featuring the signature
-/// `30% → 100%` partial rim stroke.
+/// - When 1+ incoming friend invitations are pending, displays ONLY a crisp `9×9pt` red circle
+///   (`#FF453A`) with a `2pt` background cutout ring on the top-right (top-left in Arabic RTL).
+/// - On hover, Balanced Wings (`36×36pt` real circular peer photos) fan out symmetrically left & right,
+///   and a sleek compact **Hover Invitation Card** (showing the inviter's real circular photo +
+///   Accept / Decline) appears smoothly beneath the dead-center avatar with zero layout shift.
 public struct AvatarOrbitHeaderView: View {
     @Environment(\.taskatyPalette) private var palette
     @Environment(\.taskatyLanguage) private var language
@@ -16,6 +51,7 @@ public struct AvatarOrbitHeaderView: View {
     public let onOpenProfile: () -> Void
     public let forceOpenForSnapshot: Bool
     public let forcePlusHoverForSnapshot: Bool
+    public let forceInviteCardForSnapshot: Bool
 
     private let avatarSize: CGFloat = 52
     private let wingSize: CGFloat = 36
@@ -25,22 +61,26 @@ public struct AvatarOrbitHeaderView: View {
     @ViewState private var isOpen = false
     @ViewState private var isAvatarHovered = false
     @ViewState private var isBridgeHovered = false
+    @ViewState private var isInviteCardHovered = false
     @ViewState private var isPlusHovered = false
     @ViewState private var hoveredFriendId: UUID?
     @ViewState private var selectedFriendPopoverId: UUID?
     @ViewState private var showsConnectPopover = false
+    @ViewState private var selectedInviteIndex: Int = 0
     @ViewState private var closeWorkItem: DispatchWorkItem?
 
     public init(
         store: TaskStore,
         onOpenProfile: @escaping () -> Void,
         forceOpenForSnapshot: Bool = false,
-        forcePlusHoverForSnapshot: Bool = false
+        forcePlusHoverForSnapshot: Bool = false,
+        forceInviteCardForSnapshot: Bool = false
     ) {
         self.store = store
         self.onOpenProfile = onOpenProfile
         self.forceOpenForSnapshot = forceOpenForSnapshot
         self.forcePlusHoverForSnapshot = forcePlusHoverForSnapshot
+        self.forceInviteCardForSnapshot = forceInviteCardForSnapshot
     }
 
     private var l10n: TaskatyL10n { TaskatyL10n(language) }
@@ -49,12 +89,32 @@ public struct AvatarOrbitHeaderView: View {
         store.balancedWingFriends
     }
 
+    private var pendingInvites: [PendingFriendInvite] {
+        store.socialState.pendingInvites
+    }
+
+    private var currentInvite: PendingFriendInvite? {
+        guard !pendingInvites.isEmpty else { return nil }
+        let safeIndex = min(max(0, selectedInviteIndex), pendingInvites.count - 1)
+        return pendingInvites[safeIndex]
+    }
+
     private var effectiveOpen: Bool {
         forceOpenForSnapshot
             || forcePlusHoverForSnapshot
+            || forceInviteCardForSnapshot
             || isOpen
             || showsConnectPopover
             || selectedFriendPopoverId != nil
+    }
+
+    private var showsInviteCard: Bool {
+        guard currentInvite != nil,
+              selectedFriendPopoverId == nil,
+              !showsConnectPopover else {
+            return false
+        }
+        return forceInviteCardForSnapshot || isOpen
     }
 
     private var effectivePlusHover: Bool {
@@ -75,7 +135,7 @@ public struct AvatarOrbitHeaderView: View {
     private var bridgeWidth: CGFloat {
         let maxLeft = wings.left.count >= 2 ? innerGapFromAvatar + wingStep : (wings.left.count == 1 ? innerGapFromAvatar : 26)
         let maxRight = plusOpenOffsetX
-        return maxLeft + maxRight + wingSize + 44
+        return max(300, maxLeft + maxRight + wingSize + 44)
     }
 
     // Theme-matched colors for the outer '+' button (zero green)
@@ -171,7 +231,7 @@ public struct AvatarOrbitHeaderView: View {
                 let leftSpan = wings.left.count >= 2 ? innerGapFromAvatar + wingStep : (wings.left.count == 1 ? innerGapFromAvatar : 26)
                 let centerShift = (plusOpenOffsetX - leftSpan) * 0.5
                 Color.clear
-                    .frame(width: bridgeWidth, height: avatarSize + 24)
+                    .frame(width: bridgeWidth, height: avatarSize + 28)
                     .offset(x: centerShift)
                     .contentShape(Rectangle())
                     .onHover { hovering in
@@ -219,13 +279,29 @@ public struct AvatarOrbitHeaderView: View {
                 selectedFriendPopoverId = nil
                 onOpenProfile()
             } label: {
-                ProfileAvatarView(
-                    store: store,
-                    size: avatarSize,
-                    isActive: true,
-                    emitterAlignment: UnitPoint(x: 0.5, y: 0.25),
-                    showsFrame: false
-                )
+                ZStack {
+                    ProfileAvatarView(
+                        store: store,
+                        size: avatarSize,
+                        isActive: true,
+                        emitterAlignment: UnitPoint(x: 0.5, y: 0.25),
+                        showsFrame: false
+                    )
+
+                    // Minimal crisp 9×9pt red circle dot when 1+ pending invites exist
+                    // Top-right in LTR, mirrored to top-left in Arabic RTL.
+                    if !pendingInvites.isEmpty {
+                        Circle()
+                            .fill(Color(red: 1.0, green: 0.27, blue: 0.23))
+                            .frame(width: 9, height: 9)
+                            .overlay {
+                                Circle()
+                                    .stroke(palette.canvas, lineWidth: 2)
+                            }
+                            .offset(x: language.isRTL ? -18 : 18, y: -18)
+                            .transition(.scale.combined(with: .opacity))
+                    }
+                }
                 .frame(width: avatarSize, height: avatarSize)
                 .contentShape(Circle())
             }
@@ -234,14 +310,74 @@ public struct AvatarOrbitHeaderView: View {
                 isAvatarHovered = hovering
                 evaluateHoverState()
             }
-            .help(l10n.profile)
-            .accessibilityLabel(l10n.profile)
+            .help(
+                pendingInvites.isEmpty
+                    ? l10n.profile
+                    : l10n.pendingInvitesAccessibility(pendingInvites.count)
+            )
+            .accessibilityLabel(
+                pendingInvites.isEmpty
+                    ? l10n.profile
+                    : "\(l10n.profile), \(l10n.pendingInvitesAccessibility(pendingInvites.count))"
+            )
             .zIndex(10)
         }
         .frame(width: avatarSize, height: avatarSize)
+        // Floating Hover Invitation Card anchored beneath the locked dead-center avatar (zero layout shift!)
+        .overlay(alignment: .top) {
+            if showsInviteCard, let invite = currentInvite {
+                VStack(spacing: 0) {
+                    // Invisible vertical hover bridge connecting center avatar straight down to Accept/Decline
+                    Color.clear
+                        .frame(width: 240, height: 14)
+                        .contentShape(Rectangle())
+
+                    HoverInviteCard(
+                        invite: invite,
+                        totalCount: pendingInvites.count,
+                        currentIndex: min(max(0, selectedInviteIndex), max(0, pendingInvites.count - 1)),
+                        onPrevious: {
+                            guard pendingInvites.count > 1 else { return }
+                            selectedInviteIndex = (selectedInviteIndex - 1 + pendingInvites.count) % pendingInvites.count
+                        },
+                        onNext: {
+                            guard pendingInvites.count > 1 else { return }
+                            selectedInviteIndex = (selectedInviteIndex + 1) % pendingInvites.count
+                        },
+                        onAccept: {
+                            withAnimation(.spring(response: 0.34, dampingFraction: 0.82)) {
+                                _ = store.acceptPendingInvite(id: invite.id)
+                                clampInviteIndex()
+                            }
+                            evaluateHoverState()
+                        },
+                        onDecline: {
+                            withAnimation(.spring(response: 0.30, dampingFraction: 0.84)) {
+                                store.declinePendingInvite(id: invite.id)
+                                clampInviteIndex()
+                            }
+                            evaluateHoverState()
+                        }
+                    )
+                    .taskatyPalette(palette)
+                    .taskatyLanguage(language)
+                }
+                .onHover { hovering in
+                    isInviteCardHovered = hovering
+                    evaluateHoverState()
+                }
+                .offset(y: avatarSize)
+                .transition(.opacity.combined(with: .scale(scale: 0.94, anchor: .top)))
+                .zIndex(30)
+            }
+        }
         .environment(\.layoutDirection, .leftToRight)
         .animation(.spring(response: 0.36, dampingFraction: 0.80), value: effectiveOpen)
+        .animation(.spring(response: 0.32, dampingFraction: 0.82), value: showsInviteCard)
         .animation(.spring(response: 0.40, dampingFraction: 0.84), value: effectivePlusHover)
+        .onChange(of: pendingInvites.count) { _, _ in
+            clampInviteIndex()
+        }
         .onChange(of: showsConnectPopover) { _, shown in
             if !shown { isPlusHovered = false }
             evaluateHoverState()
@@ -254,6 +390,7 @@ public struct AvatarOrbitHeaderView: View {
             closeWorkItem = nil
             isAvatarHovered = false
             isBridgeHovered = false
+            isInviteCardHovered = false
             isPlusHovered = false
             hoveredFriendId = nil
             showsConnectPopover = false
@@ -262,7 +399,16 @@ public struct AvatarOrbitHeaderView: View {
         }
     }
 
-    // MARK: - Friend Wing Circle (`36×36pt` Frameless Monogram + Private Reaction Dot)
+    private func clampInviteIndex() {
+        if pendingInvites.isEmpty {
+            selectedInviteIndex = 0
+            isInviteCardHovered = false
+        } else {
+            selectedInviteIndex = min(max(0, selectedInviteIndex), pendingInvites.count - 1)
+        }
+    }
+
+    // MARK: - Friend Wing Circle (`36×36pt` Real Circular Photo / Monogram + Private Reaction Dot)
 
     private func friendWingCircle(friend: SocialFriend, targetX: CGFloat) -> some View {
         let isHovered = hoveredFriendId == friend.id
@@ -285,7 +431,14 @@ public struct AvatarOrbitHeaderView: View {
                 selectedFriendPopoverId = isPopoverOpen ? nil : friend.id
             } label: {
                 ZStack(alignment: .topTrailing) {
-                    FriendMonogramAvatar(friend: friend, size: wingSize, isHighlighted: isHovered || isPopoverOpen)
+                    PeerCircleAvatar(
+                        displayName: friend.displayName,
+                        uCode: friend.uCode,
+                        avatarData: friend.avatarData,
+                        avatarHash: friend.avatarHash,
+                        size: wingSize,
+                        isHighlighted: isHovered || isPopoverOpen
+                    )
 
                     // Subtle private 1:1 incoming reaction dot (visible strictly to you)
                     if friend.friendReactionToMe != nil {
@@ -414,11 +567,12 @@ public struct AvatarOrbitHeaderView: View {
         .accessibilityLabel(l10n.connectTitle)
     }
 
-    // MARK: - 180ms Grace Hover State Machine
+    // MARK: - Unified 180ms Grace Hover State Machine
 
     private func evaluateHoverState() {
         let wantsOpen = isAvatarHovered
             || isBridgeHovered
+            || isInviteCardHovered
             || isPlusHovered
             || hoveredFriendId != nil
             || showsConnectPopover
@@ -436,6 +590,7 @@ public struct AvatarOrbitHeaderView: View {
                 self.closeWorkItem = nil
                 let stillWants = self.isAvatarHovered
                     || self.isBridgeHovered
+                    || self.isInviteCardHovered
                     || self.isPlusHovered
                     || self.hoveredFriendId != nil
                     || self.showsConnectPopover
@@ -451,21 +606,173 @@ public struct AvatarOrbitHeaderView: View {
     }
 }
 
-// MARK: - Friend Monogram Avatar (Theme-Matched, Zero Green)
+// MARK: - Hover Invitation Card (Real Circular Photo + Accept / Decline)
 
-struct FriendMonogramAvatar: View {
+private struct HoverInviteCard: View {
+    @Environment(\.taskatyPalette) private var palette
+    @Environment(\.taskatyLanguage) private var language
+
+    let invite: PendingFriendInvite
+    let totalCount: Int
+    let currentIndex: Int
+    let onPrevious: () -> Void
+    let onNext: () -> Void
+    let onAccept: () -> Void
+    let onDecline: () -> Void
+
+    private var l10n: TaskatyL10n { TaskatyL10n(language) }
+
+    private var cadenceDisplayLabel: String {
+        switch invite.requestedCadence {
+        case .none: return l10n.offShort
+        case .daily: return l10n.dailyAutoShort
+        case .weekly: return l10n.weeklyShort
+        case .monthly: return l10n.monthlyShort
+        }
+    }
+
+    var body: some View {
+        VStack(spacing: 10) {
+            HStack(spacing: 11) {
+                PeerCircleAvatar(
+                    displayName: invite.displayName,
+                    uCode: invite.uCode,
+                    avatarData: invite.avatarData,
+                    avatarHash: invite.avatarHash,
+                    size: 38,
+                    isHighlighted: false
+                )
+
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: 5) {
+                        Text(invite.displayName)
+                            .font(TaskatyTypography.taskTitleMedium)
+                            .foregroundStyle(palette.textPrimary)
+                            .lineLimit(1)
+
+                        Text(l10n.pendingInviteSubtitle)
+                            .font(TaskatyTypography.caption)
+                            .foregroundStyle(palette.textSecondary)
+                            .lineLimit(1)
+                    }
+
+                    HStack(spacing: 6) {
+                        Text(invite.uCode)
+                            .font(.system(size: 10, weight: .medium, design: .monospaced))
+                            .foregroundStyle(palette.textTertiary)
+                            .environment(\.layoutDirection, .leftToRight)
+
+                        if invite.requestedCadence != .none {
+                            Circle()
+                                .fill(palette.textMuted)
+                                .frame(width: 2.5, height: 2.5)
+
+                            Text(l10n.inviteCadenceTag(cadenceDisplayLabel))
+                                .font(.system(size: 10, weight: .medium))
+                                .foregroundStyle(palette.lightCore)
+                                .lineLimit(1)
+                        }
+                    }
+                }
+
+                Spacer(minLength: 2)
+            }
+
+            HStack(spacing: 8) {
+                Button(action: onDecline) {
+                    Text(l10n.declineInvite)
+                        .font(TaskatyTypography.caption.weight(.medium))
+                        .foregroundStyle(palette.textSecondary)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 28)
+                        .background {
+                            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                .fill(palette.interactive.opacity(0.65))
+                        }
+                        .overlay {
+                            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                .strokeBorder(palette.hairlineStrong, lineWidth: 0.75)
+                        }
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+
+                Button(action: onAccept) {
+                    Text(l10n.acceptInvite)
+                        .font(TaskatyTypography.caption.weight(.semibold))
+                        .foregroundStyle(palette.checkGlyphChecked)
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 28)
+                        .background {
+                            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                                .fill(palette.checkFillChecked)
+                        }
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+            }
+
+            if totalCount > 1 {
+                HStack(spacing: 10) {
+                    Button(action: onPrevious) {
+                        Image(systemName: "chevron.backward")
+                            .font(.system(size: 9.5, weight: .semibold))
+                            .foregroundStyle(palette.textSecondary)
+                            .frame(width: 20, height: 18)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+
+                    Text(l10n.pendingInviteCounter(currentIndex + 1, of: totalCount))
+                        .font(TaskatyTypography.numericSmall)
+                        .foregroundStyle(palette.textTertiary)
+
+                    Button(action: onNext) {
+                        Image(systemName: "chevron.forward")
+                            .font(.system(size: 9.5, weight: .semibold))
+                            .foregroundStyle(palette.textSecondary)
+                            .frame(width: 20, height: 18)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        }
+        .padding(12)
+        .frame(width: 274)
+        .smokedGlassSurface(cornerRadius: 14, elevated: true)
+        .overlay {
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .strokeBorder(palette.hairlineStrong, lineWidth: 0.9)
+                .allowsHitTesting(false)
+        }
+        .shadow(
+            color: Color.black.opacity(palette.isDark ? 0.56 : 0.16),
+            radius: 20,
+            x: 0,
+            y: 10
+        )
+    }
+}
+
+// MARK: - Peer Circular Photo / Monogram Avatar (Verified `PeerAvatarCodec`, Zero Green)
+
+struct PeerCircleAvatar: View {
     @Environment(\.taskatyPalette) private var palette
 
-    let friend: SocialFriend
+    let displayName: String
+    let uCode: String
+    let avatarData: Data?
+    let avatarHash: String?
     let size: CGFloat
     var isHighlighted: Bool = false
 
     private var initials: String {
-        let parts = friend.displayName
+        let parts = displayName
             .split(whereSeparator: { $0.isWhitespace })
             .prefix(2)
         if parts.isEmpty {
-            return String(friend.uCode.suffix(2))
+            return String(uCode.suffix(2))
         }
         if parts.count == 1 {
             return String(parts[0].prefix(1)).uppercased()
@@ -474,8 +781,7 @@ struct FriendMonogramAvatar: View {
     }
 
     private var fillColors: [Color] {
-        // Subtle deterministic monochrome/warm-slate/ice/terracotta tone from UUID hash (zero green!)
-        let slot = abs(friend.uCode.hashValue) % 3
+        let slot = abs(uCode.hashValue) % 3
         if palette.isDark {
             switch palette.accentLight {
             case .antho:
@@ -517,23 +823,32 @@ struct FriendMonogramAvatar: View {
 
     var body: some View {
         ZStack {
-            Circle()
-                .fill(LinearGradient(colors: fillColors, startPoint: .top, endPoint: .bottom))
+            if let nsImage = PeerAvatarImageCache.shared.image(for: avatarData, expectedHash: avatarHash) {
+                Image(nsImage: nsImage)
+                    .resizable()
+                    .interpolation(.high)
+                    .aspectRatio(contentMode: .fill)
+                    .frame(width: size, height: size)
+                    .clipShape(Circle())
+            } else {
+                Circle()
+                    .fill(LinearGradient(colors: fillColors, startPoint: .top, endPoint: .bottom))
 
-            Text(initials)
-                .font(.system(size: size * 0.36, weight: .semibold, design: .rounded))
-                .foregroundStyle(palette.textPrimary)
+                Text(initials)
+                    .font(.system(size: size * 0.36, weight: .semibold, design: .rounded))
+                    .foregroundStyle(palette.textPrimary)
+            }
 
             if isHighlighted {
                 Circle()
-                    .strokeBorder(palette.lightCore.opacity(0.65), lineWidth: 1.2)
+                    .strokeBorder(palette.lightCore.opacity(0.72), lineWidth: 1.25)
             }
         }
         .frame(width: size, height: size)
         .shadow(
             color: isHighlighted
-                ? (palette.isDark ? palette.lightBloom.opacity(0.26) : Color.black.opacity(0.14))
-                : Color.black.opacity(palette.isDark ? 0.28 : 0.08),
+                ? (palette.isDark ? palette.lightBloom.opacity(0.28) : Color.black.opacity(0.16))
+                : Color.black.opacity(palette.isDark ? 0.30 : 0.09),
             radius: isHighlighted ? 8 : 3,
             y: isHighlighted ? 4 : 1
         )
@@ -542,8 +857,6 @@ struct FriendMonogramAvatar: View {
 
 // MARK: - Balanced Wings Friend Popover (Strict Private 1:1 Reaction Isolation)
 
-/// Displays a single friend's daily status, 1-tap snapshot share, cadence picker, 3 quiet nudges,
-/// and strictly private 1:1 emoji reactions. NEVER displays aggregate counts or any other friend's reaction.
 struct BalancedWingsFriendPopover: View {
     @Environment(\.taskatyPalette) private var palette
     @Environment(\.taskatyLanguage) private var language
@@ -565,9 +878,16 @@ struct BalancedWingsFriendPopover: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            // 1. Header: Monogram + Name + uCode + Today Progress
+            // 1. Header: Real Circular Photo / Monogram + Name + uCode + Active Today
             HStack(spacing: 11) {
-                FriendMonogramAvatar(friend: friend, size: 38, isHighlighted: false)
+                PeerCircleAvatar(
+                    displayName: friend.displayName,
+                    uCode: friend.uCode,
+                    avatarData: friend.avatarData,
+                    avatarHash: friend.avatarHash,
+                    size: 38,
+                    isHighlighted: false
+                )
 
                 VStack(alignment: .leading, spacing: 2) {
                     Text(friend.displayName)
@@ -656,7 +976,7 @@ struct BalancedWingsFriendPopover: View {
             }
             .buttonStyle(.plain)
 
-            // 3. Report Cadence Picker (Off / Daily / Weekly / Monthly)
+            // 3. Report Cadence Picker
             HStack(spacing: 3) {
                 ForEach(SocialReportCadence.allCases, id: \.self) { cadence in
                     let isSelected = friend.reportCadence == cadence
@@ -775,7 +1095,6 @@ struct BalancedWingsFriendPopover: View {
                     }
                 }
 
-                // Incoming reaction ONLY from THIS friend (never aggregated, never read from others)
                 if let incoming = friend.friendReactionToMe {
                     Text(l10n.friendReactedLabel(friend.displayName, incoming.emoji))
                         .font(TaskatyTypography.micro.weight(.medium))
@@ -837,8 +1156,6 @@ struct BalancedWingsFriendPopover: View {
 
 // MARK: - Hollow-to-Color Connect & uCode Popover
 
-/// Compact `+` popover pairing 3 Hollow-to-Color connection tiles with strict `uCode`
-/// friend adding, copy, and code rotation.
 struct HollowConnectPopover: View {
     @Environment(\.taskatyPalette) private var palette
     @Environment(\.taskatyLanguage) private var language
@@ -862,7 +1179,6 @@ struct HollowConnectPopover: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            // Header
             HStack {
                 Text(l10n.connectTitle)
                     .font(TaskatyTypography.taskTitleMedium)
@@ -880,7 +1196,6 @@ struct HollowConnectPopover: View {
                 .buttonStyle(.plain)
             }
 
-            // 3 Hollow-to-Color Connection Tiles
             HStack(spacing: 8) {
                 connectionTile(
                     mode: .cloudflare,
@@ -905,7 +1220,6 @@ struct HollowConnectPopover: View {
                 )
             }
 
-            // Compact 3-word progress rail shown when a connection mode is selected
             if activeMode != .disconnected {
                 HStack(spacing: 6) {
                     railStep(l10n.stepSignIn, active: false, completed: true)
@@ -932,7 +1246,6 @@ struct HollowConnectPopover: View {
                 .fill(palette.hairline)
                 .frame(height: 1)
 
-            // Strict uCode Input + Optional Nickname + Add
             VStack(spacing: 7) {
                 HStack(spacing: 7) {
                     TextField(l10n.iCodePlaceholder, text: $codeInput)
@@ -1013,7 +1326,6 @@ struct HollowConnectPopover: View {
                 .fill(palette.hairline)
                 .frame(height: 1)
 
-            // Footer: Your uCode + Copy + Rotate
             HStack(spacing: 8) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(l10n.yourUCodeShort)

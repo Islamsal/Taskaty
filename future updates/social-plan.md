@@ -11,7 +11,7 @@
 
 | Track | Scope | Core Capabilities | Target Phase |
 | :--- | :--- | :--- | :--- |
-| **Part 1 — Main Social System** | **Core Scope** | BYO-Cloudflare zero-touch onboarding (OAuth PKCE + Token Template fallback), Host + Friend-Sponsored Guest + P2P Federation topology, rotatable `uCode` (`TSK-XXXX-XX`), Share Report (Snapshot / Daily Auto / Weekly & Monthly), pre-made nudges & **strict private 1:1 E2EE curated emoji reactions** (EN + AR, Variation 1 `Balanced Wings` UI), `CryptoKit` Ed25519 + X25519/AES-GCM E2EE, D1 schema & Worker API | **Phase 1 (Core Rollout)** |
+| **Part 1 — Main Social System** | **Core Scope** | BYO-Cloudflare zero-touch onboarding (OAuth PKCE + Token Template fallback), Host + Friend-Sponsored Guest + P2P Federation topology, rotatable `uCode` (`TSK-XXXX-XX`), Share Report (Snapshot / Daily Auto / Weekly & Monthly), pre-made nudges, **strict private 1:1 E2EE curated emoji reactions**, & **zero-cost E2EE peer profile avatars (D1 `profile_avatars` + Red-Dot Hover Invitations)** (EN + AR, Variation 1 `Balanced Wings` UI), `CryptoKit` Ed25519 + X25519/AES-GCM E2EE, D1 schema & Worker API | **Phase 1 (Core Rollout)** |
 | **Part 2 — Live Meetings & A/V** | **ASIDE / Separate Future Phase** | UTC + IANA timezone scheduling & counter-proposals (USA ↔ UAE DST-safe), zero-cost P2P WebRTC hosted on the user's Cloudflare Worker (free SQLite DO signaling + STUN + optional TLS/443 TURN + 3-tier DPI fallback ladder), browser-launched calls (`NSWorkspace.shared.open`) with scrubbed `#fragment` E2EE room keys | **Phase 2+ (Deferred / Separate Approval)** |
 
 ---
@@ -292,6 +292,64 @@ Taskaty deliberately provides **no free-form chat box** — eliminating moderati
 
 ---
 
+### 4.6 Zero-Cost E2EE Peer Profile Avatars & Red-Dot Hover Invitations
+
+To let invited recipients and accepted friends see each other's real profile photos at **100% `$0` (no credit card required for Eso or any user)** without exposing photos to `uCode` scraping, Taskaty stores encrypted thumbnails directly inside each user's existing BYO-Cloudflare D1 database (`profile_avatars`), paired with an instant **0-RTT E2EE invite preview** for Taskaty's **Red-Dot Hover Profile Invitation** UI (zero notification tab/box bloat).
+
+#### 2026 Verified Free Avatar Storage Comparison Matrix
+
+| Option | True `$0` (No CC)? | Verified 2026 Free Limits | Verdict & Trade-offs |
+| :--- | :---: | :--- | :--- |
+| **Cloudflare D1 `profile_avatars` BLOB + Client ETag / Isolate LRU / `caches.default`** | **YES** | `5 GB` total / `500 MB` DB, **`2 MB` max row/BLOB**, `5M` reads/day, `100K` writes/day. Never pauses. | **#1 WINNER.** Zero new accounts, reuses BYO-Cloudflare Hub, atomic SQL auth + E2EE ciphertext BLOB, `$0` hard cap (`500 MB` holds ~20,000 typical 20 KB avatars; a personal hub uses `< 1 MB` and `< 200` reads/month). |
+| **Inline in E2EE Invite JSON ONLY** | **YES** | Bounded by envelope cap (`32–48 KB`) | **INSUFFICIENT ALONE / BEST AS HYBRID FAST-PATH.** Instant 0-RTT photo on pending invite hover, but cannot propagate later photo updates cleanly without re-pushing blobs to every friend. Combined with D1 `profile_avatars`. |
+| **Cloudflare R2** | **NO (CC required)** | `10 GB` storage, `1M` Class A, `10M` Class B | **DISQUALIFIED.** Still requires a payment method on file in 2026 (metered overage billing). |
+| **Cloudflare KV** | **YES** | `1 GB` storage, `100K` reads/day, **`1,000` writes/day** | **POOR FIT.** `1,000` writes/day account-wide ceiling + 60s eventual consistency + extra binding. |
+| **Supabase Storage** | **YES** | `1 GB` storage, `5 GB/mo` egress, 2 projects | **POOR FIT.** **Auto-pauses after 7 days of inactivity** + extra account/auth layer. |
+| **Firebase Storage** | **NO (Blaze CC)** | `5 GB` / `1 GB/day` (Blaze only) | **DISQUALIFIED.** Blocked on Spark free plan (`402`/`403`); mandates Blaze + credit card. |
+| **Cloudinary** | **YES** | 25 shared credits/mo (`1 GB` storage or egress/credit) | **POOR FIT.** Separate vendor account; plaintext image CDN model incompatible with E2EE ciphertext + Taskaty Ed25519 peer auth. |
+| **GitHub (Repo / Gists)** | **YES** | Public/private repos | **DISQUALIFIED.** Public = scrapable; private = requires GitHub account + OAuth; violates ToS as dynamic backend. |
+
+> **Verified 2026 Cloudflare `caches.default` Nuance:** Cloudflare Workers Cache API (`caches.default`) is available on the Free plan, **but only persists on Custom Domain / Cloudflare Zone routes** — on `*.workers.dev` subdomains, `caches.default` calls are **no-ops**. Taskaty mitigates this cleanly:
+> 1. **Custom Domains (e.g., `esodevelops.com`):** Worker checks `caches.default` keyed by `(user_id, avatar_hash)` *after* auth verification → **0 D1 reads on cache hit**.
+> 2. **`*.workers.dev` Hubs:** Combines a small **in-isolate LRU map** (`16` entries / `~1 MB`) + **local Mac disk cache** (`PeerAvatars/<user_id>_<avatar_hash>.jpg`, `0600`) + `avatar_hash` piggybacked in `/sync` + `If-None-Match` (`304 Not Modified`). Clients only fetch when `avatar_hash` actually changes.
+
+#### Two-Tier Avatar Strategy & Empirically Verified Codec
+- **Tier 1 — Lossless Original (Private Only):** Stays byte-for-byte in `~/Library/Application Support/Taskaty/Avatars/profile_avatar_<uuid>.<ext>` (`≤ 25 MB`, `AvatarStorageManager`) plus private encrypted vault backup (`zero-cost-sync-backup-research.md`). Never shared with peers.
+- **Tier 2 — Peer Profile Thumbnail (Shared E2EE):**
+  - Pre-cropped using exact `ProfileAvatarConfig` (`cropOffsetX`, `cropOffsetY`, `cropScale`) math matching `ProfileAvatarView.swift`, rendered to **`256×256` px** (`2x` Retina for `52pt`/`36pt` circles), opaque 8-bit **sRGB** (`CGImageAlphaInfo.noneSkipLast`), EXIF orientation baked in, **100% EXIF/GPS/TIFF/IPTC/XMP/camera metadata stripped**.
+  - **Mandatory Output Codec: JPEG (`public.jpeg`, `image/jpeg`)**, quality ladder `[0.80, 0.72, 0.62, 0.50]` (typical `12–28 KB`, **hard cap `65,536` bytes / `64 KB`**).
+  - **Cross-Platform Justification (Empirically Verified):** Apple `ImageIO` (`CGImageDestinationCopyTypeIdentifiers()`) **cannot encode WebP** (`org.webmproject.webp` is decode-only on macOS), and clean Windows 10/11 installs cannot decode HEIC natively without Store HEIF + paid/OEM HEVC extensions. JPEG encodes natively in `ImageIO` (macOS 14–27 + iOS) and decodes natively on macOS, iOS, Windows, Android, and browsers with zero third-party dependencies.
+
+#### Zero-Scraping E2EE Privacy Protocol (Pending Invites + Accepted Friends + Revocation)
+1. **Upload Once Per Photo/Crop Change (`PUT /profile/avatar`):**
+   - Sender's Mac generates a fresh random 256-bit `avatar_key` and computes `avatar_hash = sha256_hex(jpeg_bytes)`.
+   - Seals `jpeg_bytes` with `AES-256-GCM` using `AAD = "taskaty-avatar-v1" || LP(user_id) || LP(avatar_hash) || LP(mime_type)` → `ciphertext_blob` (`≤ 65,568 B`).
+   - Signs `avatar_sig = Ed25519.sign("taskaty-avatar-sig-v1" || LP(user_id) || LP(avatar_hash) || LP(mime_type) || UInt32BE(byte_size) || SHA256_RAW(ciphertext_blob))`.
+   - Upserts 1 row in D1 `profile_avatars`. Even a compromised Host or D1 dump sees only opaque ciphertext.
+2. **Red-Dot Hover Pending Invite Preview (Before Acceptance — Zero Scraping):**
+   - Sender seals an E2EE `invite_preview_e2ee` payload (using §5.3 ephemeral X25519 + HKDF + AES-GCM + Ed25519 `inner_sig`) to Recipient's `x25519_pub` inside `friend_requests`:
+     `{ displayName, avatarHash, avatarKeyB64, avatarMime, avatarHubUrl, inlineAvatarB64?, avatarGrant? }`.
+   - **0-RTT Fast-Path (`≤ 24 KB`):** When `jpeg_bytes.count <= 24_576` (most `256×256` portraits), embeds `inlineAvatarB64` directly inside `invite_preview_e2ee` (cap `48 KB`) → recipient renders sender's real photo **instantly on red-dot hover with 0 extra network calls**.
+   - **Fallback (`> 24 KB` up to `64 KB`):** Omits `inlineAvatarB64` and attaches a 7-day Ed25519-signed `avatarGrant` (`"taskaty-avatar-grant-v1" || LP(sender_uid) || LP(recipient_uid) || LP(avatar_hash) || UInt64BE(exp_7d)`). Recipient fetches `GET <sender_hub_url>/profile/avatar/<sender_uid>` with `X-Taskaty-Avatar-Grant` + Ed25519 request auth, verifies `avatar_sig`, decrypts with `avatar_key`, and verifies `SHA256(plaintext) == avatar_hash`.
+   - **Zero Scraping Guarantee:** Guessing a `uCode` never yields an avatar URL or decryption key; `GET /profile/avatar/:user_id` strictly rejects unsigned callers (`401`) and non-friends without a valid `AvatarGrant` (`403`, never leaking photo existence).
+3. **Ongoing Updates & Forward Secrecy on Revocation:**
+   - On photo edit/re-crop, sender rotates to a brand-new `avatar_key` (so removed/blocked peers cannot decrypt new photos), upserts `PUT /profile/avatar` once, and pushes a tiny `~180 B` E2EE envelope (`kind = 'avatar_key_update'`, `dedup_key = 'avatar:<avatar_hash>'`) to accepted friends.
+   - Friends compare `avatar_hash != cached_hash` and call `GET <peer_hub_url>/profile/avatar/<peer_uid>` with `If-None-Match: "<cached_hash>"` (`200` new ciphertext or `304 Not Modified`).
+
+#### Red-Dot Hover Profile Invitation UX (Zero Notification Tab / Zero Banner Box)
+- **Strict Minimalism Rule:** Taskaty has **NO notification tab, NO bell icon, and NO banner box** anywhere on the main canvas.
+- **Presence Indicator:** When one or more pending invitations exist (`pendingInvites.count > 0`), Taskaty displays **ONLY a crisp red circle dot** pinned on the **top-right** of the user's dead-center circular profile photo (**top-left in Arabic RTL**).
+- **Hover-to-Review Flow:** Hovering the user's dead-center profile photo calmly reveals the pending invitation card(s) right alongside **Balanced Wings**, displaying the **sender's actual circular profile photo** (rendered instantly via `invite_preview_e2ee` 0-RTT fast-path or `X-Taskaty-Avatar-Grant`), sanitized display name, proposed sharing cadence tag, counter (`1 / N` when multiple invites are pending), and direct **Accept** / **Decline** actions (EN + AR localized via `TaskatyStrings.swift`).
+
+#### Incoming Defensive Decoding Rules (`PeerAvatarCodec`, Mandatory Before Any Pixel Allocation)
+1. **Hard Byte Cap:** Reject empty or `bytes.count > 65_536` (`64 KB`) before touching `ImageIO`.
+2. **Magic-Byte Whitelist:** Allow **only** JPEG (`FF D8 FF`), PNG (`89 50 4E 47 0D 0A 1A 0A`), WebP (`RIFF....WEBP`), or HEIC/HEIF (`ftyp` + `heic|heix|hevc|hevx|mif1|msf1`). Immediately reject SVG, PDF, GIF, TIFF, BMP, HTML, and polyglots.
+3. **UTType Cross-Check (`kCGImageSourceShouldCache: false`):** Require `CGImageSourceGetCount >= 1` and verify `CGImageSourceGetType` matches the magic-byte family.
+4. **Pre-Decode Decompression-Bomb Check:** Inspect `CGImageSourceCopyPropertiesAtIndex(source, 0, nil)` **before** decoding pixels; require `1 <= pixelWidth <= 512` and `1 <= pixelHeight <= 512` (`≤ 262,144` px ≈ `1 MB` max uncompressed).
+5. **Bounded Clean Decode:** Decode frame `0` via `CGImageSourceCreateThumbnailAtIndex` (`maxPixelSize: 256`, `createThumbnailWithTransform: true`, `shouldCacheImmediately: true`) into an sRGB `CGImage`, and persist on disk with `0600` POSIX permissions under `PeerAvatars/`.
+
+---
+
 ## 5. Zero-Trust Security & E2EE (Native macOS 14+ `CryptoKit`)
 
 ### 5.1 Key Architecture, Data Protection Keychain, Recovery Kit & Multi-Mac Policy
@@ -424,19 +482,20 @@ CREATE TABLE IF NOT EXISTS guest_slots (
 
 -- 3. Friend, Cadence-Switch & Guest-Hosting Requests
 CREATE TABLE IF NOT EXISTS friend_requests (
-  id               TEXT PRIMARY KEY,
-  from_user_id     TEXT NOT NULL,
-  to_user_id       TEXT NOT NULL,
-  from_hub_url     TEXT NOT NULL,          -- Validated HTTPS SSRF-safe URL
-  from_ed25519_pub TEXT NOT NULL,
-  from_x25519_pub  TEXT NOT NULL,
-  key_binding_sig  TEXT NOT NULL,          -- Ed25519("taskaty-keybind-v1" || ed25519 || x25519)
-  req_type         TEXT NOT NULL CHECK (req_type IN ('friend_only', 'friend_and_share', 'cadence_change', 'guest_host_request')),
-  proposed_cadence TEXT NOT NULL CHECK (proposed_cadence IN ('none', 'daily', 'weekly', 'monthly', 'yearly')),
-  status           TEXT NOT NULL CHECK (status IN ('pending', 'accepted', 'declined', 'cancelled')),
-  server_seq       INTEGER NOT NULL,       -- Monotonic cursor for GET /sync?cursor=
-  created_at       INTEGER NOT NULL,
-  updated_at       INTEGER NOT NULL
+  id                  TEXT PRIMARY KEY,
+  from_user_id        TEXT NOT NULL,
+  to_user_id          TEXT NOT NULL,
+  from_hub_url        TEXT NOT NULL,          -- Validated HTTPS SSRF-safe URL
+  from_ed25519_pub    TEXT NOT NULL,
+  from_x25519_pub     TEXT NOT NULL,
+  key_binding_sig     TEXT NOT NULL,          -- Ed25519("taskaty-keybind-v1" || ed25519 || x25519)
+  req_type            TEXT NOT NULL CHECK (req_type IN ('friend_only', 'friend_and_share', 'cadence_change', 'guest_host_request')),
+  proposed_cadence    TEXT NOT NULL CHECK (proposed_cadence IN ('none', 'daily', 'weekly', 'monthly', 'yearly')),
+  invite_preview_e2ee TEXT,                   -- Optional Base64 E2EE JSON (<= 48 KB: displayName + avatarKey + optional inline <= 24 KB)
+  status              TEXT NOT NULL CHECK (status IN ('pending', 'accepted', 'declined', 'cancelled')),
+  server_seq          INTEGER NOT NULL,       -- Monotonic cursor for GET /sync?cursor=
+  created_at          INTEGER NOT NULL,
+  updated_at          INTEGER NOT NULL
 );
 CREATE UNIQUE INDEX IF NOT EXISTS idx_fr_pending_pair
   ON friend_requests(from_user_id, to_user_id) WHERE status = 'pending';
@@ -461,13 +520,13 @@ CREATE TABLE IF NOT EXISTS friendships (
 CREATE INDEX IF NOT EXISTS idx_friendships_peer ON friendships(peer_user_id);
 CREATE INDEX IF NOT EXISTS idx_friendships_local_seq ON friendships(local_user_id, server_seq);
 
--- 5. Unified E2EE Envelopes (Snapshots, Daily/Weekly/Monthly Reports, Nudges, 1:1 Reactions)
+-- 5. Unified E2EE Envelopes (Snapshots, Daily/Weekly/Monthly Reports, Nudges, 1:1 Reactions, Avatar Key Rotations)
 CREATE TABLE IF NOT EXISTS envelopes (
   id           TEXT PRIMARY KEY,
   sender_id    TEXT NOT NULL,
   recipient_id TEXT NOT NULL,
-  kind         TEXT NOT NULL CHECK (kind IN ('snapshot', 'daily_report', 'weekly_report', 'monthly_report', 'yearly_report', 'nudge', 'reaction_1to1')),
-  dedup_key    TEXT NOT NULL,              -- Bound inside binary AAD
+  kind         TEXT NOT NULL CHECK (kind IN ('snapshot', 'daily_report', 'weekly_report', 'monthly_report', 'yearly_report', 'nudge', 'reaction_1to1', 'avatar_key_update')),
+  dedup_key    TEXT NOT NULL,              -- Bound inside binary AAD (e.g. avatar:<avatar_hash>)
   pair_seq     INTEGER NOT NULL,           -- Per-pair monotonic seq (detects silent drops)
   eph_x25519   TEXT NOT NULL,              -- Base64 ephemeral X25519 pubkey
   ciphertext   TEXT NOT NULL,              -- Base64 AES-256-GCM box (<= 32 KB)
@@ -525,6 +584,19 @@ CREATE TABLE IF NOT EXISTS rate_limits (
   window_start INTEGER NOT NULL,
   locked_until INTEGER NOT NULL DEFAULT 0
 );
+
+-- 8. Encrypted Peer Profile Avatars (1 upserted row per hub user; max <= 64 KB ciphertext)
+CREATE TABLE IF NOT EXISTS profile_avatars (
+  user_id         TEXT PRIMARY KEY REFERENCES users(user_id) ON DELETE CASCADE,
+  avatar_hash     TEXT NOT NULL,           -- 64-char lowercase hex SHA-256 of plaintext thumbnail
+  mime_type       TEXT NOT NULL CHECK (mime_type IN ('image/jpeg', 'image/png', 'image/heic', 'image/webp')),
+  byte_size       INTEGER NOT NULL CHECK (byte_size > 0 AND byte_size <= 65568), -- <= 64 KB + 28B AES-GCM overhead
+  ciphertext_blob BLOB NOT NULL,           -- Raw AES-256-GCM combined bytes (12B nonce || ct || 16B tag)
+  avatar_sig      TEXT NOT NULL,           -- Base64 Ed25519("taskaty-avatar-sig-v1" || ... || SHA256(ciphertext_blob))
+  server_seq      INTEGER NOT NULL,        -- Monotonic hub sync_seq
+  updated_at      INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_profile_avatars_seq ON profile_avatars(user_id, server_seq);
 ```
 
 **Authorized Pairwise 1:1 Reaction Query (Strict Isolation Enforcement):**
@@ -575,6 +647,9 @@ CREATE INDEX IF NOT EXISTS idx_dir_tomb_expires ON directory_tombstones(expires_
 | **Hub Migration Cert** | `POST /migrations` | Self-signed `migration_cert` | Plaintext verified `migration_cert` (`migration_seq > last_migration_seq` + SSRF-validated `new_hub_url`); updates `friendships.peer_hub_url` even while the friend's Mac is offline. |
 | **Friend Requests** | `POST /requests`, `POST /requests/:id/respond` | Ed25519 | Verifies `from_user_id` derivation + `key_binding_sig`; enforces `idx_fr_pending_pair`, `max 10/day`, `max 20 pending`; accepts atomically via `env.DB.batch([...])`. |
 | **Private 1:1 Reactions** | `PUT /peers/:peer_id/reactions/:target_day`, `GET /peers/:peer_id/reactions` | Ed25519 | Upserts 1 pairwise E2EE `reaction_1to1` envelope per `(sender_id, recipient_id, target_day)` (zero fan-out, zero aggregates); `GET` enforces `WHERE (sender_id = ?1 AND recipient_id = ?2) OR (sender_id = ?2 AND recipient_id = ?1)` strictly. |
+| **Encrypted Peer Avatar Upload** | `PUT /profile/avatar` | Ed25519 (Owner/Guest) | `application/octet-stream` raw `ciphertext_blob` (pre-D1 reject `> 65_568 B`), headers `X-Avatar-Hash`, `X-Avatar-Mime`, `X-Avatar-Sig`. Verifies `avatar_sig` (`< 0.3 ms`), enforces guest `used_bytes + delta <= quota_bytes` (`507`), upserts `profile_avatars` + bumps `hub_sequences` via `env.DB.batch([...])`, evicts isolate/edge cache. |
+| **Encrypted Peer Avatar Fetch** | `GET /profile/avatar/:user_id` | Ed25519 (`caller == :user_id`, OR active `friendships`, OR valid 7d `X-Taskaty-Avatar-Grant`) | Rejects unsigned (`401`) or unauthorized (`403`, never leaks existence) pre-D1. Checks isolate LRU / custom-domain `caches.default` post-auth; supports `If-None-Match: "<avatar_hash>"` → **`304 Not Modified`**; else `200 OK` (`application/octet-stream`, `ETag`, `X-Avatar-Mime`, `X-Avatar-Sig`, `Cache-Control: private, max-age=86400, must-revalidate`, `X-Content-Type-Options: nosniff`). |
+| **Delete Peer Avatar** | `DELETE /profile/avatar` | Ed25519 (Owner/Guest) | Deletes caller's `profile_avatars` row, refunds guest `used_bytes`, evicts isolate/edge cache → `204 No Content`. |
 | **Guest Hosting** | `POST /guests/request`, `POST /guests/:uid/approve`, `DELETE /guests/:uid` | Ed25519 (Owner for approve/revoke) | Edge-cache throttled on request; manages sponsored guest slots, quotas, and 30d migration grace. |
 | **Atomic Block** | `POST /block/:peer_uid` | Ed25519 | Single `env.DB.batch([...])`: inserts `blocked_users`, deletes `friendships`, cancels pending `friend_requests`, purges unread `envelopes`. |
 | **Directory Lookup** | `GET /v1/lookup/:uCode` | **Ed25519 Signed** | Max **5 lookups / 15 min** per `user_id` + IP (edge-cached) + **uniform-timing `404`**. Returns self-signed record. |
@@ -620,9 +695,12 @@ CREATE INDEX IF NOT EXISTS idx_dir_tomb_expires ON directory_tombstones(expires_
   - `SocialModels.swift` — Codable DTOs for 130-bit `user_id`, `uCode`, friendships, report payloads (`[startUtc, endUtc]`, zero reaction-count side channels), nudges, pairwise `reaction_1to1` envelopes, guest slots, and `migration_cert`.
   - `SocialHubClient.swift` — Direct-to-peer `/inbox` delivery + cursor `/sync?cursor=` poller with explicit `User-Agent` (BIC-safe), SSRF URL validator, clock-skew bilingual banner trigger, `410` auto-migration, and signed `taskaty://add` URI parser.
   - `ReportScheduler.swift` — `Calendar.nextDate` DST-safe midnight scheduler, `Calendar(identifier: .iso8601)` week lock, `lastReportedLocalDate` IDL guard (`409` idempotent success), and 1-report multi-day wake catch-up cap.
+- **`Sources/TaskatyCore/Services/`**
+  - `PeerAvatarCodec.swift` — Tier 1 → Tier 2 `256×256` sRGB JPEG thumbnail encoder (`ProfileAvatarConfig` crop fidelity, 100% metadata stripped, `[0.80, 0.72, 0.62, 0.50]` ladder `≤ 64 KB`), AES-256-GCM AAD encryptor/decryptor (`taskaty-avatar-v1`), and defensive incoming decoder (`≤ 64 KB`, magic-byte + UTType whitelist, `≤ 512×512` pre-decode bomb guard, bounded `256×256` output).
+  - `PeerAvatarCache.swift` — Disk cache under `PeerAvatars/<user_id>_<avatar_hash>.jpg` with `0600` POSIX permissions + `If-None-Match` (`304`) coordination.
 - **`Sources/Taskaty/Views/Social/`**
   - `SocialOnboardingSheet.swift` — 1-click "Connect Free Cloudflare" / "Ask a Friend to Host Me" / "Paste API Token" flows (EN + AR).
-  - `BalancedWingsSocialHeaderView.swift` & `FriendPopoverView.swift` — Adopts **Variation 1 (`Balanced Wings`)** around the dead-center avatar (Variations 2 & 3 archived in `Prototypes/social-minimal-v2.html`), `uCode` display/copy/rotate (unified with `AvatarOrbitHeaderView` & `ProfileDetailsView`), signed QR invite sheet, 12–16 digit Safety Number sheet, Share Report actions, Nudge picker, **strictly 1:1 per-friend curated 6-emoji reaction bar (`🔥 👏 💪 ❤️ 🎉 ☕`, zero aggregate counts)**, and per-friend privacy toggles.
+  - `BalancedWingsSocialHeaderView.swift` & `FriendPopoverView.swift` — Adopts **Variation 1 (`Balanced Wings`)** around the dead-center avatar (Variations 2 & 3 archived in `Prototypes/social-minimal-v2.html`), **Red-Dot Hover Profile Invitations** (zero notification tab/box; localized via `TaskatyStrings.swift` EN + AR), `uCode` display/copy/rotate (unified with `AvatarOrbitHeaderView` & `ProfileDetailsView`), signed QR invite sheet, 12–16 digit Safety Number sheet, Share Report actions, Nudge picker, **strictly 1:1 per-friend curated 6-emoji reaction bar (`🔥 👏 💪 ❤️ 🎉 ☕`, zero aggregate counts)**, and per-friend privacy toggles.
 
 #### Execution Stages (Post-Approval)
 1. **Stage 1A — Crypto, Data Protection Keychain & Identity Unification:** `SocialKeychainStore`, `SocialCryptoEngine`, 130-bit `user_id` + `userICode → uCode` unification + comprehensive unit tests.
@@ -768,6 +846,7 @@ Every architectural, cryptographic, quota, and edge-case finding identified duri
 | **15** | **RARE** | Timezone travel, International Date Line, DST 23h/25h days & long-sleep report flood | `Calendar.nextDate(..., matchingPolicy: .nextTimePreservingSmallerComponents)`, `lastReportedLocalDate` + `409` idempotent success, **1-report multi-day wake catch-up cap**, `[startUtc, endUtc]` payload bounds, and **`Calendar(identifier: .iso8601)`** week keys. *(§4.3, §6.5)* |
 | **16** | **RARE** | Strict corporate/UAE DPI blocking `turns:443` & Claim Deployments 60-min deletion cliff | 3-tier Part 2 fallback ladder (`stun:3478` → `turns:443/tcp` → audio-only downgrade + 15s ICE-failure diagnostic with external fallback link); Claim Deployments locked in Sandbox Preview mode (blocking real friends/directory) until permanently claimed. *(§2.3, §2.3 Aside)* |
 | **17** | **INVARIANT** | Cross-friend reaction leakage, aggregate count exposure & side-channel inference | **Strict Private 1:1 Reaction Isolation:** Pairwise E2EE `reaction_1to1` envelopes in `private_reactions(sender_id, recipient_id, target_day)`, Worker queries strictly scoped to `(sender_id = ?1 AND recipient_id = ?2) OR (sender_id = ?2 AND recipient_id = ?1)`, forbidden `GROUP BY`/`COUNT(*)`/fan-out, zero `total_reaction_count`/`last_reacted_at` in shared snapshots, and 1:1 per-friend curated 6-emoji rendering in Variation 1 (`Balanced Wings`). *(§4.5, §5.3, §6.1, §6.3)* |
+| **18** | **PRIVACY / DoS** | Avatar scraping via `uCode`, decompression bombs, EXIF/GPS leaks & `*.workers.dev` cache miss | **Zero-Cost E2EE Peer Avatars (`D1 profile_avatars`):** Tier 2 `256×256` metadata-stripped sRGB JPEG (`≤ 64 KB`), per-upload AES-256-GCM `avatar_key` + `avatar_sig` (rotated on edit for forward secrecy), 0-RTT inline E2EE invite preview (`≤ 24 KB`) or 7d `X-Taskaty-Avatar-Grant` (`401`/`403` non-existence-leaking), `PeerAvatarCodec` magic-byte/UTType + `≤ 512×512` pre-decode bomb guard, and isolate LRU + client `ETag`/`304` + custom-domain `caches.default`. *(§4.6, §6.1, §6.3, §6.5)* |
 
 ---
 

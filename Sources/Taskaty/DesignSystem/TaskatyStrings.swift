@@ -212,6 +212,39 @@ public struct TaskatyL10n: Sendable {
     public var monthlyShort: String { t("Monthly", "شهري") }
     public var offShort: String { t("Off", "إيقاف") }
 
+    // MARK: - Red-Dot Hover Profile Invitations
+    public var pendingInviteSubtitle: String { t("wants to connect", "دعوة تواصل") }
+    public var acceptInvite: String { t("Accept", "قبول") }
+    public var declineInvite: String { t("Decline", "رفض") }
+    public func pendingInviteCounter(_ current: Int, of total: Int) -> String {
+        t("\(current) / \(total)", "\(current) / \(total)")
+    }
+    public func inviteCadenceTag(_ cadenceLabel: String) -> String {
+        if isArabic {
+            switch cadenceLabel {
+            case "يومي": return "مشاركة يومية"
+            case "أسبوعي": return "مشاركة أسبوعية"
+            case "شهري": return "مشاركة شهرية"
+            default: return "مشاركة \(cadenceLabel)"
+            }
+        } else {
+            return "Shares \(cadenceLabel.lowercased())"
+        }
+    }
+    public var profilePhotoReadyHint: String {
+        t("Profile photo shared privately", "تُشارك صورتك بشكل خاص")
+    }
+    public func inviteAcceptedNotice(_ name: String) -> String {
+        t("\(name) joined your circle", "انضم \(name) إلى دائرتك")
+    }
+    public func pendingInvitesAccessibility(_ count: Int) -> String {
+        if isArabic {
+            return count == 1 ? "دعوة واحدة معلّقة" : "\(count) دعوات معلّقة"
+        } else {
+            return count == 1 ? "1 pending invitation" : "\(count) pending invitations"
+        }
+    }
+
     // MARK: - Profile Details
     public var yourName: String { t("Your name", "اسمك") }
     public var personalDetailsSubtitle: String {

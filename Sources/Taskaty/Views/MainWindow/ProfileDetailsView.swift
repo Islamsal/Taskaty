@@ -160,6 +160,9 @@ public struct ProfileDetailsView: View {
                     onCancel: { activeAvatarSheet = nil },
                     onSave: { offsetX, offsetY, scale in
                         store.updateProfileAvatarCrop(offsetX: offsetX, offsetY: offsetY, scale: scale)
+                        if let currentURL = store.profileAvatarURL {
+                            _ = store.updateShareableProfileAvatar(from: currentURL, crop: store.settings.profileAvatar)
+                        }
                         activeAvatarSheet = nil
                     }
                 )
@@ -183,6 +186,7 @@ public struct ProfileDetailsView: View {
                     },
                     onRemove: {
                         store.removeProfileAvatar()
+                        store.clearShareableProfileAvatar()
                         avatarErrorMessage = nil
                         activeAvatarSheet = nil
                     },
@@ -310,6 +314,7 @@ public struct ProfileDetailsView: View {
 
                         Button(l10n.remove) {
                             store.removeProfileAvatar()
+                            store.clearShareableProfileAvatar()
                             avatarErrorMessage = nil
                         }
                         .buttonStyle(.plain)
@@ -499,6 +504,9 @@ public struct ProfileDetailsView: View {
                 cropOffsetY: offsetY,
                 cropScale: scale
             )
+            if let savedURL = store.profileAvatarURL {
+                _ = store.updateShareableProfileAvatar(from: savedURL, crop: store.settings.profileAvatar)
+            }
             avatarErrorMessage = nil
         } catch {
             avatarErrorMessage = "Could not save photo: \(error.localizedDescription)"

@@ -85,6 +85,10 @@ public struct SocialFriend: Identifiable, Codable, Equatable, Hashable, Sendable
     public var myReactionToFriend: SocialEmojiReaction?
     /// Strictly private 1:1 reaction sent by THIS friend to YOU (never shared with other friends).
     public var friendReactionToMe: SocialEmojiReaction?
+    /// Optional verified peer avatar bytes (`<= 64 KB`, EXIF-stripped 256×256 JPEG/image).
+    public var avatarData: Data?
+    /// SHA-256 hex digest corresponding to `avatarData` (used for `ETag` / `If-None-Match`).
+    public var avatarHash: String?
 
     public init(
         id: UUID = UUID(),
@@ -98,12 +102,15 @@ public struct SocialFriend: Identifiable, Codable, Equatable, Hashable, Sendable
         lastNudgeSent: SocialNudgeKind? = nil,
         lastNudgeSentAt: Date? = nil,
         myReactionToFriend: SocialEmojiReaction? = nil,
-        friendReactionToMe: SocialEmojiReaction? = nil
+        friendReactionToMe: SocialEmojiReaction? = nil,
+        avatarData: Data? = nil,
+        avatarHash: String? = nil
     ) {
         let sanitizedCode = TaskTextSanitizer.sanitize(uCode, maxLength: 32).uppercased()
         let sanitizedName = TaskTextSanitizer.sanitize(displayName, maxLength: Self.maxDisplayNameLength)
         let safeTotal = max(0, totalToday)
         let safeCompleted = min(max(0, completedToday), safeTotal)
+        let validatedAvatar = Self.sanitizeAvatar(data: avatarData, hash: avatarHash)
 
         self.id = id
         self.uCode = sanitizedCode
@@ -117,6 +124,8 @@ public struct SocialFriend: Identifiable, Codable, Equatable, Hashable, Sendable
         self.lastNudgeSentAt = lastNudgeSentAt
         self.myReactionToFriend = myReactionToFriend
         self.friendReactionToMe = friendReactionToMe
+        self.avatarData = validatedAvatar.data
+        self.avatarHash = validatedAvatar.hash
     }
 
     private enum CodingKeys: String, CodingKey {
@@ -132,6 +141,8 @@ public struct SocialFriend: Identifiable, Codable, Equatable, Hashable, Sendable
         case lastNudgeSentAt
         case myReactionToFriend
         case friendReactionToMe
+        case avatarData
+        case avatarHash
     }
 
     public init(from decoder: Decoder) throws {
@@ -162,7 +173,88 @@ public struct SocialFriend: Identifiable, Codable, Equatable, Hashable, Sendable
             lastNudgeSent: try? container.decodeIfPresent(SocialNudgeKind.self, forKey: .lastNudgeSent),
             lastNudgeSentAt: try? container.decodeIfPresent(Date.self, forKey: .lastNudgeSentAt),
             myReactionToFriend: try? container.decodeIfPresent(SocialEmojiReaction.self, forKey: .myReactionToFriend),
-            friendReactionToMe: try? container.decodeIfPresent(SocialEmojiReaction.self, forKey: .friendReactionToMe)
+            friendReactionToMe: try? container.decodeIfPresent(SocialEmojiReaction.self, forKey: .friendReactionToMe),
+            avatarData: try? container.decodeIfPresent(Data.self, forKey: .avatarData),
+            avatarHash: try? container.decodeIfPresent(String.self, forKey: .avatarHash)
+        )
+    }
+
+    static func sanitizeAvatar(data: Data?, hash: String?) -> (data: Data?, hash: String?) {
+        guard let data, !data.isEmpty, data.count <= PeerAvatarCodec.maxPlaintextBytes else {
+            return (nil, nil)
+        }
+        let computed = PeerAvatarCodec.sha256Hex(data)
+        if let hash, !hash.isEmpty, hash.lowercased() != computed {
+            return (nil, nil)
+        }
+        return (data, computed)
+    }
+}
+
+/// Incoming friend invitation displayed on profile-avatar hover (red circle dot indicator).
+public struct PendingFriendInvite: Identifiable, Codable, Equatable, Hashable, Sendable {
+    public let id: UUID
+    public var uCode: String
+    public var displayName: String
+    public var requestedCadence: SocialReportCadence
+    public var avatarData: Data?
+    public var avatarHash: String?
+    public var receivedAt: Date
+
+    public init(
+        id: UUID = UUID(),
+        uCode: String,
+        displayName: String,
+        requestedCadence: SocialReportCadence = .weekly,
+        avatarData: Data? = nil,
+        avatarHash: String? = nil,
+        receivedAt: Date = Date()
+    ) {
+        let sanitizedCode = TaskTextSanitizer.sanitize(uCode, maxLength: 32).uppercased()
+        let sanitizedName = TaskTextSanitizer.sanitize(displayName, maxLength: SocialFriend.maxDisplayNameLength)
+        let validatedAvatar = SocialFriend.sanitizeAvatar(data: avatarData, hash: avatarHash)
+
+        self.id = id
+        self.uCode = sanitizedCode
+        self.displayName = sanitizedName.isEmpty ? sanitizedCode : sanitizedName
+        self.requestedCadence = requestedCadence
+        self.avatarData = validatedAvatar.data
+        self.avatarHash = validatedAvatar.hash
+        self.receivedAt = receivedAt
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id
+        case uCode
+        case displayName
+        case requestedCadence
+        case avatarData
+        case avatarHash
+        case receivedAt
+    }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        let id = try container.decode(UUID.self, forKey: .id)
+        let rawCode = try container.decode(String.self, forKey: .uCode)
+        let cleanedCode = TaskTextSanitizer.sanitize(rawCode, maxLength: 32).uppercased()
+        guard TaskTextSanitizer.isStrictICode(cleanedCode) else {
+            throw DecodingError.dataCorruptedError(
+                forKey: .uCode,
+                in: container,
+                debugDescription: "Invalid pending invite uCode format."
+            )
+        }
+        let rawName = (try? container.decodeIfPresent(String.self, forKey: .displayName)) ?? cleanedCode
+
+        self.init(
+            id: id,
+            uCode: cleanedCode,
+            displayName: rawName,
+            requestedCadence: (try? container.decodeIfPresent(SocialReportCadence.self, forKey: .requestedCadence)) ?? .weekly,
+            avatarData: try? container.decodeIfPresent(Data.self, forKey: .avatarData),
+            avatarHash: try? container.decodeIfPresent(String.self, forKey: .avatarHash),
+            receivedAt: (try? container.decodeIfPresent(Date.self, forKey: .receivedAt)) ?? Date()
         )
     }
 }
@@ -170,20 +262,38 @@ public struct SocialFriend: Identifiable, Codable, Equatable, Hashable, Sendable
 /// Persisted state for the minimal Balanced Wings social circle and connection preference.
 public struct SocialCircleState: Codable, Equatable, Hashable, Sendable {
     public static let maxFriends: Int = 12
+    public static let maxPendingInvites: Int = 20
     public static let maxConnectedHubHostLength: Int = 128
 
     public var connectionMode: SocialConnectionMode
     public var connectedHubHost: String?
     public var friends: [SocialFriend]
+    public var pendingInvites: [PendingFriendInvite]
+    /// User's own EXIF-stripped 256×256 JPEG peer thumbnail (`<= 64 KB`) ready for D1 `profile_avatars`.
+    public var shareableProfileAvatarData: Data?
+    public var shareableProfileAvatarHash: String?
 
     public init(
         connectionMode: SocialConnectionMode = .disconnected,
         connectedHubHost: String? = nil,
-        friends: [SocialFriend] = []
+        friends: [SocialFriend] = [],
+        pendingInvites: [PendingFriendInvite] = [],
+        shareableProfileAvatarData: Data? = nil,
+        shareableProfileAvatarHash: String? = nil
     ) {
+        let dedupedFriends = Self.deduplicateAndCap(friends)
+        let friendCodes = Set(dedupedFriends.map { $0.uCode.uppercased() })
+        let validatedShareable = SocialFriend.sanitizeAvatar(
+            data: shareableProfileAvatarData,
+            hash: shareableProfileAvatarHash
+        )
+
         self.connectionMode = connectionMode
         self.connectedHubHost = Self.sanitizeHubHost(connectedHubHost)
-        self.friends = Self.deduplicateAndCap(friends)
+        self.friends = dedupedFriends
+        self.pendingInvites = Self.deduplicateAndCapInvites(pendingInvites, excludingCodes: friendCodes)
+        self.shareableProfileAvatarData = validatedShareable.data
+        self.shareableProfileAvatarHash = validatedShareable.hash
     }
 
     /// Returns ONLY the reaction visible between you and the requested friend,
@@ -202,6 +312,9 @@ public struct SocialCircleState: Codable, Equatable, Hashable, Sendable {
         case connectionMode
         case connectedHubHost
         case friends
+        case pendingInvites
+        case shareableProfileAvatarData
+        case shareableProfileAvatarHash
     }
 
     public init(from decoder: Decoder) throws {
@@ -209,10 +322,20 @@ public struct SocialCircleState: Codable, Equatable, Hashable, Sendable {
         let mode = (try? container.decodeIfPresent(SocialConnectionMode.self, forKey: .connectionMode)) ?? .disconnected
         let host = try? container.decodeIfPresent(String.self, forKey: .connectedHubHost)
         let decodedFriends: [SocialFriend] = decodeLossyArray(from: container, forKey: .friends)
+        let decodedInvites: [PendingFriendInvite] = decodeLossyArray(from: container, forKey: .pendingInvites)
+        let rawShareData = try? container.decodeIfPresent(Data.self, forKey: .shareableProfileAvatarData)
+        let rawShareHash = try? container.decodeIfPresent(String.self, forKey: .shareableProfileAvatarHash)
+
+        let dedupedFriends = Self.deduplicateAndCap(decodedFriends)
+        let friendCodes = Set(dedupedFriends.map { $0.uCode.uppercased() })
+        let validatedShareable = SocialFriend.sanitizeAvatar(data: rawShareData, hash: rawShareHash)
 
         self.connectionMode = mode
         self.connectedHubHost = mode == .disconnected ? nil : Self.sanitizeHubHost(host)
-        self.friends = Self.deduplicateAndCap(decodedFriends)
+        self.friends = dedupedFriends
+        self.pendingInvites = Self.deduplicateAndCapInvites(decodedInvites, excludingCodes: friendCodes)
+        self.shareableProfileAvatarData = validatedShareable.data
+        self.shareableProfileAvatarHash = validatedShareable.hash
     }
 
     static func sanitizeHubHost(_ raw: String?) -> String? {
@@ -236,6 +359,30 @@ public struct SocialCircleState: Codable, Equatable, Hashable, Sendable {
             }
             result.append(item)
             if result.count >= maxFriends {
+                break
+            }
+        }
+        return result
+    }
+
+    private static func deduplicateAndCapInvites(
+        _ items: [PendingFriendInvite],
+        excludingCodes: Set<String>
+    ) -> [PendingFriendInvite] {
+        var seenCodes = excludingCodes
+        var seenIDs = Set<UUID>()
+        var result: [PendingFriendInvite] = []
+        result.reserveCapacity(min(items.count, maxPendingInvites))
+
+        for item in items {
+            let code = item.uCode.uppercased()
+            guard !code.isEmpty,
+                  seenCodes.insert(code).inserted,
+                  seenIDs.insert(item.id).inserted else {
+                continue
+            }
+            result.append(item)
+            if result.count >= maxPendingInvites {
                 break
             }
         }
